@@ -19,6 +19,12 @@ Compilation binds typed BASIC calls to the runtime chosen for the target. Runtim
 
 Managed BASIC handles remain integer IDs into runtime-owned tables. Native pointers are pointer-sized and must never be truncated into BASIC integers. The runtime must preserve observable defaults, units, resource lifetime, errors and ordering; shared function names alone do not establish equivalence.
 
+When an open fails, BASIC code can safely pass the returned zero to `CloseFile`,
+`CloseTCPStream` or `CloseDir`. As in the original release runtime, closing a
+directory only disposes a registered directory handle. Closing a file or TCP
+stream with a stale or wrong-kind nonzero handle still raises an error.
+These rules apply only to cleanup. Reads still require a live handle.
+
 The SDL window is shared with the graphics backend. The renderer obtains its HWND from the active SDL window, and events are pumped on the owning thread. A second input window or competing event pump is not part of the design.
 
 ## Implementation and validation
@@ -69,7 +75,11 @@ in the application's main path is commented out.
 
 Distinct image and texture buffers can be locked simultaneously, including the
 heightmap and mask used by forest generation. Buffer identity and dimension
-queries remain available while locked; locking the same buffer twice fails.
+queries remain available while locked. Each buffer counts its own `LockBuffer`
+calls, following `gxCanvas::lock` and `gxCanvas::unlock` in the original runtime.
+The first lock reads the pixels from the GPU. Nested locks share those pixels,
+and only the last matching `UnlockBuffer` uploads them. An unmatched unlock
+raises an error. Destroying a buffer discards all outstanding locks.
 Native tests exercise independent reads, writes and unlock order on both ABIs.
 
 Texture values share their underlying state in the original engine. Changing

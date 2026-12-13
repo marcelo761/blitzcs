@@ -67,6 +67,7 @@ public static class LegacyStreams
 
     public static void CloseTCPStream(int stream)
     {
+        if (stream == 0) return;
         lock (Gate)
         {
             var entry = GetEntry(stream);
@@ -94,6 +95,7 @@ public static class LegacyStreams
 
     public static void CloseFile(int file)
     {
+        if (file == 0) return;
         lock (Gate)
         {
             var entry = GetEntry(file);
@@ -255,8 +257,7 @@ public static class LegacyStreams
     {
         lock (Gate)
         {
-            if (!Directories.Remove(directory, out var enumerator)) throw new ArgumentException("Directory does not exist.", nameof(directory));
-            enumerator.Dispose();
+            if (Directories.Remove(directory, out var enumerator)) enumerator.Dispose();
         }
     }
     public static void CreateDir(string path)

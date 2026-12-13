@@ -134,7 +134,10 @@ public sealed class LegacyGraphicsTexturesWindowsSmokeTests
             LegacyGraphics.LockBuffer(imageBuffer);
             try
             {
-                Assert.Throws<InvalidOperationException>(() => LegacyGraphics.LockBuffer(imageBuffer));
+                LegacyGraphics.LockBuffer(imageBuffer);
+                LegacyGraphics.WritePixelFast(1, 1, unchecked((int)0xFF102030), imageBuffer);
+                LegacyGraphics.UnlockBuffer(imageBuffer);
+                Assert.Equal(unchecked((int)0xFF102030), LegacyGraphics.ReadPixelFast(1, 1, imageBuffer));
                 LegacyGraphics.LockBuffer(textureBuffer);
                 try
                 {

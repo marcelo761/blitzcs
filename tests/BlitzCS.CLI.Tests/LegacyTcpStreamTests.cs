@@ -10,6 +10,13 @@ namespace BlitzCS.CLI.Tests;
 public sealed class LegacyTcpStreamTests
 {
     [Fact]
+    public void CloseTCPStream_accepts_zero_but_rejects_unknown_nonzero_handles()
+    {
+        LegacyStreams.CloseTCPStream(0);
+        Assert.Throws<ArgumentException>(() => LegacyStreams.CloseTCPStream(-1));
+    }
+
+    [Fact]
     public async Task Tcp_stream_reports_available_bytes_and_partial_read_then_eof()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);

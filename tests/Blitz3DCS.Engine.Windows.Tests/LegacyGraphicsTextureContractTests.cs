@@ -5,6 +5,86 @@ namespace Blitz3DCS.Engine.Windows.Tests;
 
 public sealed class LegacyGraphicsTextureContractTests
 {
+    private sealed class MemoryBuffer : LegacyGraphics.PixelBufferLock
+    {
+        public int Reads { get; private set; }
+        public int Uploads { get; private set; }
+        public byte Value { get; private set; }
+        public bool FailUpload { get; set; }
+
+        protected override byte[] ReadPixels()
+        {
+            Reads++;
+            return [Value];
+        }
+
+        protected override void UploadPixels(byte[] pixels)
+        {
+            if (FailUpload) throw new InvalidOperationException("Upload failed.");
+            Uploads++;
+            Value = pixels[0];
+        }
+    }
+
+    [Fact]
+    public void Nested_locks_share_pixels_and_upload_only_on_the_last_unlock()
+    {
+        var first = new MemoryBuffer();
+        var second = new MemoryBuffer();
+        first.Lock();
+        first.LockedPixels![0] = 42;
+        first.Lock();
+        second.Lock();
+        first.Lock();
+        first.Unlock();
+        second.Unlock();
+        first.Unlock();
+
+        Assert.Equal(1, first.Reads);
+        Assert.Equal(0, first.Uploads);
+        Assert.Equal(42, first.LockedPixels![0]);
+        Assert.Equal(1, second.Uploads);
+        Assert.Null(second.LockedPixels);
+
+        first.Unlock();
+        Assert.Equal(1, first.Uploads);
+        Assert.Equal(42, first.Value);
+        Assert.Null(first.LockedPixels);
+        Assert.Throws<InvalidOperationException>(first.Unlock);
+    }
+
+    [Fact]
+    public void Failed_final_upload_keeps_the_pending_pixels_for_retry()
+    {
+        var buffer = new MemoryBuffer { FailUpload = true };
+        buffer.Lock();
+        buffer.LockedPixels![0] = 42;
+        Assert.Throws<InvalidOperationException>(buffer.Unlock);
+
+        buffer.FailUpload = false;
+        buffer.Unlock();
+        Assert.Equal(42, buffer.Value);
+        Assert.Equal(1, buffer.Uploads);
+        Assert.Null(buffer.LockedPixels);
+    }
+
+    [Fact]
+    public void Discarding_a_nested_lock_starts_the_next_session_with_fresh_pixels()
+    {
+        var buffer = new MemoryBuffer();
+        buffer.Lock();
+        buffer.Lock();
+        buffer.LockedPixels![0] = 42;
+        buffer.DiscardLock();
+
+        buffer.Lock();
+        Assert.Equal(0, buffer.LockedPixels![0]);
+        buffer.Unlock();
+        Assert.Equal(2, buffer.Reads);
+        Assert.Equal(1, buffer.Uploads);
+        Assert.Null(buffer.LockedPixels);
+    }
+
     [Fact]
     public void Texture_flags_accept_masks_and_mipmaps_and_reject_cube_modes()
     {

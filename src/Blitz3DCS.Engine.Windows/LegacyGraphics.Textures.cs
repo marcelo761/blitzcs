@@ -380,24 +380,13 @@ public static partial class LegacyGraphics
     {
         CheckThreadIfStarted();
         _ = RequireRenderer();
-        var target = GetBuffer(ResolveBufferHandle(buffer));
-        if (target.LockedPixels is not null)
-            throw new InvalidOperationException("LockBuffer cannot lock the same buffer more than once.");
-        target.LockedPixels = target.IsBackBuffer
-            ? RequireRenderer().ReadTexturePixels()
-            : RequireRenderer().ReadTexturePixels(target.Frame!.Resource);
+        GetBuffer(ResolveBufferHandle(buffer)).Lock();
     }
 
     public static void UnlockBuffer(int buffer = 0)
     {
         CheckThreadIfStarted();
-        var target = GetBuffer(ResolveBufferHandle(buffer));
-        var pixels = target.LockedPixels ?? throw new InvalidOperationException("UnlockBuffer requires a matching LockBuffer call.");
-        if (target.IsBackBuffer)
-            RequireRenderer().UpdateTexturePixels(null, 0, 0, _width, _height, pixels);
-        else
-            RequireRenderer().UpdateTexturePixels(target.Frame!.Resource, 0, 0, target.Width, target.Height, pixels);
-        target.LockedPixels = null;
+        GetBuffer(ResolveBufferHandle(buffer)).Unlock();
     }
 
     public static void WritePixelFast(int x, int y, int argb, int buffer = 0)
@@ -499,7 +488,7 @@ public static partial class LegacyGraphics
             DisposeIfUnreferenced(rep);
         }
         Textures.Clear();
-        BackBufferState.Instance.LockedPixels = null;
+        BackBufferState.Instance.DiscardLock();
         _selectedBuffer = BackBufferHandle;
         // Any outstanding binding has already been released by the graphics material owner.
         foreach (var rep in TextureBuffers.Values.Select(buffer => buffer.Rep).Distinct().ToArray())
@@ -643,7 +632,7 @@ public static partial class LegacyGraphics
         foreach (var frame in rep.Frames)
         {
             // The canvas destructor ends an outstanding LockBuffer; the locked pixel copy dies with the buffer.
-            if (TextureBuffers.Remove(frame.BufferHandle, out var buffer)) buffer.LockedPixels = null;
+            if (TextureBuffers.Remove(frame.BufferHandle, out var buffer)) buffer.DiscardLock();
             frame.Resource.Dispose();
         }
         rep.Disposed = true;
@@ -707,13 +696,50 @@ public static partial class LegacyGraphics
         }
     }
 
-    private abstract class BufferState
+    // gxCanvas counts locks per surface. Only the outermost pair transfers pixels to and from the GPU.
+    internal abstract class PixelBufferLock
+    {
+        private int _lockDepth;
+        public byte[]? LockedPixels { get; private set; }
+
+        protected abstract byte[] ReadPixels();
+        protected abstract void UploadPixels(byte[] pixels);
+
+        public void Lock()
+        {
+            if (_lockDepth == 0) LockedPixels = ReadPixels();
+            checked { _lockDepth++; }
+        }
+
+        public void Unlock()
+        {
+            var pixels = LockedPixels ?? throw new InvalidOperationException("UnlockBuffer requires a matching LockBuffer call.");
+            if (_lockDepth > 1)
+            {
+                _lockDepth--;
+                return;
+            }
+            // Leave the final lock intact if the upload fails.
+            UploadPixels(pixels);
+            DiscardLock();
+        }
+
+        public void DiscardLock()
+        {
+            LockedPixels = null;
+            _lockDepth = 0;
+        }
+    }
+
+    private abstract class BufferState : PixelBufferLock
     {
         public abstract bool IsBackBuffer { get; }
         public abstract int Width { get; }
         public abstract int Height { get; }
         public abstract TextureFrame? Frame { get; }
-        public byte[]? LockedPixels { get; set; }
+        protected override byte[] ReadPixels() => RequireRenderer().ReadTexturePixels(Frame?.Resource);
+        protected override void UploadPixels(byte[] pixels) =>
+            RequireRenderer().UpdateTexturePixels(Frame?.Resource, 0, 0, Width, Height, pixels);
     }
 
     private sealed class BackBufferState : BufferState

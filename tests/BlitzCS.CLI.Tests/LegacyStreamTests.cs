@@ -6,6 +6,46 @@ namespace BlitzCS.CLI.Tests;
 public sealed class LegacyStreamTests
 {
     [Fact]
+    public void CloseFile_accepts_zero_after_a_failed_open_but_rejects_stale_handles()
+    {
+        var directory = TemporaryDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "missing.dat");
+            var missing = LegacyStreams.ReadFile(path);
+            Assert.Equal(0, missing);
+            LegacyStreams.CloseFile(missing);
+            Assert.Throws<ArgumentException>(() => LegacyStreams.ReadByte(missing));
+
+            var file = LegacyStreams.WriteFile(path);
+            Assert.NotEqual(0, file);
+            LegacyStreams.CloseFile(file);
+            Assert.Throws<ArgumentException>(() => LegacyStreams.CloseFile(file));
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    [Fact]
+    public void CloseDir_ignores_unregistered_handles_without_closing_files()
+    {
+        var directory = TemporaryDirectory();
+        var file = LegacyStreams.WriteFile(Path.Combine(directory, "data.bin"));
+        try
+        {
+            Assert.NotEqual(0, file);
+            LegacyStreams.CloseDir(0);
+            LegacyStreams.CloseDir(file);
+            LegacyStreams.WriteByte(file, 42);
+            var handle = LegacyStreams.ReadDir(directory);
+            Assert.NotEqual(0, handle);
+            LegacyStreams.CloseDir(handle);
+            LegacyStreams.CloseDir(handle);
+            Assert.Throws<ArgumentException>(() => LegacyStreams.NextFile(handle));
+        }
+        finally { LegacyStreams.CloseFile(file); Directory.Delete(directory, true); }
+    }
+
+    [Fact]
     public void Binary_layout_matches_little_endian_CP1252_and_CRLF_contract()
     {
         var directory = TemporaryDirectory();

@@ -58,7 +58,10 @@ public sealed class LegacyGraphicsAaTextSmokeTests
             Assert.Throws<InvalidOperationException>(LegacyGraphics.Cls);
             Assert.Throws<InvalidOperationException>(() => LegacyGraphics.Rect(0, 0, 2, 2));
             Assert.Throws<InvalidOperationException>(() => LegacyGraphics.Text(0, 0, "A"));
-            Assert.Throws<InvalidOperationException>(() => LegacyGraphics.LockBuffer(atlasBuffer));
+            LegacyGraphics.LockBuffer();
+            Assert.Equal(0x00FFFFFF, LegacyGraphics.ReadPixelFast(0, 0));
+            LegacyGraphics.UnlockBuffer(atlasBuffer);
+            Assert.Throws<InvalidOperationException>(LegacyGraphics.Cls);
             LegacyGraphics.SetBuffer(backBuffer);
 
             // Read the glyph back like AALoadFont does and write coverage into the atlas.
