@@ -5,13 +5,17 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Using Condition="'$(BlitzVulkan)' == 'true'" Include="Blitz3DCS.Graphics.Vulkan" />
+    <Using Condition="'$(BlitzVulkan)' == 'true'" Include="Blitz3DCS.Graphics.Vulkan.VulkanRenderer" Alias="D3D11Renderer" />
     <ProjectReference Include="../Blitz3DCS.Engine/Blitz3DCS.Engine.csproj" />
-    <ProjectReference Include="../Blitz3DCS.Graphics.D3D11/Blitz3DCS.Graphics.D3D11.csproj" />
+    <ProjectReference Condition="'$(BlitzVulkan)' == 'true'" Include="../Blitz3DCS.Graphics.Vulkan/Blitz3DCS.Graphics.Vulkan.csproj" />
+    <ProjectReference Condition="'$(BlitzVulkan)' != 'true'" Include="../Blitz3DCS.Graphics.D3D11/Blitz3DCS.Graphics.D3D11.csproj" />
     <ProjectReference Include="../BlitzCS.LegacyRuntime/BlitzCS.LegacyRuntime.csproj" />
     <ProjectReference Include="../BlitzCS.NativeInterop/BlitzCS.NativeInterop.csproj" />
     <ProjectReference Include="../Blitz3DCS.Runtime/Blitz3DCS.Runtime.csproj" />
     <ProjectReference Include="../Blitz3DCS.Windowing/Blitz3DCS.Windowing.csproj" />
     <PackageReference Include="StbImageSharp" Version="2.30.16" />
-    <PackageReference Include="Vortice.MediaFoundation" Version="3.8.3" />
+    <Compile Condition="'$(BlitzVulkan)' == 'true'" Remove="MediaFoundationVideo.cs" />
+    <PackageReference Condition="'$(BlitzVulkan)' != 'true'" Include="Vortice.MediaFoundation" Version="3.8.3" />
   </ItemGroup>
 </Project>

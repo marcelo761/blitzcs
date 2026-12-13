@@ -9,7 +9,12 @@ using Blitz3DCS.Windowing;
 using BlitzCS.LegacyRuntime;
 
 var repository = FindRepository();
-var output = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(repository, "artifacts", "windows-runtime-catalog"));
+#if BLITZ_VULKAN
+const string catalogName = "vulkan-runtime-catalog";
+#else
+const string catalogName = "windows-runtime-catalog";
+#endif
+var output = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(repository, "artifacts", catalogName));
 var nativeRoot = Path.GetFullPath(args.Length > 1 ? args[1] : Path.Combine(repository, "artifacts", "native"));
 if (args.Length > 2) throw new ArgumentException("Usage: GenerateWindowsRuntimeCatalog [output-directory] [native-runtime-directory]");
 
@@ -30,6 +35,9 @@ foreach (var item in baseCatalog.RootElement.GetProperty("functions").EnumerateA
     var name = function["name"]!.GetValue<string>();
     if (function.ContainsKey("binary")) throw new InvalidDataException($"The modern runtime cannot bind binary-translated command {name}.");
     var assemblyPath = Path.GetFullPath(assembly.GetString()!, Path.GetDirectoryName(basePath)!);
+#if BLITZ_VULKAN
+    assemblyPath = Path.Combine(AppContext.BaseDirectory, Path.GetFileName(assemblyPath));
+#endif
     if (!File.Exists(assemblyPath)) throw new FileNotFoundException("Build the managed runtime projects in Release before generating their catalog.", assemblyPath);
     assemblyPath = CanonicalAssemblyPath(assemblyPath);
     function["assembly"] = assemblyPath;
@@ -120,13 +128,22 @@ var scpFunctions = functions.Values
     .Where(f => !new[] { "EntityScaleX", "EntityScaleY", "EntityScaleZ" }
         .Contains(f["name"]!.GetValue<string>(), StringComparer.OrdinalIgnoreCase))
     .ToArray();
-foreach (var (target, rid) in new[] { ("Win32", "win-x86"), ("Win64", "win-x64") })
+#if BLITZ_VULKAN
+var targets = new[] { ("Linux64", "linux-x64") };
+#else
+var targets = new[] { ("Win32", "win-x86"), ("Win64", "win-x64") };
+#endif
+foreach (var (target, rid) in targets)
 {
+#if BLITZ_VULKAN
+    var native = new[] { Path.Combine(nativeRoot, "libblitzvk.so") };
+#else
     var native = new[]
     {
         Path.Combine(nativeRoot, "sdl3", rid, "SDL3.dll"),
         Path.Combine(nativeRoot, "libsndfile", rid, "sndfile.dll")
     };
+#endif
     foreach (var path in native)
         if (!File.Exists(path)) throw new FileNotFoundException($"Install native dependencies for {target} before generating its runtime catalog.", path);
     JsonObject MakeCatalog(IEnumerable<JsonObject> bindings) => new()
@@ -137,13 +154,14 @@ foreach (var (target, rid) in new[] { ("Win32", "win-x86"), ("Win64", "win-x64")
     File.WriteAllText(Path.Combine(output, target + ".json"), MakeCatalog(functions.Values).ToJsonString(jsonOptions) + "\n");
     File.WriteAllText(Path.Combine(output, target + ".scpcb.json"), MakeCatalog(scpFunctions).ToJsonString(jsonOptions) + "\n");
 }
-JsonObject MakeManifest(string win32, string win64) => new()
+foreach (var suffix in new[] { "", ".scpcb" })
 {
-    ["runtimeTargets"] = new JsonObject { ["Win32"] = win32, ["Win64"] = win64 }
-};
-File.WriteAllText(Path.Combine(output, "runtime.json"), MakeManifest("Win32.json", "Win64.json").ToJsonString(jsonOptions) + "\n");
-File.WriteAllText(Path.Combine(output, "scpcb.json"), MakeManifest("Win32.scpcb.json", "Win64.scpcb.json").ToJsonString(jsonOptions) + "\n");
-Console.WriteLine($"Generated {functions.Count} general and {scpFunctions.Length} SCP-compatible command bindings per Windows target: {Path.Combine(output, "runtime.json")} and {Path.Combine(output, "scpcb.json")}");
+    var manifest = new JsonObject { ["runtimeTargets"] = new JsonObject() };
+    foreach (var (target, _) in targets)
+        manifest["runtimeTargets"]![target] = target + suffix + ".json";
+    File.WriteAllText(Path.Combine(output, suffix == "" ? "runtime.json" : "scpcb.json"), manifest.ToJsonString(jsonOptions) + "\n");
+}
+Console.WriteLine($"Generated {functions.Count} general and {scpFunctions.Length} SCP-compatible command bindings in {output}");
 return;
 
 // Struct-pointer parameters receive a BASIC Type's field image; [Out] marks write-only images.

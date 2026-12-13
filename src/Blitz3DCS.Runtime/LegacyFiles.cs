@@ -33,6 +33,14 @@ public static class LegacyFiles
     private static bool IsPathFailure(Exception error) => error is IOException
         or UnauthorizedAccessException or ArgumentException or NotSupportedException;
 
+    public static string AssetPath(string file)
+    {
+        var path = file.Replace('\\', Path.DirectorySeparatorChar);
+        if (!OperatingSystem.IsLinux() || File.Exists(path)) return path;
+        try { return Resolve(path, false) ?? path; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return path; }
+    }
+
     internal static string? Resolve(string file, bool allowWildcard)
     {
         if (string.IsNullOrEmpty(file)) return null;

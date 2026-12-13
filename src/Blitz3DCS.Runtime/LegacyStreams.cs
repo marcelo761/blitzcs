@@ -262,7 +262,12 @@ public static class LegacyStreams
     }
     public static void CreateDir(string path)
     {
-        try { var output = OutputPath(path); if (output is not null) Directory.CreateDirectory(output); }
+        try
+        {
+            // A save slot is usually supplied as "Saves\name\". Resolve its parent, not the new directory itself.
+            var output = OutputPath(path.TrimEnd('\\', '/'));
+            if (output is not null) Directory.CreateDirectory(output);
+        }
         catch (Exception error) when (IsPathFailure(error)) { }
     }
     public static void DeleteFile(string path)

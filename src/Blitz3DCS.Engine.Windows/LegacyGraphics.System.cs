@@ -35,8 +35,12 @@ public static partial class LegacyGraphics
     public static string GfxDriverName(int driver)
     {
         if (CountGfxDrivers() == 0 || driver != 1)
-            throw new ArgumentOutOfRangeException(nameof(driver), driver, "Graphics driver index must be 1 when a D3D11 backend is available.");
+            throw new ArgumentOutOfRangeException(nameof(driver), driver, "Graphics driver index must be 1 when a renderer is available.");
+#if BLITZ_VULKAN
+        return "Vulkan";
+#else
         return "Direct3D 11";
+#endif
     }
 
     /// <summary>Hides the SDL cursor, retaining the request until the application window is created.</summary>
@@ -80,32 +84,47 @@ public static class LegacyWindowBindings
         ArgumentNullException.ThrowIfNull(property);
         if (!string.Equals(property, "AppHWND", StringComparison.OrdinalIgnoreCase))
             return LegacySystem.SystemProperty(property);
+#if BLITZ_VULKAN
+        return LinuxDisplay.Id.ToString(CultureInfo.InvariantCulture);
+#else
         EnsureWindows();
         var window = ApplicationWindowBootstrap.EnsureApplicationWindow(LegacyGraphics.InitialWindowTitle);
         var hwnd = window.GetWin32WindowHandle();
         RegisterHandle(hwnd);
         return hwnd.ToInt64().ToString(CultureInfo.InvariantCulture);
+#endif
     }
 
     /// <summary>Returns the real desktop HWND encoded as the legacy 32-bit handle token.</summary>
     public static int api_GetDesktopWindow()
     {
+#if BLITZ_VULKAN
+        return -1;
+#else
         EnsureWindows();
         var hwnd = Native.GetDesktopWindow();
         return RegisterHandle(hwnd);
+#endif
     }
 
     /// <summary>Returns the keyboard-focus HWND of the calling thread's queue as a legacy handle token, or 0.</summary>
     /// <remarks>The application window is owned and pumped by the BASIC thread, so focus elsewhere yields 0.</remarks>
     public static int api_GetFocus()
     {
+#if BLITZ_VULKAN
+        return LinuxDisplay.Focus();
+#else
         EnsureWindows();
         return RegisterHandle(Native.GetFocus());
+#endif
     }
 
     /// <summary>Writes a native RECT into the payload of a Blitz bank, never its BBBank header.</summary>
     public static int api_GetClientRect(int hwnd, int rectBank)
     {
+#if BLITZ_VULKAN
+        return LinuxDisplay.GetRect(hwnd, rectBank);
+#else
         EnsureWindows();
         var nativeHwnd = ResolveHandle(hwnd);
         return LegacyBanks.WithPointer(rectBank, 0, 16, (pointer, _) =>
@@ -117,24 +136,33 @@ public static class LegacyWindowBindings
             Marshal.WriteInt32(pointer, 12, rect.Bottom);
             return 1;
         }, alignment: 4);
+#endif
     }
 
     public static int api_SetWindowLong(int hwnd, int index, int value)
     {
+#if BLITZ_VULKAN
+        return LinuxDisplay.SetStyle(hwnd, index, value);
+#else
         EnsureWindows();
         var nativeHwnd = ResolveHandle(hwnd);
         nint previous = IntPtr.Size == 8
             ? Native.SetWindowLongPtr64(nativeHwnd, index, (nint)value)
             : (nint)Native.SetWindowLong32(nativeHwnd, index, value);
         return unchecked((int)previous.ToInt64());
+#endif
     }
 
     public static int api_SetWindowPos(int hwnd, int insertAfter, int x, int y, int width, int height, int flags)
     {
+#if BLITZ_VULKAN
+        return LinuxDisplay.Position(hwnd, x, y, width, height, flags);
+#else
         EnsureWindows();
         var nativeHwnd = ResolveHandle(hwnd);
         var nativeInsertAfter = insertAfter is 0 or 1 or -1 or -2 ? (nint)insertAfter : ResolveHandle(insertAfter);
         return Native.SetWindowPos(nativeHwnd, nativeInsertAfter, x, y, width, height, unchecked((uint)flags)) ? 1 : 0;
+#endif
     }
 
     private static int RegisterHandle(nint handle)

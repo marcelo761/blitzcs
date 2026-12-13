@@ -114,6 +114,24 @@ public sealed class LegacyStreamTests
     }
 
     [Fact]
+    public void CreateDir_accepts_a_trailing_Blitz_separator_for_save_slots()
+    {
+        var directory = TemporaryDirectory();
+        try
+        {
+            var slot = directory + @"\slot\";
+            LegacyStreams.CreateDir(slot);
+            Assert.Equal(2, LegacyFiles.FileType(slot));
+            var file = LegacyStreams.WriteFile(slot + "save.txt");
+            Assert.NotEqual(0, file);
+            try { LegacyStreams.WriteInt(file, 42); }
+            finally { LegacyStreams.CloseFile(file); }
+            Assert.Equal(4, LegacyFiles.FileSize(slot + "save.txt"));
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    [Fact]
     public void Directories_keep_dot_entries_and_nonrecursive_delete_semantics()
     {
         var directory = TemporaryDirectory();

@@ -6,7 +6,11 @@ namespace Blitz3DCS.Engine.Windows;
 public static partial class LegacyGraphics
 {
     private static MoviePlayback? _movie;
+#if BLITZ_VULKAN
+    internal static Func<string, IMovieVideo> MovieVideoFactory = path => new LinuxVideo(path);
+#else
     internal static Func<string, IMovieVideo> MovieVideoFactory = path => new MediaFoundationVideo(path);
+#endif
     internal static Func<long> MovieClock100ns = () => Stopwatch.GetElapsedTime(0, Stopwatch.GetTimestamp()).Ticks;
 
     public static int BlitzMovie_Open(string file)

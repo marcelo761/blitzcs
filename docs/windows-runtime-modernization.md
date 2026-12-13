@@ -11,7 +11,7 @@ The compiler selects compatible runtime implementations from the compilation tar
 
 SDL is the input/windowing and audio-output dependency on both Windows targets. libsndfile supplies decoding; channel management and legacy playback semantics belong to the compatibility engine above those libraries. Other libraries retain their current bindings unless a matching-target equivalent is required. Native dependencies must have matching architecture and explicitly implemented semantic adapters where APIs differ.
 
-The graphics change covers both Windows architectures. It does not select a Direct3D backend for Linux32/Linux64; those targets require their own platform implementations. The compiler's target-selection contract should support all four target names without claiming unavailable backend support.
+The Windows graphics path covers both Windows architectures. [Linux x64 Vulkan](linux-vulkan.md) uses a separate provider build and Linux64 catalogs. Linux x86 remains unimplemented.
 
 ## Compatibility boundary
 

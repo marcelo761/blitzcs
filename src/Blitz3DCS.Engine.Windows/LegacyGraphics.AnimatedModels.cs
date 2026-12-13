@@ -13,7 +13,7 @@ public static partial class LegacyGraphics
     {
         ArgumentException.ThrowIfNullOrEmpty(file);
         CheckThreadIfStarted();
-        var path = Path.GetFullPath(file.Replace('\\', Path.DirectorySeparatorChar));
+        var path = Path.GetFullPath(Blitz3DCS.Runtime.LegacyFiles.AssetPath(file));
         ValidateModelFormat(path);
 
         B3dModel model;

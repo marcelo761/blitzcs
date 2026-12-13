@@ -57,7 +57,7 @@ public static partial class LegacyGraphics
     /// </summary>
     internal static DecodedImage PrepareTexturePixels(string file, int flags)
     {
-        var path = file.Replace('\\', Path.DirectorySeparatorChar);
+        var path = Blitz3DCS.Runtime.LegacyFiles.AssetPath(file);
         var masked = (flags & 4) != 0;
         string? fullPath = null;
         long ticks = 0, length = 0;
@@ -128,7 +128,7 @@ public static partial class LegacyGraphics
         DecodedImage image;
         try
         {
-            using var stream = File.OpenRead(file.Replace('\\', Path.DirectorySeparatorChar));
+            using var stream = File.OpenRead(Blitz3DCS.Runtime.LegacyFiles.AssetPath(file));
             image = DecodeImage(stream);
         }
         catch (IOException) { return 0; }

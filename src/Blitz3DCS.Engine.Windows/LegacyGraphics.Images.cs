@@ -35,7 +35,7 @@ public static partial class LegacyGraphics
         DecodedImage decoded;
         try
         {
-            var path = file.Replace('\\', Path.DirectorySeparatorChar);
+            var path = Blitz3DCS.Runtime.LegacyFiles.AssetPath(file);
             using var stream = File.OpenRead(path);
             decoded = DecodeImage(stream);
         }
@@ -59,7 +59,7 @@ public static partial class LegacyGraphics
         DecodedImage decoded;
         try
         {
-            var path = file.Replace('\\', Path.DirectorySeparatorChar);
+            var path = Blitz3DCS.Runtime.LegacyFiles.AssetPath(file);
             using var stream = File.OpenRead(path);
             decoded = DecodeImage(stream);
         }

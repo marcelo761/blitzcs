@@ -19,6 +19,18 @@ public static class LegacyKernel32Bindings
     /// reports the 32-byte legacy structure size. Null and shorter Types are rejected.</remarks>
     public static void GlobalMemoryStatus(Span<byte> buffer)
     {
+#if BLITZ_VULKAN
+        if (OperatingSystem.IsLinux())
+        {
+            if (buffer.Length < LegacyMemoryStatusLength) throw new ArgumentException(nameof(buffer));
+            var mem = File.ReadLines("/proc/meminfo").Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .ToDictionary(parts => parts[0], parts => ulong.Parse(parts[1]) * 1024);
+            ulong ram = mem["MemTotal:"], free = mem["MemAvailable:"], swap = mem["SwapTotal:"], avail = mem["SwapFree:"];
+            ulong[] values = [32, 100 - free * 100 / ram, ram, free, ram + swap, free + avail, ram + swap, free + avail];
+            for (int i = 0; i < values.Length; i++) BinaryPrimitives.WriteUInt32LittleEndian(buffer[(4 * i)..], (uint)Math.Min(values[i], uint.MaxValue));
+            return;
+        }
+#endif
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("GlobalMemoryStatus requires the Windows host.");
         if (buffer.IsEmpty) throw new ArgumentNullException(nameof(buffer), "GlobalMemoryStatus requires a MEMORYSTATUS object, not Null.");
         MemoryStatus.Invoke(buffer, NativeStructDirection.InOut, pointer =>

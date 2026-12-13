@@ -20,6 +20,10 @@ BlitzCS is an independent project. It is not an official Blitz Research, Microso
 
 `blitzcs build Main.bb` now defaults to a self-contained Windows x64 package at `dist/Main/Main.exe`, including when compiling on Linux. See [Windows application builds](docs/windows-build.md) for tool installation, assets, explicit Linux builds and validation, and [the modern Windows runtime](docs/windows-runtime-modernization.md) for the Direct3D 11 and SDL3 runtime that these packages use. The earlier binary-recompilation path (BCSBRE, [native-library status](docs/windows-native-status.md)) is deprecated and kept only for reference.
 
+## Linux x64 with Vulkan
+
+Use `bash scripts/build-vulkan.sh` to build the Linux64 catalogs and the SDL3 Vulkan provider. Run `bash scripts/test-vulkan.sh` to compile and run a BASIC pixel test. The [Linux Vulkan guide](docs/linux-vulkan.md) covers dependencies, compiling a game, packaging SCP:CB from your own copy, and tested limits.
+
 ## Quick start
 
 For the verified full-solution build, use **Linux**, the **.NET 10 SDK**, and a **C compiler available as `cc`**. The native integration test project explicitly requires Linux. Window/input tests additionally require SDL3 and, on Linux, Xvfb; interactive samples require a desktop display. Run these commands from a checkout of this repository:
@@ -60,6 +64,7 @@ This is a source distribution: no published NuGet package, global tool installat
 | `Blitz3DCS.Windowing` | SDL3 window host and legacy keyboard/mouse bindings; the Windows renderer draws into its window |
 | `Blitz3DCS.Engine` | Renderer-independent scene graph, B3D and DirectX X model loaders, animation, collision and picking |
 | `Blitz3DCS.Engine.Windows` | Legacy Blitz3D graphics command adapter over the engine and the Direct3D 11 renderer |
+| `Blitz3DCS.Graphics.Vulkan` | Linux x64 SDL GPU renderer with SPIR-V shaders, readback, textures, lights and MSAA |
 | `Blitz3DCS.Graphics.D3D11` | Direct3D 11 renderer: MSAA, mipmaps, texture blends, per-flush object constants and instanced draws |
 
 **BlitzCS is language infrastructure; Blitz3DCS is an engine integration built on it.** The compiler has no dependency on the Blitz3DCS projects. Other engines can register their own typed external functions without adopting Blitz3D APIs.

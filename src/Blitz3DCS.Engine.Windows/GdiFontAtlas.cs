@@ -14,6 +14,9 @@ internal sealed record GdiFontAtlas(int Width, int Height, int LineHeight, int M
 
     internal static GdiFontAtlas Load(string name, int height, bool bold, bool italic, bool underline, int canvasWidth)
     {
+#if BLITZ_VULKAN
+        if (OperatingSystem.IsLinux()) return LinuxDisplay.LoadFont(name,height,bold,italic,underline);
+#endif
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("GDI fonts require Windows.");
         ArgumentNullException.ThrowIfNull(name);
         nint dc = 0, font = 0, bitmap = 0, oldFont = 0, oldBitmap = 0;

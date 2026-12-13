@@ -6,7 +6,7 @@ using Blitz3DCS.Windowing;
 
 namespace Blitz3DCS.Engine.Windows;
 
-/// <summary>Windows BASIC graphics commands backed by SDL and the native D3D11 renderer.</summary>
+/// <summary>Legacy BASIC graphics commands backed by SDL and the selected renderer.</summary>
 public static partial class LegacyGraphics
 {
     private static readonly Dictionary<int, MeshEntity> MeshEntities = [];
@@ -21,13 +21,13 @@ public static partial class LegacyGraphics
     private static int _height;
     private static (int R, int G, int B) _clsColor;
 
-    /// <summary>Opens a windowed D3D11 display. Only 32-bit color and windowed mode are supported.</summary>
+    /// <summary>Opens a windowed display. Only 32-bit color and windowed mode are supported.</summary>
     public static void Graphics3D(int width, int height, int depth = 0, int mode = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        if (depth is not (0 or 32)) throw new NotSupportedException("The D3D11 backend currently supports 32-bit color only.");
-        if (mode is not (0 or 2)) throw new NotSupportedException("The D3D11 backend supports only the default windowed mode and explicit windowed mode 2.");
+        if (depth is not (0 or 32)) throw new NotSupportedException("The graphics backend currently supports 32-bit color only.");
+        if (mode is not (0 or 2)) throw new NotSupportedException("The graphics backend supports only the default windowed mode and explicit windowed mode 2.");
 
         if (_renderer is not null) EndGraphics();
         _scene = LegacyScene.Current;

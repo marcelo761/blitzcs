@@ -74,6 +74,9 @@ public sealed partial class AudioRuntime
         try
         {
             var normalizedPath = path.Replace('\\', Path.DirectorySeparatorChar);
+#if BLITZ_VULKAN
+            normalizedPath = Blitz3DCS.Runtime.LegacyFiles.AssetPath(normalizedPath);
+#endif
             if (stream) buffered = _streamLoader(normalizedPath);
             else decoded = AudioDecoder.Decode(normalizedPath);
         }
