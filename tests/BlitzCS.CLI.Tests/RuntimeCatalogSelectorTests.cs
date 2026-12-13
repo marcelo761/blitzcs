@@ -90,5 +90,33 @@ public sealed class RuntimeCatalogSelectorTests : IDisposable
         Assert.Contains("cycle", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("check-semantics")]
+    [InlineData("audit-dependencies")]
+    public void AnalysisUsesSameTargetAsBuild(string command)
+    {
+        var manifest = Path.Combine(directory, "runtime.json");
+        var source = Path.Combine(directory, "probe.bb");
+        File.WriteAllText(source, "Global n% = 1");
+        File.WriteAllText(manifest, """{"runtimeTargets":{"Linux64":"linux.json"}}""");
+        File.WriteAllText(Path.Combine(directory, "linux.json"), """{"functions":[]}""");
+        var error = new StringWriter();
+        var result = CliApplication.Run([command, source, "--target", "linux-x64", "--externals", manifest],
+            TextWriter.Null, error);
+        Assert.True(result == 0, error.ToString());
+    }
+
+    [Fact]
+    public void BundledCatalogIsScopedToInstallationAndRequestedTarget()
+    {
+        var runtime = Directory.CreateDirectory(Path.Combine(directory, "runtime")).FullName;
+        var leaf = Path.Combine(runtime, "Linux64.json");
+        File.WriteAllText(leaf, """{"functions":[]}""");
+        Assert.Equal(leaf, RuntimeCatalogSelector.FindBundled(directory, "linux-x64"));
+        Assert.Null(RuntimeCatalogSelector.FindBundled(directory, null));
+        Assert.Null(RuntimeCatalogSelector.FindBundled(directory, "linux-x86"));
+        Assert.Null(RuntimeCatalogSelector.FindBundled(runtime, "Linux64"));
+    }
+
     public void Dispose() => Directory.Delete(directory, recursive: true);
 }

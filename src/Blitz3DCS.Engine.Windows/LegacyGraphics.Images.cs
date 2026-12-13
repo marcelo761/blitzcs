@@ -1,4 +1,5 @@
 using System.Numerics;
+using Blitz3DCS.Graphics.D3D11;
 using StbImageSharp;
 
 namespace Blitz3DCS.Engine.Windows;
@@ -18,8 +19,8 @@ public static partial class LegacyGraphics
         var texture = CreateTexture(width, height, flags: 2, frames);
         try
         {
-            var image = new ImageState(texture, width, height, frames,
-                _autoMidHandle ? width / 2 : 0, _autoMidHandle ? height / 2 : 0);
+            var (handleX, handleY) = DefaultHandle(width, height);
+            var image = new ImageState(texture, width, height, frames, handleX, handleY);
             return RegisterImage(image);
         }
         catch
@@ -86,6 +87,33 @@ public static partial class LegacyGraphics
         return CreateImageFromFrames(width, height, frames);
     }
 
+    /// <summary>Creates an independent copy of an image, preserving its frames, handle, and mask color.</summary>
+    public static int CopyImage(int image)
+    {
+        CheckThreadIfStarted();
+        var source = GetImage(image);
+        UpdateMovieImage(image);
+        var sourceRep = GetTexture(source.Texture);
+        var texture = CreateTexture(source.Width, source.Height, flags: 2, source.Frames);
+        try
+        {
+            var destinationRep = GetTexture(texture);
+            for (var frame = 0; frame < source.Frames; frame++)
+            {
+                CopyRectImpl(0, 0, source.Width, source.Height, 0, 0,
+                    sourceRep.Frames[frame].BufferHandle, destinationRep.Frames[frame].BufferHandle);
+            }
+            var copy = new ImageState(texture, source.Width, source.Height, source.Frames,
+                source.HandleX, source.HandleY, source.MaskR, source.MaskG, source.MaskB);
+            return RegisterImage(copy);
+        }
+        catch
+        {
+            FreeTexture(texture);
+            throw;
+        }
+    }
+
     /// <summary>
     /// Original bbFreeImage (bbgraphics.cpp): <c>if( !image_set.erase(i) ) return;</c>. There is no debugImage call
     /// and no error path, so 0, a never-valid handle and an already-freed handle are silent no-ops in every build
@@ -109,6 +137,18 @@ public static partial class LegacyGraphics
 
     public static int ImageHeight(int image) => GetImage(image).Height;
 
+    public static int ImageXHandle(int image) => GetImage(image).HandleX;
+
+    public static int ImageYHandle(int image) => GetImage(image).HandleY;
+
+    /// <summary>Copies a rectangle from the currently selected buffer into an image frame using the image's handle and mask color.</summary>
+    public static void GrabImage(int image, int x, int y, int frame = 0)
+    {
+        var profileStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
+        try { GrabImageImpl(image, x, y, frame); }
+        finally { if (EngineProfile.Enabled) EngineProfile.Add(EngineProfile.Copy, profileStart); }
+    }
+
     public static int ImageBuffer(int image, int frame = 0)
     {
         UpdateMovieImage(image);
@@ -119,20 +159,21 @@ public static partial class LegacyGraphics
 
     public static void DrawImage(int image, int x, int y, int frame = 0) => DrawImageCore(image, x, y, frame, useAlpha: true, useHandle: true);
 
-    /// <summary>Draws a source rectangle from an image at the requested destination position.</summary>
-    public static void DrawImageRect(int image, int x, int y, int sourceX, int sourceY, int sourceWidth, int sourceHeight, int frame = 0)
-    {
-        UpdateMovieImage(image);
-        CheckThreadIfStarted();
-        EnsureSelectedBufferUnlocked();
-        var state = GetImage(image);
-        if ((uint)frame >= (uint)state.Frames) throw new ArgumentOutOfRangeException(nameof(frame));
-        var target = GetBuffer(ResolveBufferHandle(0));
-        using var binding = AcquireTextureBinding(state.Texture, frame);
-        RequireRenderer().DrawTextureRegion(binding.Resource, sourceX, sourceY, sourceWidth, sourceHeight,
-            x, y, sourceWidth, sourceHeight, tint: null, alphaBlend: true,
-            destination: target.IsBackBuffer ? null : target.Frame!.Resource);
-    }
+    /// <summary>Draws a source rectangle from an image at the requested handle-adjusted destination position.</summary>
+    public static void DrawImageRect(int image, int x, int y, int sourceX, int sourceY, int sourceWidth, int sourceHeight, int frame = 0) =>
+        DrawImageRectCore(image, x, y, sourceX, sourceY, sourceWidth, sourceHeight, frame, useAlpha: true);
+
+    /// <summary>Draws a source rectangle from an image without color-key transparency at the handle-adjusted destination position.</summary>
+    public static void DrawBlockRect(int image, int x, int y, int sourceX, int sourceY, int sourceWidth, int sourceHeight, int frame = 0) =>
+        DrawImageRectCore(image, x, y, sourceX, sourceY, sourceWidth, sourceHeight, frame, useAlpha: false);
+
+    /// <summary>Tiles an image across the currently selected buffer using color-key transparency.</summary>
+    public static void TileImage(int image, int x = 0, int y = 0, int frame = 0) =>
+        TileImageCore(image, x, y, frame, useAlpha: true);
+
+    /// <summary>Tiles an image across the currently selected buffer without color-key transparency.</summary>
+    public static void TileBlock(int image, int x = 0, int y = 0, int frame = 0) =>
+        TileImageCore(image, x, y, frame, useAlpha: false);
 
     /// <summary>Tests whether the handle-adjusted image bounds overlap a screen-space rectangle.</summary>
     public static int ImageRectOverlap(int image, int x, int y, int rectangleX, int rectangleY, int rectangleWidth, int rectangleHeight)
@@ -152,6 +193,9 @@ public static partial class LegacyGraphics
         var frames = ReadImageFrames(state);
         foreach (var pixels in frames) MaskPixels(pixels, red, green, blue);
         UploadImageFrames(state, frames);
+        state.MaskR = (byte)red;
+        state.MaskG = (byte)green;
+        state.MaskB = (byte)blue;
     }
 
     public static void HandleImage(int image, int x, int y)
@@ -352,8 +396,8 @@ public static partial class LegacyGraphics
         {
             for (var frame = 0; frame < frames.Length; frame++)
                 RequireRenderer().UpdateTexturePixels(GetTexture(texture).Frames[frame].Resource, 0, 0, width, height, frames[frame]);
-            var image = new ImageState(texture, width, height, frames.Length,
-                _autoMidHandle ? width / 2 : 0, _autoMidHandle ? height / 2 : 0);
+            var (handleX, handleY) = DefaultHandle(width, height);
+            var image = new ImageState(texture, width, height, frames.Length, handleX, handleY);
             return RegisterImage(image);
         }
         catch
@@ -376,7 +420,254 @@ public static partial class LegacyGraphics
     internal static int RegisterImageForTesting(int texture, int width, int height, int frames) =>
         RegisterImage(new ImageState(texture, width, height, frames, 0, 0));
 
+    internal static int RegisterImageWithDefaultHandleForTesting(int texture, int width, int height, int frames)
+    {
+        var (handleX, handleY) = DefaultHandle(width, height);
+        return RegisterImage(new ImageState(texture, width, height, frames, handleX, handleY));
+    }
+
     internal static bool ImageRegisteredForTesting(int image) => Images.ContainsKey(image);
+
+    internal static CopyRegion ClipImageRect(int sourceX, int sourceY, int rectWidth, int rectHeight,
+        int destinationX, int destinationY, int imageWidth, int imageHeight,
+        int handleX, int handleY, int targetWidth, int targetHeight)
+    {
+        if (rectWidth <= 0 || rectHeight <= 0 || imageWidth <= 0 || imageHeight <= 0 || targetWidth <= 0 || targetHeight <= 0)
+            return default;
+
+        long sx = sourceX;
+        long sy = sourceY;
+        long dx = (long)destinationX - handleX;
+        long dy = (long)destinationY - handleY;
+        long w = rectWidth;
+        long h = rectHeight;
+
+        if (sx < 0) { var delta = -sx; sx = 0; dx += delta; w -= delta; }
+        if (sy < 0) { var delta = -sy; sy = 0; dy += delta; h -= delta; }
+        if (dx < 0) { var delta = -dx; dx = 0; sx += delta; w -= delta; }
+        if (dy < 0) { var delta = -dy; dy = 0; sy += delta; h -= delta; }
+        w = Math.Min(w, imageWidth - sx);
+        h = Math.Min(h, imageHeight - sy);
+        w = Math.Min(w, targetWidth - dx);
+        h = Math.Min(h, targetHeight - dy);
+        if (w <= 0 || h <= 0) return default;
+        return new CopyRegion(checked((int)sx), checked((int)sy), checked((int)dx), checked((int)dy), checked((int)w), checked((int)h));
+    }
+
+    internal static CopyRegion ClipGrabRegion(int x, int y, int imageWidth, int imageHeight,
+        int handleX, int handleY, int sourceWidth, int sourceHeight)
+    {
+        if (imageWidth <= 0 || imageHeight <= 0 || sourceWidth <= 0 || sourceHeight <= 0)
+            return default;
+
+        long sx = (long)x - handleX;
+        long sy = (long)y - handleY;
+        long dx = 0;
+        long dy = 0;
+        long w = imageWidth;
+        long h = imageHeight;
+
+        if (sx < 0) { var delta = -sx; sx = 0; dx += delta; w -= delta; }
+        if (sy < 0) { var delta = -sy; sy = 0; dy += delta; h -= delta; }
+        w = Math.Min(w, sourceWidth - sx);
+        h = Math.Min(h, sourceHeight - sy);
+        w = Math.Min(w, imageWidth - dx);
+        h = Math.Min(h, imageHeight - dy);
+        if (w <= 0 || h <= 0) return default;
+        return new CopyRegion(checked((int)sx), checked((int)sy), checked((int)dx), checked((int)dy), checked((int)w), checked((int)h));
+    }
+
+    internal static byte[] GrabPixels(byte[] sourcePixels, int sourceWidth, int sourceHeight, CopyRegion region,
+        byte maskRed, byte maskGreen, byte maskBlue)
+    {
+        ValidatePixelBuffer(sourcePixels, sourceWidth, sourceHeight);
+        if (region.Width <= 0 || region.Height <= 0) return [];
+        if (region.SourceX < 0 || region.SourceY < 0 ||
+            (long)region.SourceX + region.Width > sourceWidth ||
+            (long)region.SourceY + region.Height > sourceHeight)
+            throw new ArgumentOutOfRangeException(nameof(region), "Grab region must fit inside the source pixel buffer.");
+        var grabbed = CopyPixels(sourcePixels, sourceWidth, region);
+        MaskPixels(grabbed, maskRed, maskGreen, maskBlue);
+        return grabbed;
+    }
+
+    internal static void GrabIntoPixels(byte[] sourcePixels, int sourceWidth, int sourceHeight,
+        byte[] destinationPixels, int destinationWidth, int destinationHeight,
+        int x, int y, int handleX, int handleY, byte maskRed, byte maskGreen, byte maskBlue)
+    {
+        ValidatePixelBuffer(sourcePixels, sourceWidth, sourceHeight);
+        ValidatePixelBuffer(destinationPixels, destinationWidth, destinationHeight);
+        var clipped = ClipGrabRegion(x, y, destinationWidth, destinationHeight, handleX, handleY, sourceWidth, sourceHeight);
+        if (clipped.Width == 0 || clipped.Height == 0) return;
+        var grabbed = GrabPixels(sourcePixels, sourceWidth, sourceHeight, clipped, maskRed, maskGreen, maskBlue);
+        PastePixels(grabbed, destinationPixels, destinationWidth, clipped);
+    }
+
+    internal static int ComputeTileStart(int origin, int handle, int tileSize)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tileSize);
+        var offset = (long)origin - handle;
+        var remainder = offset % tileSize;
+        if (remainder > 0) remainder -= tileSize;
+        return (int)remainder;
+    }
+
+    internal static CopyRegion[] ComputeTileRegions(int x, int y, int imageWidth, int imageHeight,
+        int handleX, int handleY, int targetWidth, int targetHeight)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(imageWidth);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(imageHeight);
+        if (targetWidth <= 0 || targetHeight <= 0) return [];
+
+        var startX = ComputeTileStart(x, handleX, imageWidth);
+        var startY = ComputeTileStart(y, handleY, imageHeight);
+        var columns = (int)(((long)targetWidth - startX + imageWidth - 1) / imageWidth);
+        var rows = (int)(((long)targetHeight - startY + imageHeight - 1) / imageHeight);
+        var regions = new CopyRegion[checked(columns * rows)];
+        var index = 0;
+
+        for (long tileY = startY; tileY < targetHeight; tileY += imageHeight)
+        {
+            var destTop = (int)Math.Max(0L, tileY);
+            var destBottom = (int)Math.Min((long)targetHeight, tileY + imageHeight);
+            var sourceY = (int)(destTop - tileY);
+            var height = destBottom - destTop;
+
+            for (long tileX = startX; tileX < targetWidth; tileX += imageWidth)
+            {
+                var destLeft = (int)Math.Max(0L, tileX);
+                var destRight = (int)Math.Min((long)targetWidth, tileX + imageWidth);
+                var sourceX = (int)(destLeft - tileX);
+                var width = destRight - destLeft;
+                regions[index++] = new CopyRegion(sourceX, sourceY, destLeft, destTop, width, height);
+            }
+        }
+        return regions;
+    }
+
+    private static (int X, int Y) DefaultHandle(int width, int height) =>
+        _autoMidHandle ? (width / 2, height / 2) : (0, 0);
+
+    private static void GrabImageImpl(int image, int x, int y, int frame)
+    {
+        CheckThreadIfStarted();
+        var state = GetImage(image);
+        if ((uint)frame >= (uint)state.Frames) throw new ArgumentOutOfRangeException(nameof(frame));
+        var renderer = RequireRenderer();
+        var source = GetBuffer(ResolveBufferHandle(0));
+        var destinationRep = GetTexture(state.Texture);
+        var destination = GetBuffer(destinationRep.Frames[frame].BufferHandle);
+        var clipped = ClipGrabRegion(x, y, state.Width, state.Height,
+            state.HandleX, state.HandleY, source.Width, source.Height);
+        if (clipped.Width == 0 || clipped.Height == 0) return;
+
+        var sourcePixels = source.LockedPixels ?? (source.IsBackBuffer
+            ? renderer.ReadTexturePixels()
+            : renderer.ReadTexturePixels(source.Frame!.Resource));
+        var grabbed = GrabPixels(sourcePixels, source.Width, source.Height, clipped,
+            state.MaskR, state.MaskG, state.MaskB);
+        if (destination.LockedPixels is { } destinationPixels)
+            PastePixels(grabbed, destinationPixels, destination.Width, clipped);
+        else
+            renderer.UpdateTexturePixels(destination.Frame!.Resource,
+                clipped.DestinationX, clipped.DestinationY, clipped.Width, clipped.Height, grabbed);
+    }
+
+    private static void DrawImageRectCore(int image, int x, int y, int sourceX, int sourceY,
+        int sourceWidth, int sourceHeight, int frame, bool useAlpha)
+    {
+        var profileStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
+        try { DrawImageRectCoreImpl(image, x, y, sourceX, sourceY, sourceWidth, sourceHeight, frame, useAlpha); }
+        finally { if (EngineProfile.Enabled) EngineProfile.Add(EngineProfile.Draw2D, profileStart); }
+    }
+
+    private static void DrawImageRectCoreImpl(int image, int x, int y, int sourceX, int sourceY,
+        int sourceWidth, int sourceHeight, int frame, bool useAlpha)
+    {
+        CheckThreadIfStarted();
+        var state = GetImage(image);
+        if ((uint)frame >= (uint)state.Frames) throw new ArgumentOutOfRangeException(nameof(frame));
+        UpdateMovieImage(image);
+        EnsureSelectedBufferUnlocked();
+        var target = GetBuffer(ResolveBufferHandle(0));
+        var clipped = ClipImageRect(sourceX, sourceY, sourceWidth, sourceHeight, x, y,
+            state.Width, state.Height, state.HandleX, state.HandleY, target.Width, target.Height);
+        if (clipped.Width == 0 || clipped.Height == 0) return;
+        using var binding = AcquireTextureBinding(state.Texture, frame);
+        RequireRenderer().DrawTextureRegion(binding.Resource,
+            clipped.SourceX, clipped.SourceY, clipped.Width, clipped.Height,
+            clipped.DestinationX, clipped.DestinationY, clipped.Width, clipped.Height,
+            tint: null, alphaBlend: useAlpha,
+            destination: target.IsBackBuffer ? null : target.Frame!.Resource);
+    }
+
+    private static void TileImageCore(int image, int x, int y, int frame, bool useAlpha)
+    {
+        var profileStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
+        try { TileImageCoreImpl(image, x, y, frame, useAlpha); }
+        finally { if (EngineProfile.Enabled) EngineProfile.Add(EngineProfile.Draw2D, profileStart); }
+    }
+
+    private static void TileImageCoreImpl(int image, int x, int y, int frame, bool useAlpha)
+    {
+        CheckThreadIfStarted();
+        var state = GetImage(image);
+        if ((uint)frame >= (uint)state.Frames) throw new ArgumentOutOfRangeException(nameof(frame));
+        UpdateMovieImage(image);
+        EnsureSelectedBufferUnlocked();
+        var target = GetBuffer(ResolveBufferHandle(0));
+        if (target.Width <= 0 || target.Height <= 0) return;
+
+        var destination = target.IsBackBuffer ? null : target.Frame!.Resource;
+        var renderer = RequireRenderer();
+        using var binding = AcquireTextureBinding(state.Texture, frame);
+
+        // When tiling an image onto its own frame buffer, submit all tiles in one call so D3D11Renderer
+        // snapshots the unmodified source once into its scratch texture before drawing any tile.
+        if (ReferenceEquals(binding.Resource, destination))
+        {
+            var tileRegions = ComputeTileRegions(x, y, state.Width, state.Height,
+                state.HandleX, state.HandleY, target.Width, target.Height);
+            var blitRegions = new D3D11TextureRegion[tileRegions.Length];
+            for (var index = 0; index < tileRegions.Length; index++)
+            {
+                var region = tileRegions[index];
+                blitRegions[index] = new(region.SourceX, region.SourceY, region.Width, region.Height,
+                    region.DestinationX, region.DestinationY, region.Width, region.Height);
+            }
+            renderer.DrawTextureRegions(binding.Resource, blitRegions, tint: null, alphaBlend: useAlpha, destination: destination);
+            return;
+        }
+
+        var startX = ComputeTileStart(x, state.HandleX, state.Width);
+        var startY = ComputeTileStart(y, state.HandleY, state.Height);
+        Span<D3D11TextureRegion> batch = stackalloc D3D11TextureRegion[128];
+        var count = 0;
+        for (long tileY = startY; tileY < target.Height; tileY += state.Height)
+        {
+            var destTop = (int)Math.Max(0L, tileY);
+            var destBottom = (int)Math.Min((long)target.Height, tileY + state.Height);
+            var sourceY = (int)(destTop - tileY);
+            var height = destBottom - destTop;
+
+            for (long tileX = startX; tileX < target.Width; tileX += state.Width)
+            {
+                var destLeft = (int)Math.Max(0L, tileX);
+                var destRight = (int)Math.Min((long)target.Width, tileX + state.Width);
+                var sourceX = (int)(destLeft - tileX);
+                var width = destRight - destLeft;
+
+                batch[count++] = new(sourceX, sourceY, width, height, destLeft, destTop, width, height);
+                if (count == batch.Length)
+                {
+                    renderer.DrawTextureRegions(binding.Resource, batch, tint: null, alphaBlend: useAlpha, destination: destination);
+                    count = 0;
+                }
+            }
+        }
+        if (count != 0)
+            renderer.DrawTextureRegions(binding.Resource, batch[..count], tint: null, alphaBlend: useAlpha, destination: destination);
+    }
 
     private static bool RectanglesOverlap(long x1, long y1, long width1, long height1,
         long x2, long y2, long width2, long height2) =>
@@ -510,7 +801,8 @@ public static partial class LegacyGraphics
     internal readonly record struct DecodedImage(int Width, int Height, byte[] Rgba8);
     internal readonly record struct ImagePixels(int Width, int Height, byte[] Rgba8);
 
-    private sealed class ImageState(int texture, int width, int height, int frames, int handleX, int handleY)
+    private sealed class ImageState(int texture, int width, int height, int frames, int handleX, int handleY,
+        byte maskR = 0, byte maskG = 0, byte maskB = 0)
     {
         public int Texture { get; set; } = texture;
         public int Width { get; set; } = width;
@@ -518,5 +810,8 @@ public static partial class LegacyGraphics
         public int Frames { get; } = frames;
         public int HandleX { get; set; } = handleX;
         public int HandleY { get; set; } = handleY;
+        public byte MaskR { get; set; } = maskR;
+        public byte MaskG { get; set; } = maskG;
+        public byte MaskB { get; set; } = maskB;
     }
 }

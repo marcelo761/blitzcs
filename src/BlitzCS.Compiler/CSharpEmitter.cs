@@ -88,7 +88,11 @@ internal static class CSharpEmitter
         output.AppendLine("}\ninternal static class BlitzProgram\n{\n    public static void Main()\n    {");
         if (program.Globals.Any(global => global.Type.IsVector))
             output.AppendLine("        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(global::BB).TypeHandle);");
+        // Keep the generated entry point independent of optional windowing assemblies.
+        output.AppendLine("        try {");
         EmitScope(output, program.Main, sourcePath, false);
+        output.AppendLine("#line default");
+        output.AppendLine("        } catch (global::System.OperationCanceledException closed) when (closed.Data[\"Blitz3DCS.WindowClosed\"] is true) { }");
         return output.AppendLine("    }\n}").ToString();
     }
 

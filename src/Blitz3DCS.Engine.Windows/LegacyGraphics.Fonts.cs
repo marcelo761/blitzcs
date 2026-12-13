@@ -80,28 +80,10 @@ public static partial class LegacyGraphics
         CheckThreadIfStarted();
         var target = GetBuffer(ResolveBufferHandle(0));
         var offset = PixelOffset(target, x, y);
-        byte red, green, blue;
-        if (target.LockedPixels is { } locked)
-        {
-            red = locked[offset];
-            green = locked[offset + 1];
-            blue = locked[offset + 2];
-        }
-        else if (target.IsBackBuffer)
-        {
-            var pixel = RequireRenderer().ReadPixelForTesting(x, y);
-            red = pixel.R;
-            green = pixel.G;
-            blue = pixel.B;
-        }
-        else
-        {
-            var pixels = RequireRenderer().ReadTexturePixels(target.Frame!.Resource);
-            red = pixels[offset];
-            green = pixels[offset + 1];
-            blue = pixels[offset + 2];
-        }
-        _drawingColor = new Vector4(red / 255f, green / 255f, blue / 255f, 1);
+        var argb = target.LockedPixels is { } pixels
+            ? ReadArgb(pixels, offset)
+            : target.ReadUnlockedPixel(x, y);
+        _drawingColor = new Vector4(((argb >> 16) & 255) / 255f, ((argb >> 8) & 255) / 255f, (argb & 255) / 255f, 1);
     }
 
     public static void Text(int x, int y, string text, int centerX = 0, int centerY = 0)

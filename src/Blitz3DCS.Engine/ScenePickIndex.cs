@@ -416,9 +416,7 @@ public sealed partial class SceneGraph
         if (candidates.Count > 1) SortPickCandidates(candidates);
 
         var bestTime = 1f;
-        var bestEntity = 0;
-        var bestNormal = _pickedNormal;
-        var bestPosition = _pickedPosition;
+        SweepHit? nearest = null;
         foreach (var entry in candidates)
         {
             var target = entry.Node;
@@ -427,19 +425,11 @@ public sealed partial class SceneGraph
             var rule = new CollisionRule(0, 0, state.PickMode, CollisionResponseNone);
             if (!TryHit(rule, target, state, start, direction, radius, 1, bestTime, false, out var hit)) continue;
             bestTime = hit.Time;
-            bestEntity = target.Id;
-            bestNormal = hit.Normal;
-            bestPosition = Subtract(Add(start, Multiply(direction, hit.Time)), Multiply(hit.Normal, radius));
+            nearest = hit;
         }
         candidates.Clear();
 
-        _pickedEntity = bestEntity;
-        if (bestEntity != 0)
-        {
-            _pickedNormal = bestNormal;
-            _pickedPosition = bestPosition;
-        }
-        return bestEntity;
+        return StorePick(nearest, start, direction, radius);
     }
 
     private bool EntityVisibleAccelerated(int source, int destination, SceneVector3 start, SceneVector3 direction)

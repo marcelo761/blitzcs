@@ -216,6 +216,10 @@ public sealed class LegacyGraphicsContractTests
             Assert.Equal(64f / 255, color.Y, 5);
             Assert.Equal(1, color.Z);
             Assert.Equal(127f / 255, color.W, 5);
+            Assert.Equal(128f, LegacyGraphics.VertexRed(surface, vertex), 4);
+            Assert.Equal(64f, LegacyGraphics.VertexGreen(surface, vertex), 4);
+            Assert.Equal(255f, LegacyGraphics.VertexBlue(surface, vertex));
+            Assert.Equal(127f / 255, LegacyGraphics.VertexAlpha(surface, vertex), 5);
         }
         finally
         {

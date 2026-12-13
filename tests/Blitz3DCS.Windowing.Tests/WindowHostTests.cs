@@ -141,7 +141,8 @@ public sealed class WindowHostTests
         canceled.Cancel();
         Assert.Throws<OperationCanceledException>(() => host.WaitMouse(canceled.Token));
         backend.Events.Enqueue(new(WindowInputEventKind.CloseRequested));
-        Assert.Throws<OperationCanceledException>(() => host.WaitKey());
+        var closed = Assert.Throws<OperationCanceledException>(() => host.WaitKey());
+        Assert.Equal(true, closed.Data["Blitz3DCS.WindowClosed"]);
         Assert.True(host.CloseRequested);
     }
 

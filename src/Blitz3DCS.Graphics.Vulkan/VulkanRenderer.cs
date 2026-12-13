@@ -111,7 +111,7 @@ internal sealed unsafe class VulkanRenderer : IDisposable
     public void Present(bool vsync = true)
     {
         window.PumpEvents();
-        if (window.CloseRequested) throw new OperationCanceledException("The application window was closed.");
+        window.ThrowIfClosed();
         Check(vk_present(vsync ? 1 : 0));
     }
     public void SetAntialias(bool enabled) => Check(vk_aa(enabled ? 1 : 0));
@@ -158,10 +158,14 @@ internal sealed unsafe class VulkanRenderer : IDisposable
         var data = new byte[checked(w * h * 4)];
         fixed (byte* ptr = data) Check(vk_read(t?.Handle ?? 0, 0, 0, w, h, ptr)); return data;
     }
-    internal Rgba32 ReadPixelForTesting(int x, int y)
+    internal Rgba32 ReadPixelForTesting(int x, int y) => ReadTexturePixel(null, x, y);
+
+    internal Rgba32 ReadTexturePixel(D3D11Texture? texture, int x, int y)
     {
-        ValidateViewport(x, y, 1, 1, width, height);
-        byte* p = stackalloc byte[4]; Check(vk_read(0, x, y, 1, 1, p)); return new(p[0], p[1], p[2], p[3]);
+        ValidateViewport(x, y, 1, 1, texture?.Width ?? width, texture?.Height ?? height);
+        byte* p = stackalloc byte[4];
+        Check(vk_read(texture?.Handle ?? 0, x, y, 1, 1, p));
+        return new(p[0], p[1], p[2], p[3]);
     }
     public void CopyTextureRegion(D3D11Texture? s, D3D11Texture? d, int sx, int sy, int dx, int dy, int w, int h)
     {
@@ -173,7 +177,14 @@ internal sealed unsafe class VulkanRenderer : IDisposable
         => DrawTextureRegions(source, [new(sourceX, sourceY, sourceWidth, sourceHeight, destinationX, destinationY, destinationWidth, destinationHeight)], tint, alphaBlend, destination);
     public void DrawTextureRegions(D3D11Texture source, ReadOnlySpan<D3D11TextureRegion> regions, Vector4? tint = null, bool alphaBlend = true, D3D11Texture? destination = null)
     {
-        if (source == destination) throw new InvalidOperationException("Cannot sample the active render target");
+        if (source == destination)
+        {
+            // All regions in one draw must sample the frame as it was before the first blit.
+            using var snapshot = CreateMutableTexture(source.Width, source.Height);
+            CopyTextureRegion(source, snapshot, 0, 0, 0, 0, source.Width, source.Height);
+            DrawTextureRegions(snapshot, regions, tint, alphaBlend, destination);
+            return;
+        }
         float w = destination?.Width ?? width, h = destination?.Height ?? height, sw = source.Width, sh = source.Height;
         Vector4* rects = stackalloc Vector4[512];
         while (!regions.IsEmpty)

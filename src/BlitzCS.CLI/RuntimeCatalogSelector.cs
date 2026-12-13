@@ -11,6 +11,13 @@ internal static class RuntimeCatalogSelector
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal;
 
+    internal static string? FindBundled(string toolDirectory, string? requestedTarget)
+    {
+        var target = requestedTarget is null ? CompilationTarget.Win64 : TargetCapabilities.ParseTarget(requestedTarget);
+        var path = Path.Combine(toolDirectory, "runtime", target.CanonicalName() + ".json");
+        return File.Exists(path) ? path : null;
+    }
+
     internal static RuntimeCatalogSelection Resolve(string catalogPath, string? requestedTarget)
     {
         var target = requestedTarget is null

@@ -1,6 +1,6 @@
 namespace Blitz3DCS.Runtime;
 
-/// <summary>Opt-in filesystem queries implementing the documented legacy contract.</summary>
+/// <summary>Opt-in filesystem operations implementing the documented legacy contract.</summary>
 public static class LegacyFiles
 {
     /// <summary>Returns the low signed 32 bits of file length, or zero for a directory/missing path.</summary>
@@ -29,6 +29,34 @@ public static class LegacyFiles
     /// <summary>Returns the host working directory with legacy separators and a trailing backslash.</summary>
     public static string CurrentDir() => Path.TrimEndingDirectorySeparator(Directory.GetCurrentDirectory())
         .Replace('/', '\\').TrimEnd('\\') + "\\";
+
+    /// <summary>Changes the host working directory when the path resolves to an existing directory.</summary>
+    public static void ChangeDir(string dir)
+    {
+        try
+        {
+            var resolved = Resolve(dir, allowWildcard: false);
+            if (resolved is not null && Directory.Exists(resolved))
+                Directory.SetCurrentDirectory(resolved);
+        }
+        catch (Exception error) when (IsPathFailure(error)) { }
+    }
+
+    /// <summary>Copies an existing file to the destination path, overwriting an existing destination file.</summary>
+    public static void CopyFile(string file, string to)
+    {
+        try
+        {
+            var source = Resolve(file, allowWildcard: false);
+            if (source is null || !File.Exists(source)) return;
+            var destination = ResolveOutput(to);
+            if (destination is null || Directory.Exists(destination)) return;
+            var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            if (string.Equals(source, destination, comparison)) return;
+            File.Copy(source, destination, overwrite: true);
+        }
+        catch (Exception error) when (IsPathFailure(error)) { }
+    }
 
     private static bool IsPathFailure(Exception error) => error is IOException
         or UnauthorizedAccessException or ArgumentException or NotSupportedException;
@@ -75,5 +103,22 @@ public static class LegacyFiles
             current = matches[0];
         }
         return directoryRequired && !Directory.Exists(current) ? null : current;
+    }
+
+    internal static string? ResolveOutput(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        var zero = path.IndexOf('\0');
+        if (zero >= 0) path = path[..zero];
+        if (path.Length == 0 || path.EndsWith('\\') || path.EndsWith('/')) return null;
+        var existing = Resolve(path, allowWildcard: false);
+        if (existing is not null) return existing;
+        var full = Path.GetFullPath(path.Replace('\\', Path.DirectorySeparatorChar));
+        var directory = Path.GetDirectoryName(full);
+        if (string.IsNullOrEmpty(directory)) return null;
+        var parent = Resolve(directory, allowWildcard: false);
+        var name = Path.GetFileName(full);
+        return parent is null || !Directory.Exists(parent) || string.IsNullOrEmpty(name)
+            ? null : Path.Combine(parent, name);
     }
 }

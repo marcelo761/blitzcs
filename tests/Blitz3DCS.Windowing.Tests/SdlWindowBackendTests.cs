@@ -62,7 +62,9 @@ public sealed class SdlWindowBackendTests
     public async Task Xvfb_creates_real_X11_window_and_pumps_native_events()
     {
         if (!OperatingSystem.IsLinux()) return;
-        using var server = Process.Start(new ProcessStartInfo("Xvfb", "-displayfd 1 -screen 0 640x480x24 -nolisten tcp")
+        // SDL probes X11 before opening the window. Keep Xvfb alive across the gap
+        // between clients so the second connection cannot race a server reset.
+        using var server = Process.Start(new ProcessStartInfo("Xvfb", "-displayfd 1 -noreset -screen 0 640x480x24 -nolisten tcp")
         {
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false
         }) ?? throw new InvalidOperationException("Could not start Xvfb.");

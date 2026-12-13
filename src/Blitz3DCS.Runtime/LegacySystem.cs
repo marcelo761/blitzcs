@@ -133,6 +133,24 @@ public static class LegacySystem
     private static string DirectoryProperty(string path) => Path.TrimEndingDirectorySeparator(path)
         .Replace('/', '\\').TrimEnd('\\') + "\\";
 
+    /// <summary>Returns the application arguments without the executable path.</summary>
+    public static string CommandLine() => string.Join(" ", Environment.GetCommandLineArgs().Skip(1));
+
+    public static void SetEnv(string name, string value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(value);
+        name = name.Split('\0', 2)[0];
+        if (name.Length == 0 || name.Contains('=')) return;
+        if (!OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable(name) is null)
+        {
+            var matches = Environment.GetEnvironmentVariables().Keys.Cast<string>()
+                .Where(key => string.Equals(key, name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+            if (matches.Length == 1) name = matches[0];
+        }
+        Environment.SetEnvironmentVariable(name, value.Split('\0', 2)[0]);
+    }
+
     /// <summary>Reads an environment variable using Windows-compatible case-insensitive names.</summary>
     public static string GetEnv(string name)
     {

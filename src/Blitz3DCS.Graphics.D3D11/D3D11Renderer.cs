@@ -1189,32 +1189,35 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         BindRenderTargets();
     }
 
-    internal Rgba32 ReadPixelForTesting(int x, int y)
+    internal Rgba32 ReadPixelForTesting(int x, int y) => ReadTexturePixel(null, x, y);
+
+    internal Rgba32 ReadTexturePixel(D3D11Texture? texture, int x, int y)
     {
         CheckAccess();
-        ArgumentOutOfRangeException.ThrowIfNegative(x);
-        ArgumentOutOfRangeException.ThrowIfNegative(y);
-        if (x >= _width || y >= _height) throw new ArgumentOutOfRangeException(nameof(x));
-
-        ResolveBackBuffer();
-        using var source = _swapChain!.GetBuffer<ID3D11Texture2D>(0);
-        var description = source.Description;
-        description.Usage = ResourceUsage.Staging;
-        description.BindFlags = BindFlags.None;
-        description.CPUAccessFlags = CpuAccessFlags.Read;
-        description.MiscFlags = ResourceOptionFlags.None;
+        ValidateTextureEndpoint(texture, nameof(texture));
+        if ((uint)x >= (uint)(texture?.Width ?? _width)) throw new ArgumentOutOfRangeException(nameof(x));
+        if ((uint)y >= (uint)(texture?.Height ?? _height)) throw new ArgumentOutOfRangeException(nameof(y));
+        if (D3D11FrameCounters.Enabled) D3D11FrameCounters.Add(D3D11FrameCounters.Readbacks);
+        if (texture is null) ResolveBackBuffer();
+        using var backBuffer = texture is null ? _swapChain!.GetBuffer<ID3D11Texture2D>(0) : null;
+        var source = texture?.Resource ?? backBuffer!;
+        var description = new Texture2DDescription(Format.R8G8B8A8_UNorm, 1, 1, 1, 1,
+            BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read, 1, 0, ResourceOptionFlags.None);
         using var staging = _device!.CreateTexture2D(description);
-        _context!.CopyResource(staging, source);
-        var mapped = _context.Map(staging, 0, MapMode.Read);
+        ClearPipelineState();
         try
         {
-            var pixel = (byte*)mapped.DataPointer + checked(y * (int)mapped.RowPitch) + checked(x * 4);
-            return new(pixel[0], pixel[1], pixel[2], pixel[3]);
+            var box = new Box(x, y, 0, x + 1, y + 1, 1);
+            _context!.CopySubresourceRegion(staging, 0, 0, 0, 0, source, 0, box);
+            var mapped = _context.Map(staging, 0, MapMode.Read);
+            try
+            {
+                var pixel = (byte*)mapped.DataPointer;
+                return new(pixel[0], pixel[1], pixel[2], pixel[3]);
+            }
+            finally { _context.Unmap(staging, 0); }
         }
-        finally
-        {
-            _context.Unmap(staging, 0);
-        }
+        finally { BindRenderTargets(); }
     }
 
     internal static void ValidateTriangles(ReadOnlySpan<D3D11Vertex> vertices, ReadOnlySpan<uint> indices)

@@ -7,6 +7,18 @@ namespace Blitz3DCS.Engine.Windows.Tests;
 
 public sealed class LegacyGraphicsImagesTests
 {
+    [Fact]
+    public void Bitmap_roundtrip_preserves_row_order_rgb_and_padding()
+    {
+        using var stream = new MemoryStream();
+        byte[] pixels = [10, 20, 30, 255, 40, 50, 60, 255];
+        LegacyGraphics.WriteBitmap(stream, 1, 2, pixels);
+        Assert.Equal(62, stream.Length);
+        stream.Position = 0;
+        var decoded = LegacyGraphics.DecodeImage(stream);
+        Assert.Equal(pixels, decoded.Rgba8);
+    }
+
     [Theory]
     [InlineData("tiny.png", 2, 1)]
     [InlineData("tiny.jpg", 2, 1)]

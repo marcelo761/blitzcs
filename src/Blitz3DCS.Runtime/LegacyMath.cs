@@ -14,9 +14,16 @@ public static class LegacyMath
 
     public static float Sin(float degrees) => (float)Math.Sin(degrees * DegreesToRadians);
     public static float Cos(float degrees) => (float)Math.Cos(degrees * DegreesToRadians);
+    public static float Tan(float degrees) => (float)Math.Tan(degrees * DegreesToRadians);
+    public static float ASin(float value) => (float)(Math.Asin(value) * RadiansToDegrees);
+    public static float ACos(float value) => (float)(Math.Acos(value) * RadiansToDegrees);
+    public static float ATan(float value) => (float)(Math.Atan(value) * RadiansToDegrees);
     public static float Floor(float value) => (float)Math.Floor(value);
     public static float Ceil(float value) => (float)Math.Ceiling(value);
     public static float Sqr(float value) => (float)Math.Sqrt(value);
+    public static float Exp(float value) => (float)Math.Exp(value);
+    public static float Log(float value) => (float)Math.Log(value);
+    public static float Log10(float value) => (float)Math.Log10(value);
     public static float ATan2(float y, float x) => (float)(Math.Atan2(y, x) * RadiansToDegrees);
 
     public static float Rnd(float from, float to = 0) => NextRandom() * (to - from) + from;

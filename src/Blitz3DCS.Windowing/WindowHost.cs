@@ -53,6 +53,15 @@ public sealed class WindowHost : IDisposable
 
     public nint SdlHandle { get { CheckAccess(); return _backend.SdlHandle; } }
     public bool CloseRequested { get { CheckAccess(); return _closeRequested; } }
+    /// <summary>Signal a normal application exit separately from caller cancellation.</summary>
+    public void ThrowIfClosed(CancellationToken cancellationToken = default)
+    {
+        if (!CloseRequested) return;
+        var closed = new OperationCanceledException("The application window was closed.", cancellationToken);
+        closed.Data["Blitz3DCS.WindowClosed"] = true;
+        throw closed;
+    }
+
     public bool HasFocus { get { CheckAccess(); return _hasFocus; } }
     public int ClientWidth { get { CheckAccess(); return _backend.ClientWidth; } }
     public int ClientHeight { get { CheckAccess(); return _backend.ClientHeight; } }
@@ -131,7 +140,7 @@ public sealed class WindowHost : IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             PumpEvents();
-            if (_closeRequested) throw new OperationCanceledException("The input window was closed.", cancellationToken);
+            ThrowIfClosed(cancellationToken);
             var value = keyboard ? Translate(_input.GetScanCode()) : _input.GetMouse();
             if (value != 0) return value;
             if (cancellationToken.CanBeCanceled) cancellationToken.WaitHandle.WaitOne(20);

@@ -20,4 +20,38 @@ bash src/Blitz3DCS.Graphics.Vulkan/native/build.sh "$out"
 dotnet build src/BlitzCS.CLI -c Release --artifacts-path "$out" --nologo
 dotnet build tools/GenerateWindowsRuntimeCatalog -c Release -p:BlitzVulkan=true --artifacts-path "$out" --nologo
 "$out/bin/GenerateWindowsRuntimeCatalog/release/GenerateWindowsRuntimeCatalog" "$out/catalog" "$out"
-echo "BlitzCS CLI is ready at $out/bin/BlitzCS.CLI/release/BlitzCS.CLI"
+# The CLI bundle must still work when moved away from the source tree.
+cli="$out/bin/BlitzCS.CLI/release"
+provider="$out/bin/GenerateWindowsRuntimeCatalog/release"
+mkdir -p "$cli/runtime"
+cp "$provider"/Blitz*.dll "$provider/StbImageSharp.dll" "$out/libblitzvk.so" "$cli/runtime/"
+python3 - "$out/catalog" "$cli/runtime" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+
+source, target = map(Path, sys.argv[1:])
+
+def bundled(path):
+    name = Path(path).name
+    if not (target / name).is_file():
+        raise FileNotFoundError(name)
+    return name
+
+for filename in ("Linux64.json", "Linux64.scpcb.json"):
+    catalog = json.loads((source / filename).read_text())
+    for function in catalog["functions"]:
+        function["assembly"] = bundled(function["assembly"])
+    catalog["nativeLibraries"] = [bundled(path) for path in catalog["nativeLibraries"]]
+    (target / filename).write_text(json.dumps(catalog, indent=2) + "\n")
+
+profile = json.loads(Path("profiles/blitz3d.json").read_text())
+general = json.loads((target / "Linux64.json").read_text())
+expected = {entry["name"].casefold() for entry in profile["functions"]}
+actual = {entry["name"].casefold() for entry in general["functions"]}
+missing = sorted(entry["name"] for entry in profile["functions"] if entry["name"].casefold() not in actual)
+(source / "missing-commands.txt").write_text("".join(name + "\n" for name in missing))
+print(f"Historical command names present: {len(expected & actual)}/{len(expected)} (name comparison only)")
+PYTHON
+ln -sfn BlitzCS.CLI "$cli/blitzcs"
+echo "BlitzCS CLI is ready at $cli/blitzcs"

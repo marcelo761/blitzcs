@@ -55,6 +55,23 @@ public sealed class NativeFileRuntimeTests : IDisposable
     }
 
     [Fact]
+    public void SetEnvUpdatesAnExistingCaseInsensitiveName()
+    {
+        var name = "BLITZCS_TEST_" + Guid.NewGuid().ToString("N");
+        try
+        {
+            LegacySystem.SetEnv(name, "one");
+            LegacySystem.SetEnv(name.ToLowerInvariant(), "two");
+            Assert.Equal("two", LegacySystem.GetEnv(name));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, null);
+            Environment.SetEnvironmentVariable(name.ToLowerInvariant(), null);
+        }
+    }
+
+    [Fact]
     public void SystemQueriesReturnUsableCurrentDirectoryAndMissingEnvironmentDefault()
     {
         var current = LegacyFiles.CurrentDir();

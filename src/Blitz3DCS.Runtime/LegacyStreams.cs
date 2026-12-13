@@ -10,6 +10,7 @@ namespace Blitz3DCS.Runtime;
 /// <summary>Integer-owned legacy file streams with little-endian values and CP1252 strings.</summary>
 public static class LegacyStreams
 {
+    private const int MaxCopyBufferSize = 1024 * 1024;
     private static readonly object Gate = new();
     private sealed class StreamEntry(Stream stream, Socket? socket = null)
     {
@@ -81,7 +82,7 @@ public static class LegacyStreams
     {
         try
         {
-            var resolved = mode == FileMode.Create ? OutputPath(path) : LegacyFiles.Resolve(path, false);
+            var resolved = mode == FileMode.Create ? LegacyFiles.ResolveOutput(path) : LegacyFiles.Resolve(path, false);
             if (resolved is null) return 0;
             var stream = new FileStream(resolved, mode, access, FileShare.ReadWrite);
             lock (Gate)
@@ -197,6 +198,43 @@ public static class LegacyStreams
         lock (Gate) { var stream = GetFile(file); stream.Write(bytes); stream.Write("\r\n"u8); }
     }
 
+    /// <summary>Copies remaining bytes from srcStream to destStream using the specified buffer size.</summary>
+    public static void CopyStream(int srcStream, int destStream, int bufferSize = 16384)
+    {
+        lock (Gate)
+        {
+            var source = GetEntry(srcStream);
+            var destination = GetEntry(destStream);
+            if (bufferSize < 1 || bufferSize > MaxCopyBufferSize)
+                throw new ArgumentOutOfRangeException(nameof(bufferSize), "Buffer size must be between 1 and 1048576 bytes.");
+            if (!source.Stream.CanRead || !destination.Stream.CanWrite) return;
+            if (source.Socket is not null && (source.ReadError || source.RemoteEof)) return;
+            if (destination.Socket is not null && destination.ReadError) return;
+
+            if (source == destination) return;
+            // Two handles can reference the same file. Do not chase data appended by this copy.
+            long remaining = source.Stream.CanSeek
+                ? Math.Max(0L, source.Stream.Length - source.Stream.Position)
+                : long.MaxValue;
+            if (remaining == 0) return;
+            var buffer = new byte[(int)Math.Min(bufferSize, remaining)];
+            while (remaining > 0)
+            {
+                int read;
+                try { read = source.Stream.Read(buffer, 0, (int)Math.Min(remaining, buffer.Length)); }
+                catch (IOException) when (source.Socket is not null) { source.ReadError = true; return; }
+                if (read == 0)
+                {
+                    if (source.Socket is not null) source.RemoteEof = true;
+                    return;
+                }
+                remaining -= read;
+                try { destination.Stream.Write(buffer, 0, read); }
+                catch (IOException) when (destination.Socket is not null) { destination.ReadError = true; return; }
+            }
+        }
+    }
+
     /// <summary>Reads up to count bytes from a stream into a bounded bank range, returning bytes read.</summary>
     public static int ReadBytes(int bank, int file, int offset, int count)
     {
@@ -265,7 +303,7 @@ public static class LegacyStreams
         try
         {
             // A save slot is usually supplied as "Saves\name\". Resolve its parent, not the new directory itself.
-            var output = OutputPath(path.TrimEnd('\\', '/'));
+            var output = LegacyFiles.ResolveOutput(path.TrimEnd('\\', '/'));
             if (output is not null) Directory.CreateDirectory(output);
         }
         catch (Exception error) when (IsPathFailure(error)) { }
@@ -281,17 +319,6 @@ public static class LegacyStreams
         catch (Exception error) when (IsPathFailure(error)) { }
     }
 
-    private static string? OutputPath(string path)
-    {
-        var zero = path.IndexOf('\0');
-        if (zero >= 0) path = path[..zero];
-        if (path.Length == 0) return null;
-        var existing = LegacyFiles.Resolve(path, false);
-        if (existing is not null) return existing;
-        var full = Path.GetFullPath(path.Replace('\\', Path.DirectorySeparatorChar));
-        var parent = LegacyFiles.Resolve(Path.GetDirectoryName(full)!, false);
-        return parent is null ? null : Path.Combine(parent, Path.GetFileName(full));
-    }
     private static StreamEntry GetEntry(int handle) => Files.TryGetValue(handle, out var stream)
         ? stream : throw new ArgumentException("File does not exist.", nameof(handle));
     private static Stream GetFile(int handle) => GetEntry(handle).Stream;

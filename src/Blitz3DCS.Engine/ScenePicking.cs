@@ -39,9 +39,7 @@ public sealed partial class SceneGraph
         if (PickAccelActive && IsFinite(start) && IsFinite(direction) && float.IsFinite(radius))
             return LinePickAccelerated(start, direction, radius);
         var bestTime = 1f;
-        var bestEntity = 0;
-        var bestNormal = _pickedNormal;
-        var bestPosition = _pickedPosition;
+        SweepHit? nearest = null;
 
         _enabledPickingNodes.Clear();
         foreach (var node in _nodes.Values)
@@ -54,18 +52,10 @@ public sealed partial class SceneGraph
             var rule = new CollisionRule(0, 0, state.PickMode, CollisionResponseNone);
             if (!TryHit(rule, target, state, start, direction, radius, 1, bestTime, false, out var hit)) continue;
             bestTime = hit.Time;
-            bestEntity = target.Id;
-            bestNormal = hit.Normal;
-            bestPosition = Subtract(Add(start, Multiply(direction, hit.Time)), Multiply(hit.Normal, radius));
+            nearest = hit;
         }
 
-        _pickedEntity = bestEntity;
-        if (bestEntity != 0)
-        {
-            _pickedNormal = bestNormal;
-            _pickedPosition = bestPosition;
-        }
-        return bestEntity;
+        return StorePick(nearest, start, direction, radius);
     }
 
     /// <summary>Projects a finite pick segment along an entity's world forward axis.</summary>
@@ -100,7 +90,32 @@ public sealed partial class SceneGraph
         return true;
     }
 
+    // Both paths must report the exact triangle chosen by the collision sweep.
+    private int StorePick(SweepHit? nearest, SceneVector3 start, SceneVector3 direction, float radius)
+    {
+        if (nearest is not { } hit)
+        {
+            _pickedEntity = 0;
+            return 0;
+        }
+
+        _pickedEntity = hit.Target.Id;
+        _pickedNormal = hit.Normal;
+        _pickedPosition = Subtract(Add(start, Multiply(direction, hit.Time)), Multiply(hit.Normal, radius));
+        _pickedTime = hit.Time;
+        _pickedSurface = hit.Surface;
+        _pickedTriangle = hit.Triangle;
+        return _pickedEntity;
+    }
+
+    private float _pickedTime;
+    private int _pickedSurface;
+    private int _pickedTriangle;
+
     public int PickedEntity => _pickedEntity;
+    public float PickedTime => _pickedEntity == 0 ? 0 : _pickedTime;
+    public int PickedSurface => _pickedEntity == 0 ? 0 : _pickedSurface;
+    public int PickedTriangle => _pickedEntity == 0 ? 0 : _pickedTriangle;
     public float PickedX => _pickedPosition.X;
     public float PickedY => _pickedPosition.Y;
     public float PickedZ => _pickedPosition.Z;

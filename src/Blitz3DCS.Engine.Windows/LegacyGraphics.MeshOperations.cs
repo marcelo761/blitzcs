@@ -23,6 +23,11 @@ public static partial class LegacyGraphics
     public static float VertexNY(int surface, int vertex) => GetVertex(GetSurface(surface), vertex).Normal.Y;
     public static float VertexNZ(int surface, int vertex) => GetVertex(GetSurface(surface), vertex).Normal.Z;
 
+    public static float VertexRed(int surface, int vertex) => GetVertex(GetSurface(surface), vertex).Color.X * 255f;
+    public static float VertexGreen(int surface, int vertex) => GetVertex(GetSurface(surface), vertex).Color.Y * 255f;
+    public static float VertexBlue(int surface, int vertex) => GetVertex(GetSurface(surface), vertex).Color.Z * 255f;
+    public static float VertexAlpha(int surface, int vertex) => GetVertex(GetSurface(surface), vertex).Color.W;
+
     public static float VertexU(int surface, int vertex, int coordSet = 0)
     {
         ValidateCoordSet(coordSet);

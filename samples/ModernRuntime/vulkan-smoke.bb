@@ -63,7 +63,28 @@ For pass = 0 To 1
     CameraClsMode camera,1,1
     Flip 0
 Next
+RotateEntity cube,0,0,0
+EntityPickMode cube,2
+If LinePick(0.1,0.2,-5,0,0,10) <> cube Then RuntimeError "Cube pick missed"
+If Abs(PickedTime()-0.4) > 0.0001 Then RuntimeError "Wrong pick time"
+surface = PickedSurface()
+If surface = 0 Then RuntimeError "Missing picked surface"
+If PickedTriangle() < 0 Or PickedTriangle() >= CountTriangles(surface) Then RuntimeError "Wrong triangle"
 FreeEntity cube
+For shapeIndex = 1 To 3
+    If shapeIndex = 1 Then shape = CreateSphere()
+    If shapeIndex = 2 Then shape = CreateCylinder()
+    If shapeIndex = 3 Then shape = CreateCone()
+    FitMesh shape,-1.5,-1,-1,3,2,2
+    If Abs(MeshWidth(shape)-3) > 0.001 Then RuntimeError "Incorrect fitted width"
+    paint = CreateBrush(255,0,0)
+    BrushFX paint,1
+    PaintMesh shape,paint
+    FreeBrush paint
+    RenderWorld
+    If (ReadPixel(160,120) And $FFFFFF) <> $FF0000 Then RuntimeError "Missing painted primitive"
+    FreeEntity shape
+Next
 FreeEntity camera
 FreeTexture tex
 ; The menu background survives a world teardown and can be drawn again.
@@ -78,6 +99,45 @@ DrawImage menuImage,10,10
 LockBuffer
 If (ReadPixelFast(12,12) And $FFFFFF) <> $162C42 Then RuntimeError "ClearWorld lost menu image"
 UnlockBuffer
+; Exercise both direct GPU copies and locked CPU copies.
+WritePixel 10,10,$FF000000
+WritePixel 11,10,$FF112233
+CopyPixel 11,10,BackBuffer(),12,10
+LockBuffer
+CopyPixelFast 12,10,BackBuffer(),13,10
+UnlockBuffer
+tile = CreateImage(4,4)
+GrabImage tile,10,10
+If ImageRectCollide(tile,0,0,0,0,0,1,1) <> 0 Then RuntimeError "Mask lost on grab"
+If ReadPixel(3,0,ImageBuffer(tile)) <> $FF112233 Then RuntimeError "Pixel copy failed"
+HandleImage tile,1,1
+duplicate = CopyImage(tile)
+If ImageXHandle(duplicate) <> 1 Or ImageYHandle(duplicate) <> 1 Then RuntimeError "Image handle lost"
+If ImagesCollide(tile,1,1,0,duplicate,1,1,0) = 0 Then RuntimeError "Missing image collision"
+SetBuffer ImageBuffer(duplicate)
+TileBlock duplicate,2,1
+If ReadPixel(0,0) <> $FF112233 Then RuntimeError "Self-tiling failed"
+If (ReadPixel(0,0,ImageBuffer(tile)) And $FFFFFF) <> 0 Then RuntimeError "Aliased image copy"
+SetBuffer BackBuffer()
+TileImage duplicate,1,1
+If ReadPixel(4,4) <> $FF112233 Then RuntimeError "Tiling failed"
+; Verify file and bitmap commands in the smoke runner's temporary directory.
+If FileType("tile.bmp") <> 0 Or FileType("copy.bmp") <> 0 Then RuntimeError "Use an empty test directory"
+If SaveImage(duplicate,"tile.bmp") = 0 Then RuntimeError "Bitmap save failed"
+srcFile = ReadFile("tile.bmp")
+dstFile = WriteFile("copy.bmp")
+CopyStream srcFile,dstFile,3
+CloseFile dstFile
+CloseFile srcFile
+If LoadBuffer(ImageBuffer(tile),"copy.bmp") = 0 Then RuntimeError "Bitmap load failed"
+If ReadPixel(0,0,ImageBuffer(tile)) <> $FF112233 Then RuntimeError "Bitmap pixel mismatch"
+DeleteFile "copy.bmp"
+DeleteFile "tile.bmp"
+timer = CreateTimer(100)
+If WaitTimer(timer) < 1 Then RuntimeError "Missing timer tick"
+FreeTimer timer
+FreeImage duplicate
+FreeImage tile
 FreeImage menuImage
 EndGraphics
 Print "Vulkan pixel checks passed"

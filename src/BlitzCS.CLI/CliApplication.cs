@@ -62,8 +62,8 @@ public static class CliApplication
         {
             error.WriteLine("Usage: blitzcs build <source.bb> [-o <package-directory|output.dll>] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>] [--target linux-x64|windows-x64] [--assets <directory>] [--gui]");
             error.WriteLine("       blitzcs check-syntax <source.bb>");
-            error.WriteLine("       blitzcs audit-dependencies <source.bb> [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
-            error.WriteLine("       blitzcs check-semantics <source.bb> [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
+            error.WriteLine("       blitzcs audit-dependencies <source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
+            error.WriteLine("       blitzcs check-semantics <source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
             return 2;
         }
 
@@ -78,10 +78,14 @@ public static class CliApplication
                 output.WriteLine("Syntax validated; semantics, external binding and assembly emission were not checked.");
                 return 0;
             }
+            // Look only beside this CLI installation. Explicit catalogs always win.
+            if (externalPaths.Count == 0 && (packageBuild || semanticsOnly || dependencyAudit)
+                && RuntimeCatalogSelector.FindBundled(AppContext.BaseDirectory, target) is { } bundled)
+                externalPaths.Add(bundled);
             if (semanticsOnly || dependencyAudit)
             {
                 using var semanticCatalog = externalPaths.Count > 0
-                    ? ExternalCatalog.LoadMany(externalPaths)
+                    ? ExternalCatalog.LoadMany(externalPaths, target)
                     : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
                 if (dependencyAudit || tracePath is not null)
                 {

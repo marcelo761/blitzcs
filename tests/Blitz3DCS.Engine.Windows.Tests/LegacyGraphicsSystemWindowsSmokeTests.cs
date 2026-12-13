@@ -7,6 +7,7 @@ using Xunit;
 
 namespace Blitz3DCS.Engine.Windows.Tests;
 
+[Collection("LegacyGraphics static state")]
 public sealed class LegacyGraphicsSystemWindowsSmokeTests
 {
     [Fact]
@@ -18,6 +19,9 @@ public sealed class LegacyGraphicsSystemWindowsSmokeTests
         if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("BLITZCS_RUN_D3D11_SMOKE") != "1") return;
 
         LegacyGraphics.ResetForTests();
+        // EndGraphics hides the shared SDL window and preserves its last client size.
+        // This test starts before the first Graphics3D call, with a new hidden window.
+        LegacyInput.CloseWindow();
         try
         {
             var modeCount = LegacyGraphics.CountGfxModes3D();

@@ -16,7 +16,7 @@ public static partial class LegacyGraphics
     {
         var window = LegacyInput.CurrentWindow;
         window.PumpEvents();
-        if (window.CloseRequested) throw new OperationCanceledException("The application window was closed.");
+        window.ThrowIfClosed();
     }
 
     internal static void DelayCore(int milliseconds, Action pump, Func<int> ticks, Action<int> sleep)

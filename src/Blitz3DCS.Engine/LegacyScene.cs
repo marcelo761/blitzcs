@@ -43,6 +43,9 @@ public static partial class LegacyScene
         Current.LinePick(x, y, z, dx, dy, dz, radius);
     public static int EntityVisible(int source, int destination) => Current.EntityVisible(source, destination) ? 1 : 0;
     public static int PickedEntity() => Current.PickedEntity;
+    public static float PickedTime() => Current.PickedTime;
+    public static int PickedSurface() => Current.PickedSurface;
+    public static int PickedTriangle() => Current.PickedTriangle;
     public static float PickedX() => Current.PickedX;
     public static float PickedY() => Current.PickedY;
     public static float PickedZ() => Current.PickedZ;

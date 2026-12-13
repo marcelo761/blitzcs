@@ -6,6 +6,20 @@ namespace BlitzCS.Compiler.Tests;
 public class HybridCompilerTests
 {
     [Fact]
+    public void OnlyWindowClosureEndsTheProgramNormally()
+    {
+        ArrayCompilerTests.WithAssembly("""
+            <?cs
+            var exit = new System.OperationCanceledException();
+            exit.Data["Blitz3DCS.WindowClosed"] = true;
+            throw exit;
+            ?>
+            """, _ => { });
+        ArrayCompilerTests.WithAssembly("<?cs throw new System.OperationCanceledException(); ?>",
+            _ => { }, assertError: error => Assert.IsType<OperationCanceledException>(error));
+    }
+
+    [Fact]
     public void GlobalsAndFunctionsExposeCanonicalBridgeNames()
     {
         var code = BasicCompiler.Compile("Global Answer%=0\nPrint ADD(20,22)\nFunction Add%(Left%,Right%)\nReturn Left+Right\nEnd Function", "hybrid.bb");

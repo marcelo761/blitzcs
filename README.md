@@ -22,7 +22,7 @@ BlitzCS is an independent project. It is not an official Blitz Research, Microso
 
 ## Linux x64 with Vulkan
 
-Use `bash scripts/build-vulkan.sh` to build the Linux64 catalogs and the SDL3 Vulkan provider. Run `bash scripts/test-vulkan.sh` to compile and run a BASIC pixel test. The [Linux Vulkan guide](docs/linux-vulkan.md) covers dependencies, compiling a game, packaging SCP:CB from your own copy, and tested limits.
+Use `bash scripts/build-vulkan.sh` to build the Linux64 catalogs and the SDL3 Vulkan provider. Run `bash scripts/test-vulkan.sh` to compile and run a BASIC pixel test. The CLI in `artifacts/vulkan/bin/BlitzCS.CLI/release/` includes a relocatable runtime catalog for `--target linux-x64`. The [Linux Vulkan guide](docs/linux-vulkan.md) covers dependencies, compiling a game, packaging SCP:CB from your own copy, and tested limits.
 
 ## Quick start
 
@@ -145,18 +145,21 @@ bash scripts/verify.sh
 
 The complete verification script additionally needs **Python 3**, a **C compiler available as `cc`**, **SDL3** and **libsndfile**. On the verified Linux host, the native libraries are `libSDL3.so.0` and `libsndfile.so.1`. Install equivalent runtime packages from your distribution. The script exercises default, dummy and disk audio paths; a headless machine may lack a usable default device. Basic compiler examples do not require these audio libraries.
 
+The [managed CI workflow](.github/workflows/managed.yml) builds the CLI and runs compiler, scene graph, graphics contract and catalog selection tests on Linux and Windows. The Linux job also builds the managed Vulkan provider. GPU checks run separately on a machine with a display.
+
 Last recorded run on the development machine (Linux x64, Release; skipped tests need Windows, an SDK or original assets):
 
 | Verification | Recorded result |
 | --- | --- |
-| `BlitzCS.Compiler.Tests` | 377 passed |
-| `BlitzCS.CLI.Tests` | 552 passed, 15 skipped |
+| `BlitzCS.Compiler.Tests` | 378 passed |
+| `BlitzCS.CLI.Tests` | 582 passed, 15 skipped |
 | `Blitz3DCS.Engine.Tests` | 134 passed |
-| `Blitz3DCS.Engine.Windows.Tests` | 178 passed, 10 skipped (native Direct3D smokes) |
+| `Blitz3DCS.Engine.Windows.Tests` | 264 passed, 11 skipped (native Direct3D smokes) |
 | `Blitz3DCS.Graphics.D3D11.Tests` | 42 passed, 4 skipped (native Direct3D smokes) |
 | `Blitz3DCS.Audio.Tests`, `Blitz3DCS.Windowing.Tests`, `BlitzCS.NativeInterop.Tests` | 69, 74 and 41 passed |
 | Python harness and differential tests | 124 passing |
-| Native Direct3D pixel smokes (Windows APIs under Proton) | 9 of 9 pass; their logs are compared byte for byte between builds |
+| Direct3D and adapter tests filtered by `Smoke` under Proton with DXVK | 4 renderer tests and 13 adapter tests passed |
+| Linux Vulkan BASIC test | Passed on Radeon RX 6600 with RADV |
 
 The native smokes run only with a real display on Windows or under Wine/Proton, not on a virtual X server. `ArrayCompilerTests.RepeatedArrayAccessDoesNotAllocateIndexBuffers` is intermittently unstable (about 8 percent of runs, also on the unmerged `main`): it asserts zero allocations and can see a one-off allocation. The historical differential evidence is recorded in the [M19 report](docs/historical-api-m19.md).
 
@@ -197,6 +200,8 @@ These rough engineering estimates reflect the features implemented, tests run, a
 | Audio | 🟠 75% |
 | Overall Blitz3D compatibility | 🟠 65% |
 | Distribution and automation | 🟡 55% |
+
+The Linux x64 catalog contains 410 of the 534 historical command names. The build recalculates this count and writes the gaps to `artifacts/vulkan/catalog/missing-commands.txt`. The [Vulkan guide](docs/linux-vulkan.md#verification-and-limits) explains what the comparison measures.
 
 ## Current limitations
 

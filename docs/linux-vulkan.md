@@ -11,14 +11,20 @@ bash scripts/build-vulkan.sh
 bash scripts/test-vulkan.sh
 ```
 
-Run the pixel test on a graphical display. It compiles [a small BASIC program](../samples/ModernRuntime/vulkan-smoke.bb), creates a Vulkan device, checks a texture clear, nested pixel locks, GPU copies, a textured cube, 2D overlay and readback with multisampling off and on. A successful run prints `Vulkan pixel checks passed`.
+Run the pixel test on a graphical display. It compiles [a small BASIC program](../samples/ModernRuntime/vulkan-smoke.bb), creates a Vulkan device, checks nested pixel locks, GPU copies and 2D overlays on a textured cube with multisampling off and on. It also verifies overlay cameras, polygon picking, fitted and painted primitive meshes, masked image collisions, self-tiling, a BMP round trip through file streams and a timer tick. The test script runs the program in a temporary directory. A successful run prints `Vulkan pixel checks passed`.
 
-To compile another program after building the provider, use the general catalog.
+## Using the CLI outside the repository
+
+Copy the complete `artifacts/vulkan/bin/BlitzCS.CLI/release/` directory, including the `blitzcs` symlink and `runtime/`. The CLI needs .NET 10. With `--target linux-x64`, package builds, semantic checks and dependency audits automatically load the bundled `runtime/Linux64.json`. An explicit `--externals` argument overrides automatic selection. Use `runtime/Linux64.scpcb.json` for the original SCP:CB sources.
+
+For example, build the cube from the repository root with the bundled catalog.
 
 ```bash
 out="$PWD/artifacts/vulkan"
-"$out/bin/BlitzCS.CLI/release/BlitzCS.CLI" build samples/ModernRuntime/cube.bb \
-    --target linux-x64 --externals "$out/catalog/runtime.json" -o "$out/cube"
+cli="$out/bin/BlitzCS.CLI/release/blitzcs"
+"$cli" check-semantics samples/ModernRuntime/cube.bb --target linux-x64
+"$cli" build samples/ModernRuntime/cube.bb \
+    --target linux-x64 -o "$out/cube"
 "$out/cube/cube"
 ```
 
@@ -38,5 +44,9 @@ The game uses a separate catalog to avoid collisions with three functions declar
 Runtime dependencies include a Vulkan driver, SDL3, SDL3_ttf and libsndfile.so.1. Constant-rate movie playback uses ffmpeg and ffprobe if enabled. No separate .NET installation is required.
 
 ## Verification and limits
+
+The build compares the general catalog with `profiles/blitz3d.json` and writes the missing command names to `artifacts/vulkan/catalog/missing-commands.txt`. The comparison ignores case. A matching name does not verify parameter types, defaults, output or runtime behavior.
+
+The graphics provider reports a 32-bit color buffer. `SaveImage` and `SaveBuffer` write 24-bit BMP files without alpha. Use `LockBuffer` and the fast pixel commands for repeated reads to avoid synchronizing the GPU on each pixel. `FrontBuffer` is unavailable.
 
 On a Radeon RX 6600 with RADV under a nested Gamescope X11 session, the game reached the menu, generated a map, drew the first room and HUD, responded to camera and movement input, saved with F5 and restored that save from the pause menu. These checks used the dummy audio driver. A second run with startup videos enabled decoded both AVI clips and produced non-silent samples through the SDL disk driver. Physical audio playback and a full playthrough remain unverified. This provider supports a single window and a single active camera. Exclusive fullscreen, arbitrary Win32 user libraries, cube textures and rendering a 3D world directly into an image buffer remain outside the tested implementation. VRAM reporting currently reads Linux DRM memory counters when available. The built-in FPS display is not a benchmark.

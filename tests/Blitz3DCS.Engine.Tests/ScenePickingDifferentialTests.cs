@@ -238,6 +238,9 @@ public sealed class ScenePickingDifferentialTests
     {
         Assert.True(a == b, $"{what}: result {a} vs {b}");
         Assert.True(p.Legacy.PickedEntity == p.Fast.PickedEntity, $"{what}: PickedEntity {p.Legacy.PickedEntity} vs {p.Fast.PickedEntity}");
+        Assert.True(Bits(p.Legacy.PickedTime) == Bits(p.Fast.PickedTime), $"{what}: PickedTime");
+        Assert.True(p.Legacy.PickedSurface == p.Fast.PickedSurface, $"{what}: PickedSurface");
+        Assert.True(p.Legacy.PickedTriangle == p.Fast.PickedTriangle, $"{what}: PickedTriangle");
         Assert.True(Bits(p.Legacy.PickedX) == Bits(p.Fast.PickedX), $"{what}: PickedX {p.Legacy.PickedX} vs {p.Fast.PickedX}");
         Assert.True(Bits(p.Legacy.PickedY) == Bits(p.Fast.PickedY), $"{what}: PickedY");
         Assert.True(Bits(p.Legacy.PickedZ) == Bits(p.Fast.PickedZ), $"{what}: PickedZ");

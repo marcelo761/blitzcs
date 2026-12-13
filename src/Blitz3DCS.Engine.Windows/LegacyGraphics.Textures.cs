@@ -10,6 +10,7 @@ public static partial class LegacyGraphics
     private const int SupportedTextureFlags = 1 | 2 | 4 | 8 | 16 | 32 | 256;
     private static readonly Dictionary<int, TextureRep> Textures = [];
     private static readonly Dictionary<int, BufferTextureState> TextureBuffers = [];
+    private static readonly Dictionary<int, BufferState> TestBuffers = [];
     private static int _nextTextureHandle = 1;
     private static int _nextTextureBufferHandle = FirstTextureBufferHandle;
     private static int _selectedBuffer = BackBufferHandle;
@@ -371,7 +372,6 @@ public static partial class LegacyGraphics
     {
         CheckThreadIfStarted();
         // Original bbSetBuffer only switches the current canvas; it never checks or changes lock state.
-        _ = RequireRenderer();
         _ = GetBuffer(buffer);
         _selectedBuffer = buffer;
     }
@@ -379,7 +379,6 @@ public static partial class LegacyGraphics
     public static void LockBuffer(int buffer = 0)
     {
         CheckThreadIfStarted();
-        _ = RequireRenderer();
         GetBuffer(ResolveBufferHandle(buffer)).Lock();
     }
 
@@ -389,16 +388,39 @@ public static partial class LegacyGraphics
         GetBuffer(ResolveBufferHandle(buffer)).Unlock();
     }
 
+    /// <summary>Reads one clipped ARGB pixel from a locked or unlocked buffer, returning 0 outside the buffer.</summary>
+    public static int ReadPixel(int x, int y, int buffer = 0)
+    {
+        CheckThreadIfStarted();
+        var target = GetBuffer(ResolveBufferHandle(buffer));
+        if (!InBounds(target, x, y)) return 0;
+        if (target.LockedPixels is { } pixels)
+            return ReadArgb(pixels, PixelOffset(target, x, y));
+        return target.ReadUnlockedPixel(x, y);
+    }
+
+    /// <summary>Writes one clipped ARGB pixel to a locked or unlocked buffer, ignoring coordinates outside the buffer.</summary>
+    public static void WritePixel(int x, int y, int argb, int buffer = 0)
+    {
+        CheckThreadIfStarted();
+        var target = GetBuffer(ResolveBufferHandle(buffer));
+        if (!InBounds(target, x, y)) return;
+        if (target.LockedPixels is { } pixels)
+        {
+            WriteArgb(pixels, PixelOffset(target, x, y), argb);
+            return;
+        }
+        Span<byte> rgba = stackalloc byte[4];
+        WriteArgb(rgba, 0, argb);
+        target.WriteUnlockedPixel(x, y, rgba);
+    }
+
     public static void WritePixelFast(int x, int y, int argb, int buffer = 0)
     {
         CheckThreadIfStarted();
         var target = GetBuffer(ResolveBufferHandle(buffer));
         var pixels = target.LockedPixels ?? throw new InvalidOperationException("WritePixelFast requires the target buffer to be locked.");
-        var offset = PixelOffset(target, x, y);
-        pixels[offset] = (byte)(argb >> 16);
-        pixels[offset + 1] = (byte)(argb >> 8);
-        pixels[offset + 2] = (byte)argb;
-        pixels[offset + 3] = (byte)((uint)argb >> 24);
+        WriteArgb(pixels, PixelOffset(target, x, y), argb);
     }
 
     public static int ReadPixelFast(int x, int y, int buffer = 0)
@@ -406,9 +428,52 @@ public static partial class LegacyGraphics
         CheckThreadIfStarted();
         var target = GetBuffer(ResolveBufferHandle(buffer));
         var pixels = target.LockedPixels ?? throw new InvalidOperationException("ReadPixelFast requires the target buffer to be locked.");
-        var offset = PixelOffset(target, x, y);
-        return unchecked((int)((uint)pixels[offset + 3] << 24 | (uint)pixels[offset] << 16 |
-            (uint)pixels[offset + 1] << 8 | pixels[offset + 2]));
+        return ReadArgb(pixels, PixelOffset(target, x, y));
+    }
+
+    /// <summary>Copies one clipped pixel between locked or unlocked buffers.</summary>
+    public static void CopyPixel(int sourceX, int sourceY, int sourceBuffer,
+        int destinationX, int destinationY, int destinationBuffer = 0)
+    {
+        CheckThreadIfStarted();
+        var source = GetBuffer(ResolveBufferHandle(sourceBuffer));
+        var destination = GetBuffer(ResolveBufferHandle(destinationBuffer));
+        if (!InBounds(source, sourceX, sourceY) || !InBounds(destination, destinationX, destinationY)) return;
+
+        if (source.LockedPixels is { } sourcePixels)
+        {
+            var sourceOffset = PixelOffset(source, sourceX, sourceY, nameof(sourceX), nameof(sourceY));
+            if (destination.LockedPixels is { } destinationPixels)
+                CopyPixelBytes(sourcePixels, sourceOffset, destinationPixels,
+                    PixelOffset(destination, destinationX, destinationY, nameof(destinationX), nameof(destinationY)));
+            else
+                destination.WriteUnlockedPixel(destinationX, destinationY, sourcePixels.AsSpan(sourceOffset, 4));
+            return;
+        }
+
+        if (destination.LockedPixels is { } lockedDestination)
+        {
+            var argb = source.ReadUnlockedPixel(sourceX, sourceY);
+            WriteArgb(lockedDestination,
+                PixelOffset(destination, destinationX, destinationY, nameof(destinationX), nameof(destinationY)), argb);
+            return;
+        }
+
+        source.CopyUnlockedPixelTo(destination, sourceX, sourceY, destinationX, destinationY);
+    }
+
+    /// <summary>Copies one pixel directly between two locked buffers.</summary>
+    public static void CopyPixelFast(int sourceX, int sourceY, int sourceBuffer,
+        int destinationX, int destinationY, int destinationBuffer = 0)
+    {
+        CheckThreadIfStarted();
+        var source = GetBuffer(ResolveBufferHandle(sourceBuffer));
+        var destination = GetBuffer(ResolveBufferHandle(destinationBuffer));
+        var sourcePixels = source.LockedPixels ?? throw new InvalidOperationException("CopyPixelFast requires the source buffer to be locked.");
+        var destinationPixels = destination.LockedPixels ?? throw new InvalidOperationException("CopyPixelFast requires the destination buffer to be locked.");
+        var sourceOffset = PixelOffset(source, sourceX, sourceY, nameof(sourceX), nameof(sourceY));
+        var destinationOffset = PixelOffset(destination, destinationX, destinationY, nameof(destinationX), nameof(destinationY));
+        CopyPixelBytes(sourcePixels, sourceOffset, destinationPixels, destinationOffset);
     }
 
     /// <summary>Copies a clipped rectangle between the selected buffer and explicit texture buffers.</summary>
@@ -489,6 +554,8 @@ public static partial class LegacyGraphics
         }
         Textures.Clear();
         BackBufferState.Instance.DiscardLock();
+        foreach (var buffer in TestBuffers.Values) buffer.DiscardLock();
+        TestBuffers.Clear();
         _selectedBuffer = BackBufferHandle;
         // Any outstanding binding has already been released by the graphics material owner.
         foreach (var rep in TextureBuffers.Values.Select(buffer => buffer.Rep).Distinct().ToArray())
@@ -577,6 +644,22 @@ public static partial class LegacyGraphics
         Textures.Add(alias, rep);
     }
 
+    internal static int RegisterBufferForTesting(BufferState buffer, bool select = false)
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        var handle = _nextTextureBufferHandle;
+        _nextTextureBufferHandle = checked(handle - 1);
+        TestBuffers.Add(handle, buffer);
+        if (select) _selectedBuffer = handle;
+        return handle;
+    }
+
+    internal static void UnregisterBufferForTesting(int handle)
+    {
+        if (TestBuffers.Remove(handle, out var buffer)) buffer.DiscardLock();
+        if (_selectedBuffer == handle) _selectedBuffer = BackBufferHandle;
+    }
+
     private static TextureRep GetTexture(int texture) => Textures.TryGetValue(texture, out var rep)
         ? rep : throw new ArgumentException($"Texture handle {texture} is invalid or has been freed.", nameof(texture));
 
@@ -588,6 +671,7 @@ public static partial class LegacyGraphics
             return BackBufferState.Instance;
         }
         if (TextureBuffers.TryGetValue(buffer, out var state) && !state.Rep.Disposed) return state;
+        if (TestBuffers.TryGetValue(buffer, out var testBuffer)) return testBuffer;
         throw new ArgumentException($"Buffer handle {buffer} is invalid or has been freed.", nameof(buffer));
     }
 
@@ -600,11 +684,33 @@ public static partial class LegacyGraphics
         return frame;
     }
 
-    private static int PixelOffset(BufferState buffer, int x, int y)
+    private static bool InBounds(BufferState buffer, int x, int y) =>
+        x >= 0 && y >= 0 && x < buffer.Width && y < buffer.Height;
+
+    private static int PixelOffset(BufferState buffer, int x, int y, string xParam = "x", string yParam = "y")
     {
-        if ((uint)x >= (uint)buffer.Width) throw new ArgumentOutOfRangeException(nameof(x));
-        if ((uint)y >= (uint)buffer.Height) throw new ArgumentOutOfRangeException(nameof(y));
+        if (x < 0 || x >= buffer.Width) throw new ArgumentOutOfRangeException(xParam);
+        if (y < 0 || y >= buffer.Height) throw new ArgumentOutOfRangeException(yParam);
         return checked((y * buffer.Width + x) * 4);
+    }
+
+    private static int ReadArgb(ReadOnlySpan<byte> pixels, int offset) =>
+        RgbaToArgb(pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]);
+
+    private static void WriteArgb(Span<byte> pixels, int offset, int argb)
+    {
+        pixels[offset] = (byte)(argb >> 16);
+        pixels[offset + 1] = (byte)(argb >> 8);
+        pixels[offset + 2] = (byte)argb;
+        pixels[offset + 3] = (byte)((uint)argb >> 24);
+    }
+
+    private static void CopyPixelBytes(byte[] source, int sourceOffset, byte[] destination, int destinationOffset)
+    {
+        destination[destinationOffset] = source[sourceOffset];
+        destination[destinationOffset + 1] = source[sourceOffset + 1];
+        destination[destinationOffset + 2] = source[sourceOffset + 2];
+        destination[destinationOffset + 3] = source[sourceOffset + 3];
     }
 
     private static byte[] CopyPixels(byte[] source, int sourceWidth, CopyRegion region)
@@ -731,7 +837,7 @@ public static partial class LegacyGraphics
         }
     }
 
-    private abstract class BufferState : PixelBufferLock
+    internal abstract class BufferState : PixelBufferLock
     {
         public abstract bool IsBackBuffer { get; }
         public abstract int Width { get; }
@@ -740,6 +846,22 @@ public static partial class LegacyGraphics
         protected override byte[] ReadPixels() => RequireRenderer().ReadTexturePixels(Frame?.Resource);
         protected override void UploadPixels(byte[] pixels) =>
             RequireRenderer().UpdateTexturePixels(Frame?.Resource, 0, 0, Width, Height, pixels);
+        protected virtual int ReadPixelUnlocked(int x, int y)
+        {
+            var pixel = RequireRenderer().ReadTexturePixel(Frame?.Resource, x, y);
+            return RgbaToArgb(pixel.R, pixel.G, pixel.B, pixel.A);
+        }
+        protected virtual void WritePixelUnlocked(int x, int y, ReadOnlySpan<byte> rgba) =>
+            RequireRenderer().UpdateTexturePixels(Frame?.Resource, x, y, 1, 1, rgba);
+        protected virtual void CopyPixelUnlockedTo(BufferState destination, int sourceX, int sourceY,
+            int destinationX, int destinationY) =>
+            RequireRenderer().CopyTextureRegion(Frame?.Resource, destination.Frame?.Resource,
+                sourceX, sourceY, destinationX, destinationY, 1, 1);
+
+        internal int ReadUnlockedPixel(int x, int y) => ReadPixelUnlocked(x, y);
+        internal void WriteUnlockedPixel(int x, int y, ReadOnlySpan<byte> rgba) => WritePixelUnlocked(x, y, rgba);
+        internal void CopyUnlockedPixelTo(BufferState destination, int sourceX, int sourceY,
+            int destinationX, int destinationY) => CopyPixelUnlockedTo(destination, sourceX, sourceY, destinationX, destinationY);
     }
 
     private sealed class BackBufferState : BufferState

@@ -49,6 +49,38 @@ public static partial class LegacyGraphics
     /// <summary>Shows the SDL cursor, retaining the request until the application window is created.</summary>
     public static void ShowPointer() => LegacyInput.ShowPointer();
 
+    public static void Graphics(int width, int height, int depth = 0, int mode = 0) =>
+        Graphics3D(width, height, depth, mode);
+
+    public static int GraphicsDepth() => _renderer is null ? 0 : 32;
+
+    public static void SetGfxDriver(int driver)
+    {
+        // Zero selects the default. Each build currently ships one graphics provider.
+        if (driver != 0) _ = GfxDriverName(driver);
+    }
+
+    public static int GfxDriver3D(int driver) => driver >= 1 && driver <= CountGfxDrivers() ? 1 : 0;
+    public static int CountGfxModes() => CountGfxModes3D();
+
+    public static int GfxModeDepth(int mode)
+    {
+        _ = ValidateDisplayMode(mode);
+        return 32; // Both providers expose a 32-bit color buffer.
+    }
+
+    public static int GfxMode3D(int mode)
+    {
+        _ = ValidateDisplayMode(mode);
+        return GfxDriver3D(1);
+    }
+
+    public static int GfxModeExists(int width, int height, int depth) =>
+        depth is 0 or 32 && DisplayModes().Contains(new SdlDisplayModeInfo(width, height)) ? 1 : 0;
+
+    public static int GfxMode3DExists(int width, int height, int depth) =>
+        GfxDriver3D(1) != 0 ? GfxModeExists(width, height, depth) : 0;
+
     /// <summary>Returns the number of real fullscreen modes reported for the primary display.</summary>
     public static int CountGfxModes3D() => DisplayModes().Length;
 
