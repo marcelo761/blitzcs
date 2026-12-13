@@ -8,6 +8,7 @@ internal interface IWindowBackend : IDisposable
     void PumpEvents(Action<WindowInputEvent> dispatch);
     void WarpMouse(float x, float y);
     uint TranslateScanCode(int scanCode, bool shift, bool ctrl, bool alt);
+    nint SdlHandle => throw new PlatformNotSupportedException("This backend has no SDL window.");
     nint GetWin32WindowHandle() => throw new PlatformNotSupportedException("This window backend does not expose a Win32 HWND.");
     void SetTitle(string title) => throw new NotSupportedException("This window backend cannot change the window title.");
     void SetSize(int width, int height) => throw new NotSupportedException("This window backend cannot resize the window.");
@@ -50,6 +51,7 @@ public sealed class WindowHost : IDisposable
         _hasFocus = backend.HasFocus;
     }
 
+    public nint SdlHandle { get { CheckAccess(); return _backend.SdlHandle; } }
     public bool CloseRequested { get { CheckAccess(); return _closeRequested; } }
     public bool HasFocus { get { CheckAccess(); return _hasFocus; } }
     public int ClientWidth { get { CheckAccess(); return _backend.ClientWidth; } }

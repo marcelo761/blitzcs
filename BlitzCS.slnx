@@ -5,6 +5,7 @@
     <Project Path="src/Blitz3DCS.Windowing/Blitz3DCS.Windowing.csproj" />
     <Project Path="src/Blitz3DCS.Audio/Blitz3DCS.Audio.csproj" />
     <Project Path="src/Blitz3DCS.Graphics.D3D11/Blitz3DCS.Graphics.D3D11.csproj" />
+    <Project Path="src/Blitz3DCS.Graphics.Vulkan/Blitz3DCS.Graphics.Vulkan.csproj" />
     <Project Path="src/Blitz3DCS.Engine.Windows/Blitz3DCS.Engine.Windows.csproj" />
     <Project Path="src/BlitzCS.LegacyRuntime/BlitzCS.LegacyRuntime.csproj" />
     <Project Path="src/BlitzCS.CLI/BlitzCS.CLI.csproj" />

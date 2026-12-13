@@ -31,6 +31,7 @@ public sealed class SdlWindowBackend : IWindowBackend
     private const string Win32HwndProperty = "SDL.window.win32.hwnd";
     private const uint Subsystems = 0x20 | 0x4000; // SDL_INIT_VIDEO | SDL_INIT_EVENTS
 
+    public nint SdlHandle { get { CheckAccess(); return _window; } }
     public uint WindowId { get { CheckAccess(); return _windowId; } }
     public int ClientWidth { get { CheckAccess(); return _width; } }
     public int ClientHeight { get { CheckAccess(); return _height; } }

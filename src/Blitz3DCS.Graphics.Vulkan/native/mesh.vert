@@ -1,0 +1,47 @@
+#version 450
+layout(location=0) in vec3 pos;
+layout(location=1) in vec4 color;
+layout(location=2) in vec3 normal;
+layout(location=3) in vec2 uv;
+layout(location=4) in vec2 uv2;
+struct Light {vec4 dir,position,color,cone;};
+layout(set=1,binding=0,std140) uniform Scene {
+    mat4 wvp,world,view,normalMatrix;
+    vec4 material,ambient,eye,params;
+    Light lights[8];
+};
+layout(location=0) out vec4 diffuse;
+layout(location=1) out vec4 tex;
+layout(location=2) out float depth;
+layout(location=3) out vec3 specular;
+layout(location=4) flat out vec4 flatColor;
+layout(location=5) flat out vec3 flatSpec;
+void main() {
+    int fx=int(params.x);
+    gl_Position=wvp*vec4(pos,1);
+    depth=abs((view*vec4(pos,1)).z);
+    tex=vec4(uv,uv2);
+    diffuse=material*vec4((fx&2)!=0?color.rgb:vec3(1),(fx&32)!=0?color.a:1);
+    specular=vec3(0);
+    if ((fx&1)==0) {
+        vec3 p=(world*vec4(pos,1)).xyz,n=normalize(mat3(normalMatrix)*normal);
+        vec3 illumination=(fx&16384)!=0?vec3(0):ambient.rgb;
+        for(int i=0;i<int(params.z);i++) {
+            Light l=lights[i];
+            int kind=int(l.dir.w);
+            if(kind==1 && (fx&16384)!=0) continue;
+            vec3 v=kind==1?-l.dir.xyz:l.position.xyz-p;
+            float a=kind==1?1:l.position.w/max(length(v),1e-8);
+            v=normalize(v);
+            if(kind==3) {
+                vec2 c=cos(l.cone.xy*0.5);
+                a*=clamp((dot(-v,normalize(l.dir.xyz))-c.y)/max(c.x-c.y,1e-7),0,1);
+            }
+            float ndl=max(dot(n,v),0);
+            illumination+=l.color.rgb*ndl*a;
+            if(params.y>0 && ndl>0) specular+=vec3(pow(max(dot(n,normalize(v+normalize(eye.xyz-p))),0),128*params.y)*a*params.y);
+        }
+        diffuse.rgb*=illumination;
+    }
+    flatColor=diffuse; flatSpec=specular;
+}
