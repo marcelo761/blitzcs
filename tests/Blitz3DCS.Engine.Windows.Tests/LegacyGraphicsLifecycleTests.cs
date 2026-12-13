@@ -51,6 +51,31 @@ public sealed class LegacyGraphicsLifecycleTests
         });
     }
 
+    [Fact]
+    public void ClearWorld_releases_world_textures_but_preserves_image_storage_until_FreeImage()
+    {
+        WithCleanState(() =>
+        {
+            var world = new LegacyGraphics.TextureRep(920_001, 4, 4, 2, []);
+            var menu = new LegacyGraphics.TextureRep(920_002, 4, 4, 2, []);
+            LegacyGraphics.RegisterTextureForTesting(world);
+            LegacyGraphics.RegisterTextureForTesting(menu);
+            var image = LegacyGraphics.RegisterImageForTesting(menu.Handle, 4, 4, 1);
+
+            LegacyGraphics.ClearWorld(textures: 0);
+            Assert.False(world.Disposed);
+            LegacyGraphics.ClearWorld();
+            LegacyGraphics.ClearWorld();
+
+            Assert.True(world.Disposed);
+            Assert.Throws<ArgumentException>(() => LegacyGraphics.TextureWidth(world.Handle));
+            Assert.Equal(4, LegacyGraphics.TextureWidth(menu.Handle));
+            Assert.False(menu.Disposed);
+            LegacyGraphics.FreeImage(image);
+            Assert.True(menu.Disposed);
+        });
+    }
+
     private static void WithCleanState(Action action)
     {
         var previousScene = LegacyScene.Current;

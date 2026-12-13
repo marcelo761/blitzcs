@@ -66,5 +66,18 @@ Next
 FreeEntity cube
 FreeEntity camera
 FreeTexture tex
+; The menu background survives a world teardown and can be drawn again.
+menuImage = CreateImage(8,8)
+SetBuffer ImageBuffer(menuImage)
+ClsColor 22,44,66
+Cls
+SetBuffer BackBuffer()
+ResizeImage menuImage,16,16
+ClearWorld
+DrawImage menuImage,10,10
+LockBuffer
+If (ReadPixelFast(12,12) And $FFFFFF) <> $162C42 Then RuntimeError "ClearWorld lost menu image"
+UnlockBuffer
+FreeImage menuImage
 EndGraphics
 Print "Vulkan pixel checks passed"
