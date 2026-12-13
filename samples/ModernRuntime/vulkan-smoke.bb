@@ -35,6 +35,32 @@ For pass = 0 To 1
     If (ReadPixelFast(160,120) And $FFFFFF) = 0 Then RuntimeError "No geometry at screen centre"
     If (ReadPixelFast(12,12) And $FFFFFF) <> $4B5F73 Then RuntimeError "2D overlay failed"
     UnlockBuffer
+    ; Draw again after unlocking so no CPU upload intervenes before RenderWorld.
+    Rect 40,10,20,20
+    ; AA text uses a small orthographic camera over an existing 2D menu.
+    CameraClsMode camera,0,0
+    CameraProjMode camera,2
+    CameraZoom camera,0.1
+    CameraViewport camera,200,150,80,60
+    RenderWorld
+    LockBuffer
+    If (ReadPixelFast(42,12) And $FFFFFF) <> $4B5F73 Then RuntimeError "Overlay camera erased the 2D menu"
+    If (ReadPixelFast(240,180) And $FFFFFF) = 0 Then RuntimeError "Overlay camera did not draw"
+    UnlockBuffer
+    CopyRect 0,0,16,16,40,20,buf,BackBuffer()
+    RenderWorld
+    LockBuffer
+    If (ReadPixelFast(40,20) And $FFFFFF) <> $123456 Then RuntimeError "Overlay camera erased CopyRect"
+    WritePixelFast 70,20,$FF2468AC
+    UnlockBuffer
+    RenderWorld
+    LockBuffer
+    If (ReadPixelFast(70,20) And $FFFFFF) <> $2468AC Then RuntimeError "Overlay camera erased WritePixelFast"
+    UnlockBuffer
+    CameraViewport camera,0,0,320,240
+    CameraZoom camera,1
+    CameraProjMode camera,1
+    CameraClsMode camera,1,1
     Flip 0
 Next
 FreeEntity cube

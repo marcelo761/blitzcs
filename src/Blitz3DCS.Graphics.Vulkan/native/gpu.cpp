@@ -32,7 +32,7 @@ struct Context {
     SDL_GPUSampler *samplers[4]{};
     SDL_GPUGraphicsPipeline *pipes[256]{};
     Tex *target{};
-    bool scene{}, vsync = true, claimed{};
+    bool scene{}, msNeedsRestore{}, vsync = true, claimed{};
     SDL_GPUSampleCount samples{};
     SDL_GPUViewport viewport{};
     size_t bytes{};
@@ -86,6 +86,7 @@ void release(Tex &t) {
         SDL_ReleaseGPUTexture(c.dev, t.gpu);
     t = {};
 }
+void restoreMultisampleColor();
 void begin(Tex *t, bool scene, bool clear = false, bool clearZ = false, SDL_FColor color = {}) {
     if (!t)
         t = &c.back;
@@ -99,7 +100,12 @@ void begin(Tex *t, bool scene, bool clear = false, bool clearZ = false, SDL_FCol
     col.load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
     col.store_op = SDL_GPU_STOREOP_STORE;
     col.clear_color = color;
-    if (scene && c.ms.gpu) {
+    // 2D and 3D must share color even when a later camera only draws a small viewport.
+    // Resolving a stale multisample target would replace the entire 2D backbuffer.
+    if (t == &c.back && c.ms.gpu) {
+        if (!clear && c.msNeedsRestore)
+            restoreMultisampleColor();
+        c.msNeedsRestore = false;
         col.texture = c.ms.gpu;
         col.resolve_texture = t->gpu;
         col.store_op = SDL_GPU_STOREOP_RESOLVE_AND_STORE;
@@ -146,6 +152,8 @@ void upload(Tex *t, U x, U y, U w, U h, const void *data) {
     SDL_EndGPUCopyPass(p);
     SDL_ReleaseGPUTransferBuffer(c.dev, buf);
     t->dirty = t->levels > 1;
+    if (t == &c.back && c.ms.gpu)
+        c.msNeedsRestore = true;
     if ((c.bytes += n) > 64 * 1024 * 1024)
         submit();
 }
@@ -171,10 +179,10 @@ template <size_t N> SDL_GPUShader *shader(const unsigned char (&data)[N], bool f
     info.num_uniform_buffers = frag && count == 1 ? 0 : 1;
     return check(SDL_CreateGPUShader(c.dev, &info));
 }
-SDL_GPUGraphicsPipeline *pipeline(bool mesh, int blend, int depthMode = 2, bool twoSided = true,
-                                  bool wire = false) {
+SDL_GPUGraphicsPipeline *pipeline(bool mesh, int blend, bool multisampled, int depthMode = 2,
+                                  bool twoSided = true, bool wire = false) {
     int key =
-        blend | (depthMode << 2) | (mesh << 4) | (twoSided << 5) | (wire << 6) | ((mesh && c.ms.gpu) << 7);
+        blend | (depthMode << 2) | (mesh << 4) | (twoSided << 5) | (wire << 6) | (multisampled << 7);
     if (c.pipes[key])
         return c.pipes[key];
     SDL_GPUGraphicsPipelineCreateInfo p{};
@@ -210,10 +218,31 @@ SDL_GPUGraphicsPipeline *pipeline(bool mesh, int blend, int depthMode = 2, bool 
         p.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
         p.rasterizer_state.cull_mode = twoSided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
         p.rasterizer_state.fill_mode = wire ? SDL_GPU_FILLMODE_LINE : SDL_GPU_FILLMODE_FILL;
-        p.multisample_state.sample_count = c.samples;
     }
+    p.multisample_state.sample_count = multisampled ? c.samples : SDL_GPU_SAMPLECOUNT_1;
     p.rasterizer_state.enable_depth_clip = true;
     return c.pipes[key] = check(SDL_CreateGPUGraphicsPipeline(c.dev, &p));
+}
+void drawBlit(Tex *s, int blend, const float *rects, int n, bool multisampled) {
+    SDL_BindGPUGraphicsPipeline(c.pass, pipeline(false, blend, multisampled));
+    SDL_GPUTextureSamplerBinding bind{s->gpu, c.samplers[3]};
+    SDL_BindGPUFragmentSamplers(c.pass, 0, &bind, 1);
+    for (int i = 0; i < n; i++) {
+        SDL_PushGPUVertexUniformData(cmd(), 0, rects + i * 16, 64);
+        SDL_DrawGPUPrimitives(c.pass, 4, 1, 0, 0);
+    }
+}
+// CopyRect and pixel uploads write directly to the single-sample backbuffer.
+// Expand it once before the next load, without resolving into the texture we sample.
+void restoreMultisampleColor() {
+    SDL_GPUColorTargetInfo col{};
+    col.texture = c.ms.gpu;
+    col.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    col.store_op = SDL_GPU_STOREOP_STORE;
+    c.pass = check(SDL_BeginGPURenderPass(cmd(), &col, 1, nullptr));
+    constexpr float full[] = {0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1};
+    drawBlit(&c.back, 0, full, 1, true);
+    endPass();
 }
 } // namespace
 extern "C" {
@@ -297,7 +326,8 @@ int vk_aa(int enabled) try {
     if (enabled)
         c.ms = texture(c.back.w, c.back.h, 1, false, samples);
     c.z = texture(c.back.w, c.back.h, 1, true, samples);
-    begin(nullptr, true, true, true);
+    c.msNeedsRestore = enabled;
+    begin(nullptr, true, false, true);
     return 1;
 }
 FAIL(0)
@@ -400,6 +430,8 @@ int vk_copy(Tex *s, Tex *d, U sx, U sy, U dx, U dy, U w, U h) try {
     SDL_EndGPUCopyPass(p);
     release(tmp);
     d->dirty = d->levels > 1;
+    if (d == &c.back && c.ms.gpu)
+        c.msNeedsRestore = true;
     return 1;
 }
 FAIL(0)
@@ -434,7 +466,7 @@ int vk_draw(Mesh *m, U count, Tex **textures, int *filters, const float *vs, con
         samplers[i] = {t->gpu, c.samplers[filters[i]]};
     }
     begin(nullptr, true);
-    SDL_BindGPUGraphicsPipeline(c.pass, pipeline(true, blend, depthMode, twoSided, wire));
+    SDL_BindGPUGraphicsPipeline(c.pass, pipeline(true, blend, c.ms.gpu != nullptr, depthMode, twoSided, wire));
     SDL_GPUBufferBinding vb{m->v, 0}, ib{m->i, 0};
     SDL_BindGPUVertexBuffers(c.pass, 0, &vb, 1);
     SDL_BindGPUIndexBuffer(c.pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
@@ -448,13 +480,7 @@ FAIL(0)
 int vk_blit(Tex *s, Tex *d, int blend, const float *rects, int n) try {
     mip(s);
     begin(d, false);
-    SDL_BindGPUGraphicsPipeline(c.pass, pipeline(false, blend));
-    SDL_GPUTextureSamplerBinding bind{s->gpu, c.samplers[3]};
-    SDL_BindGPUFragmentSamplers(c.pass, 0, &bind, 1);
-    for (int i = 0; i < n; i++) {
-        SDL_PushGPUVertexUniformData(cmd(), 0, rects + i * 16, 64);
-        SDL_DrawGPUPrimitives(c.pass, 4, 1, 0, 0);
-    }
+    drawBlit(s, blend, rects, n, !d && c.ms.gpu);
     return 1;
 }
 FAIL(0)
