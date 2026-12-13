@@ -183,6 +183,21 @@ dotnet run -c Release --project src/BlitzCS.CLI --no-build -- build /path/to/SCP
 
 Place the game's `GFX`, `SFX`, `Data` and `Loadingscreens` folders and its option files next to the produced `Main.exe`, then run it on Windows or with Proton. A smaller graphics example is [samples/ModernRuntime](samples/ModernRuntime/README.md). Measurement and diagnostic switches (`BLITZCS_ENGINE_PROFILE`, `BLITZCS_TRACE_*`) are described in the source of `FrameProfiler` and `EngineTrace`.
 
+## Project maturity
+
+These rough engineering estimates reflect the features implemented, tests run, and known limitations as of December 13, 2026. They do not measure API coverage or test pass rates. See [Build and validation](#build-and-validation) for test results and [Current limitations](#current-limitations) for known gaps.
+
+| Component | Estimated maturity |
+| --- | ---: |
+| BlitzBasic compiler | 🟢 90% |
+| BASIC/C# integration | 🟢 90% |
+| Runtime and memory management | 🟢 85% |
+| Direct3D 11 | 🟠 80% |
+| Vulkan | 🟠 75% |
+| Audio | 🟠 75% |
+| Overall Blitz3D compatibility | 🟠 65% |
+| Distribution and automation | 🟡 55% |
+
 ## Current limitations
 
 - Native Windows (without Wine/Proton) has not been run. The Windows packages are validated on Linux under Proton with Direct3D 11 translation.
