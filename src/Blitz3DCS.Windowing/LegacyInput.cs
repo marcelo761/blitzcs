@@ -2,7 +2,7 @@ namespace Blitz3DCS.Windowing;
 
 /// <summary>Historical keyboard/mouse bindings backed by an explicitly owned SDL window.</summary>
 /// <remarks>OpenWindow is a host bootstrap extension, not an implementation of Graphics3D.</remarks>
-public static class LegacyInput
+public static partial class LegacyInput
 {
     private static WindowHost? _host;
     private static bool _applicationWindow;

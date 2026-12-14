@@ -28,15 +28,23 @@ public static partial class LegacyGraphics
         {
             CopyLightState(sourceIds[index], copyIds[index]);
             if (!MeshEntities.TryGetValue(sourceIds[index], out var mesh)) continue;
-            var copiedMesh = new MeshEntity(copyIds[index], mesh.Geometry);
+            // MD2 frames mutate positions. Give each playback cursor its own geometry.
+            bool independent = Md2Models.TryGetValue(sourceIds[index], out var animation);
+            var copiedMesh = new MeshEntity(copyIds[index], independent ? null : mesh.Geometry);
             copiedMesh.Material = mesh.Material.Copy();
             copiedMesh.Order = mesh.Order;
             copiedMesh.AutoFade = mesh.AutoFade;
             if (mesh.Plane is { } plane) copiedMesh.Plane = new PlaneState(plane.Segments);
             MeshEntities.Add(copiedMesh.Entity, copiedMesh);
             NoteMeshAdded(copiedMesh.Entity);
-            copiedMesh.Geometry.References++;
+            if (independent)
+            {
+                AddMesh(sourceIds[index], copyIds[index]);
+                Md2Models.Add(copyIds[index], animation!.Copy());
+            }
+            else copiedMesh.Geometry.References++;
             CopySpriteState(sourceIds[index], copyIds[index]);
+            if (Terrains.TryGetValue(sourceIds[index], out var terrain)) Terrains.Add(copyIds[index], terrain);
         }
         CopyAnimatedModels(sourceIds, copyIds);
         return copy;

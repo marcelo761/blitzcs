@@ -8,7 +8,7 @@ using BlitzCS.LegacyRuntime;
 namespace Blitz3DCS.Runtime;
 
 /// <summary>Integer-owned legacy file streams with little-endian values and CP1252 strings.</summary>
-public static class LegacyStreams
+public static partial class LegacyStreams
 {
     private const int MaxCopyBufferSize = 1024 * 1024;
     private static readonly object Gate = new();
@@ -16,6 +16,7 @@ public static class LegacyStreams
     {
         public Stream Stream { get; } = stream;
         public Socket? Socket { get; } = socket;
+        public int Server { get; init; }
         public bool RemoteEof { get; set; }
         public bool ReadError { get; set; }
     }
@@ -34,6 +35,8 @@ public static class LegacyStreams
             {
                 foreach (var stream in Files.Values) stream.Stream.Dispose();
                 foreach (var directory in Directories.Values) directory.Dispose();
+                foreach (var server in Servers.Values) server.Dispose();
+                Servers.Clear();
                 Files.Clear();
                 Directories.Clear();
             }
@@ -52,12 +55,7 @@ public static class LegacyStreams
             socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
             if (localPort != 0) socket.Bind(new IPEndPoint(IPAddress.Any, localPort));
             socket.Connect(host, port);
-            var stream = new NetworkStream(socket, ownsSocket: true) { ReadTimeout = 10_000 };
-            lock (Gate)
-            {
-                try { var handle = NextHandle(); Files.Add(handle, new StreamEntry(stream, socket)); return handle; }
-                catch { stream.Dispose(); throw; }
-            }
+            lock (Gate) return RegisterTcp(socket, 0);
         }
         catch (Exception error) when (error is SocketException or IOException or ArgumentException or InvalidOperationException)
         {
@@ -100,7 +98,7 @@ public static class LegacyStreams
         lock (Gate)
         {
             var entry = GetEntry(file);
-            if (entry.Socket is not null) throw new ArgumentException("File does not exist.", nameof(file));
+            if (entry.Socket is not null || entry.Stream is Datagram) throw new ArgumentException("File does not exist.", nameof(file));
             Files.Remove(file);
             entry.Stream.Dispose();
         }
@@ -122,6 +120,7 @@ public static class LegacyStreams
                 }
                 catch (SocketException) { entry.ReadError = true; return -1; }
             }
+            if (entry.Stream is Datagram { Failed: true }) return -1;
             var stream = entry.Stream;
             return !stream.CanRead || stream.Position >= stream.Length ? 1 : 0;
         }
@@ -140,13 +139,13 @@ public static class LegacyStreams
             return stream.CanRead ? checked((int)Math.Max(0, stream.Length - stream.Position)) : 0;
         }
     }
-    public static int FilePos(int file) { lock (Gate) { var stream = GetFile(file); if (!stream.CanSeek) throw new NotSupportedException("TCP streams cannot be positioned."); return checked((int)stream.Position); } }
+    public static int FilePos(int file) { lock (Gate) { var stream = GetFile(file); if (!stream.CanSeek) throw new NotSupportedException("Network streams cannot be positioned."); return checked((int)stream.Position); } }
     public static int SeekFile(int file, int position)
     {
         lock (Gate)
         {
             var stream = GetFile(file);
-            if (!stream.CanSeek) throw new NotSupportedException("TCP streams cannot be positioned.");
+            if (!stream.CanSeek) throw new NotSupportedException("Network streams cannot be positioned.");
             if (position < 0) return -1;
             return checked((int)stream.Seek(position, SeekOrigin.Begin));
         }

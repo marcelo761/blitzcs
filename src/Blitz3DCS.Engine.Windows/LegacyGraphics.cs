@@ -52,6 +52,9 @@ public static partial class LegacyGraphics
     {
         if (EngineProfile.Enabled) EngineProfile.Flush();
         CheckThreadIfStarted();
+        Movies.Clear();
+        imageFilter = null;
+        Locate(0, 0);
         BlitzMovie_Close();
         ClosePlaneGpuMeshes();
         if (_renderer is null) return;
@@ -155,6 +158,9 @@ public static partial class LegacyGraphics
         foreach (var current in subtree)
         {
             ForgetSpriteState(current);
+            Terrains.Remove(current);
+            Spatial.Forget(current);
+            Md2Models.Remove(current);
             ForgetLightState(current);
             Cameras.Remove(current);
             if (!MeshEntities.Remove(current, out var mesh)) continue;
@@ -507,6 +513,9 @@ public static partial class LegacyGraphics
         AnimatedModels.Clear();
         ResetLightStateForTesting();
         MeshEntities.Clear();
+        Terrains.Clear();
+        Spatial.Clear();
+        Md2Models.Clear();
         Cameras.Clear();
         Surfaces.Clear();
         _scene = null;
@@ -544,6 +553,20 @@ public static partial class LegacyGraphics
     {
         if (Cameras.Values.Count(state => state.ProjectionMode != 0 && RequireScene().IsVisibleInHierarchy(state.Entity)) > 1)
             throw new NotSupportedException("This graphics slice supports one active camera.");
+    }
+
+    public static string EntityClass(int entity)
+    {
+        CheckThreadIfStarted();
+        _ = LegacyScene.Current.GetParent(entity);
+        if (LightEntities.ContainsKey(entity)) return "Light";
+        if (entity == Spatial.Listener) return "Listener";
+        if (Md2Models.ContainsKey(entity)) return "MD2";
+        if (Terrains.ContainsKey(entity)) return "Terrain";
+        if (Cameras.ContainsKey(entity)) return "Camera";
+        if (Sprites.ContainsKey(entity)) return "Sprite";
+        if (MeshEntities.TryGetValue(entity, out var mesh)) return mesh.Plane != null ? "Plane" : "Mesh";
+        return "Pivot";
     }
 
     private static SceneGraph RequireScene()

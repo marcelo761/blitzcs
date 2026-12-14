@@ -107,6 +107,12 @@ public sealed class WindowHost : IDisposable
         }
         PumpEvents();
     }
+    internal SdlWindowBackend? JoystickBackend()
+    {
+        PollPump();
+        return _backend as SdlWindowBackend;
+    }
+
     public int KeyDown(int scan) { PollPump(); return _input.KeyDown(scan); }
     public int KeyHit(int scan) { PollPump(); return _input.KeyHit(scan); }
     public void FlushKeys() { PumpEvents(); _input.FlushKeys(); }

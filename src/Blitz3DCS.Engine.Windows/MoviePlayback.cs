@@ -11,17 +11,20 @@ internal interface IMovieVideo : IDisposable
     void SeekToStart();
 }
 
-internal sealed class MoviePlayback(IMovieVideo video, Func<long> clock100ns) : IDisposable
+internal sealed class MoviePlayback(IMovieVideo video, Func<long> clock100ns) : Blitz3DCS.Engine.IMovieFrames
 {
     private long _started;
     private long _position;
     private long _loopIndex;
     internal IMovieVideo Video { get; } = video;
-    internal bool Playing { get; private set; }
+    public int Width => Video.Width;
+    public int Height => Video.Height;
+    public byte[] RgbaFrame => Video.RgbaFrame;
+    public bool Playing { get; private set; }
     internal bool Looping { get; set; }
     internal int Image { get; set; }
 
-    internal void Play()
+    public void Play()
     {
         if (Playing) return;
         _started = clock100ns();
@@ -35,7 +38,7 @@ internal sealed class MoviePlayback(IMovieVideo video, Func<long> clock100ns) : 
         Playing = false;
     }
 
-    internal bool Update()
+    public bool Update()
     {
         var position = _position + (Playing ? Math.Max(0, clock100ns() - _started) : 0);
         var duration = Video.Duration100ns;

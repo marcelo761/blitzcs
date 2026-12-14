@@ -26,6 +26,41 @@ public sealed class LegacyMovieBindingTests
         finally { LegacyGraphics.BlitzMovie_Close(); LegacyGraphics.MovieVideoFactory = factory; }
     }
 
+    [Fact]
+    public void IndependentMovieHandlesHaveSeparateClocksAndDisposeOnClose()
+    {
+        var factory = LegacyGraphics.MovieVideoFactory;
+        var clock = LegacyGraphics.MovieClock100ns;
+        long time = 0;
+        var first = new TestVideo();
+        var second = new TestVideo();
+        int a = 0, b = 0;
+        try
+        {
+            LegacyGraphics.MovieVideoFactory = path => path == "a" ? first : second;
+            LegacyGraphics.MovieClock100ns = () => time;
+            a = LegacyGraphics.OpenMovie("a");
+            time = 50;
+            b = LegacyGraphics.OpenMovie("b");
+            Assert.NotEqual(a, b);
+            Assert.Equal(2, LegacyGraphics.MovieWidth(a));
+            Assert.Equal(1, LegacyGraphics.MovieHeight(b));
+            time = 101;
+            Assert.Equal(0, LegacyGraphics.MoviePlaying(a));
+            Assert.Equal(1, LegacyGraphics.MoviePlaying(b));
+            LegacyGraphics.CloseMovie(a);
+            Assert.True(first.Disposed);
+            Assert.False(second.Disposed);
+        }
+        finally
+        {
+            LegacyGraphics.CloseMovie(a);
+            LegacyGraphics.CloseMovie(b);
+            LegacyGraphics.MovieVideoFactory = factory;
+            LegacyGraphics.MovieClock100ns = clock;
+        }
+    }
+
     internal static void RunSmoke()
     {
         var factory = LegacyGraphics.MovieVideoFactory;

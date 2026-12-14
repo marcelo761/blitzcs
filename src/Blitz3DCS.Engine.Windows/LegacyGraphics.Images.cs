@@ -214,11 +214,29 @@ public static partial class LegacyGraphics
 
     public static void AutoMidHandle(int enabled) => _autoMidHandle = enabled != 0;
 
+    private static bool? imageFilter;
+    public static void TFormFilter(int enable) => imageFilter = enable != 0;
+
+    public static void TFormImage(int image, float a, float b, float c, float d)
+    {
+        var state = GetImage(image);
+        var matrix = new Blitz3DCS.Engine.ImageTransform(state.Width, state.Height, state.HandleX, state.HandleY, a, b, c, d);
+        var frames = ReadImageFrames(state);
+        for (int i = 0; i < frames.Length; i++)
+            frames[i] = matrix.Apply(frames[i], imageFilter ?? true, state.MaskR, state.MaskG, state.MaskB, 0);
+        ReplaceImagePixels(state, frames, matrix.Width, matrix.Height, matrix.HandleX, matrix.HandleY);
+    }
+
     public static void ResizeImage(int image, float width, float height)
     {
         var state = GetImage(image);
         if (!float.IsFinite(width) || !float.IsFinite(height) || width == 0 || height == 0)
             throw new ArgumentOutOfRangeException(nameof(width), "Image dimensions must be finite and non-zero.");
+        if (imageFilter.HasValue)
+        {
+            TFormImage(image, width / state.Width, 0, 0, height / state.Height);
+            return;
+        }
         var destinationWidth = checked((int)MathF.Abs(width));
         var destinationHeight = checked((int)MathF.Abs(height));
         ValidateImageDimensions(destinationWidth, destinationHeight);
@@ -242,6 +260,12 @@ public static partial class LegacyGraphics
 
     public static void RotateImage(int image, float angle)
     {
+        if (imageFilter.HasValue)
+        {
+            var (sin, cos) = float.SinCosPi(angle / 180f);
+            TFormImage(image, cos, -sin, sin, cos);
+            return;
+        }
         var state = GetImage(image);
         if (!float.IsFinite(angle)) throw new ArgumentOutOfRangeException(nameof(angle));
         var frames = ReadImageFrames(state);

@@ -3,4 +3,7 @@
     <AssemblyName>Blitz3DCS.Windowing</AssemblyName>
     <RootNamespace>Blitz3DCS.Windowing</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BlitzCS.LegacyRuntime/BlitzCS.LegacyRuntime.csproj" />
+  </ItemGroup>
 </Project>

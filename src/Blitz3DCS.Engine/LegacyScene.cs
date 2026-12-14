@@ -12,6 +12,21 @@ public static partial class LegacyScene
         set => Volatile.Write(ref _current, value ?? throw new ArgumentNullException(nameof(value)));
     }
 
+    public static float GetMatElement(int entity, int row, int column)
+    {
+        var world = Current.GetWorldTransform(entity);
+        var vector = row switch
+        {
+            0 => world.BasisX, 1 => world.BasisY, 2 => world.BasisZ, 3 => world.Position,
+            _ => throw new ArgumentOutOfRangeException(nameof(row))
+        };
+        return column switch
+        {
+            0 => vector.X, 1 => vector.Y, 2 => vector.Z,
+            _ => throw new ArgumentOutOfRangeException(nameof(column))
+        };
+    }
+
     public static int CreatePivot(int parent = 0) => EngineTrace.Hooked ? CreatePivotTraced(parent) : Current.CreatePivot(parent);
     public static int CopyEntity(int entity, int parent = 0) => EngineTrace.Hooked ? CopyEntityTraced(entity, parent) : Current.CopyEntity(entity, parent);
     public static void FreeEntity(int entity) { if (EngineTrace.Hooked) FreeEntityTraced(entity); else Current.FreeEntity(entity); }

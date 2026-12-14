@@ -10,6 +10,12 @@ public static class NativeAudio
         return HandleOrZero(FSOUND.SampleLoad(path));
     }
 
+    public static int PlayMusic(string file)
+    {
+        int sample = LoadSound(file);
+        return sample == 0 ? 0 : HandleOrZero(FSOUND.Runtime.PlayOnce(sample));
+    }
+
     public static int FreeSound(int handle) => FSOUND.SampleFree(handle);
     public static int PlaySound(int handle)
     {

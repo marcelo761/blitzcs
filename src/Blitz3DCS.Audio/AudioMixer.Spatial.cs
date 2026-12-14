@@ -59,26 +59,33 @@ public sealed partial class AudioMixer
 
     private (float Left, float Right, double Pitch) CalculateSpatial(AudioEmitterState emitter)
     {
-        var delta = emitter.Position - _listener.Position;
+        var (attenuation, pan, pitch) = SpatialMix(_listener, _listenerRight, _spatialSettings, emitter);
+        return (attenuation * MathF.Sqrt((1 - pan) * 0.5f), attenuation * MathF.Sqrt((1 + pan) * 0.5f), pitch);
+    }
+
+    public static (float Volume, float Pan, double Pitch) SpatialMix(AudioListenerState listener,
+        Vector3 right, AudioSpatialSettings settings, AudioEmitterState emitter)
+    {
+        var delta = emitter.Position - listener.Position;
         var distance = delta.Length();
         if (!float.IsFinite(distance))
             throw new ArgumentOutOfRangeException(nameof(emitter), "Listener/source separation exceeds the spatial model's finite range.");
         var direction = distance > 1e-6f ? delta / distance : Vector3.Zero;
-        var pan = Math.Clamp(Vector3.Dot(direction, _listenerRight), -1, 1);
+        var pan = Math.Clamp(Vector3.Dot(direction, right), -1, 1);
         var clampedDistance = Math.Clamp(distance, emitter.MinimumDistance, emitter.MaximumDistance);
         // Inverse-distance clamped model (OpenAL 1.1, section 3.4.2); evaluated once per channel block.
         var attenuation = emitter.MinimumDistance / (emitter.MinimumDistance
-            + _spatialSettings.RolloffFactor * (clampedDistance - emitter.MinimumDistance));
+            + settings.RolloffFactor * (clampedDistance - emitter.MinimumDistance));
         var pitch = 1.0;
-        if (_spatialSettings.DopplerFactor > 0 && distance > 1e-6f)
+        if (settings.DopplerFactor > 0 && distance > 1e-6f)
         {
-            var speed = (double)_spatialSettings.SpeedOfSound / _spatialSettings.DistanceFactor;
+            var speed = (double)settings.SpeedOfSound / settings.DistanceFactor;
             var radialLimit = speed * (1 - 1e-6);
-            var listenerVelocity = Math.Clamp((double)Vector3.Dot(_listener.Velocity, direction) * _spatialSettings.DopplerFactor, -radialLimit, radialLimit);
-            var sourceVelocity = Math.Clamp((double)Vector3.Dot(emitter.Velocity, direction) * _spatialSettings.DopplerFactor, -radialLimit, radialLimit);
+            var listenerVelocity = Math.Clamp((double)Vector3.Dot(listener.Velocity, direction) * settings.DopplerFactor, -radialLimit, radialLimit);
+            var sourceVelocity = Math.Clamp((double)Vector3.Dot(emitter.Velocity, direction) * settings.DopplerFactor, -radialLimit, radialLimit);
             pitch = (speed + listenerVelocity) / (speed + sourceVelocity);
         }
-        return (attenuation * MathF.Sqrt((1 - pan) * 0.5f), attenuation * MathF.Sqrt((1 + pan) * 0.5f), pitch);
+        return (attenuation, pan, pitch);
     }
 
     private static void ValidateVector(Vector3 value, string parameter)

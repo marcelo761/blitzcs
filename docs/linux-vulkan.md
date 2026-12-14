@@ -45,7 +45,22 @@ Runtime dependencies include a Vulkan driver, SDL3, SDL3_ttf and libsndfile.so.1
 
 ## Verification and limits
 
-The build compares the general catalog with `profiles/blitz3d.json` and writes the missing command names to `artifacts/vulkan/catalog/missing-commands.txt`. The comparison ignores case. A matching name does not verify parameter types, defaults, output or runtime behavior.
+The build runs `scripts/command-parity.py` on the bundled Linux catalog. It compares names case-insensitively and checks parameter types, trailing defaults and return types against [the pinned Blitz3D profile](../profiles/blitz3d.json). That profile includes the common BlitzBasic runtime and Blitz3D commands. The compiler handles `Print` and `End` separately. Extra host functions do not increase coverage. A signature match alone cannot establish equivalent behavior.
+
+```bash
+python3 scripts/command-parity.py artifacts/vulkan/catalog/Linux64.json --strict
+```
+
+The strict check returns a nonzero exit code for any missing name or signature difference. The regular build records gaps in `artifacts/vulkan/catalog/missing-commands.txt` and writes the per-module comparison, including mismatches and extensions, to `artifacts/vulkan/catalog/parity.json`.
+
+### Compatibility details
+
+- IPv4 sockets use one-based host address indexes. UDP reads consume a received packet while writes collect the next outgoing packet. Closing a TCP server closes streams accepted by it.
+- Joystick buttons start at one. SDL supplies device-specific axes and hats. DirectInput mode switching is unavailable.
+- Terrain uses byte heights, tiled edges and bilinear queries in world space. The renderer approximates detail with a uniform triangle budget and optional blended samples. Both modification modes update the local patch immediately. The original camera-dependent terrain refinement is still missing.
+- MD2 animation interpolates vertex positions and recomputes surface normals. Embedded skin selection and the original normal lookup table remain unsupported.
+- `Load3DSound` uses the same clip formats as `LoadSound`. `EmitSound` follows entities on `UpdateWorld`. The music adapter loads a decoded clip in memory. Movie handles support independent playback and scaled drawing of video frames without an audio track.
+- `Write` draws into the selected graphics buffer and `Input` presents the editing line via the back buffer. The legacy hardware front buffer is unavailable.
 
 The graphics provider reports a 32-bit color buffer. `SaveImage` and `SaveBuffer` write 24-bit BMP files without alpha. Use `LockBuffer` and the fast pixel commands for repeated reads to avoid synchronizing the GPU on each pixel. `FrontBuffer` is unavailable.
 

@@ -191,6 +191,41 @@ public static partial class LegacyGraphics
         return found?.Handle ?? 0;
     }
 
+    public static int MeshesIntersect(int first, int second)
+    {
+        static Blitz3DCS.Engine.MeshIntersection Build(int mesh)
+        {
+            var result = new Blitz3DCS.Engine.MeshIntersection(Blitz3DCS.Engine.LegacyScene.Current.GetWorldTransform(mesh));
+            foreach (var handle in GetMesh(mesh).SurfaceHandles)
+            {
+                var surface = GetSurface(handle);
+                Vector3 At(int i) => surface.Vertices[(int)surface.Indices[i]].Position;
+                for (int i = 0; i + 2 < surface.Indices.Count; i += 3)
+                    result.Add(At(i), At(i + 1), At(i + 2));
+            }
+            return result;
+        }
+        return Build(first).Intersects(Build(second)) ? 1 : 0;
+    }
+
+    public static void LightMesh(int mesh, float red, float green, float blue, float range = 0,
+        float x = 0, float y = 0, float z = 0)
+    {
+        CheckThreadIfStarted();
+        var light = new Blitz3DCS.Engine.MeshLight(red, green, blue, range, x, y, z);
+        foreach (var handle in GetMesh(mesh).SurfaceHandles)
+        {
+            var surface = GetSurface(handle);
+            for (int i = 0; i < surface.Vertices.Count; i++)
+            {
+                var v = surface.Vertices[i];
+                var color = light.Apply(v.Position, v.Normal, v.Color);
+                surface.Vertices[i] = new D3D11Vertex(v.Position, color, v.Normal, v.TexCoord, v.TexCoord2);
+            }
+            surface.Dirty = true;
+        }
+    }
+
     private static void TransformMesh(int mesh, Func<Vector3, Vector3> transformPosition, Func<Vector3, Vector3> transformNormal)
     {
         CheckThreadIfStarted();

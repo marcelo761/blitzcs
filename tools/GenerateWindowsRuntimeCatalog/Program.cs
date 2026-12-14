@@ -46,11 +46,12 @@ foreach (var item in baseCatalog.RootElement.GetProperty("functions").EnumerateA
 
 // Generic commands are registered before Windows adapters, which own native
 // window handles and graphics-aware scene operations with the same BASIC names.
-foreach (var type in new[] { typeof(LegacySystem), typeof(LegacyScene), typeof(LegacyMath), typeof(LegacyTimers), typeof(LegacyFiles), typeof(LegacyStreams), typeof(LegacyCompression), typeof(LegacyZip), typeof(LegacyErrors), typeof(LegacyWindowBindings), typeof(LegacyKernel32Bindings), typeof(LegacyInput), typeof(LegacyGraphics) })
+foreach (var type in new[] { typeof(LegacyStrings), typeof(NativeAudio), typeof(LegacySystem), typeof(LegacyScene), typeof(LegacyMath), typeof(LegacyTimers), typeof(LegacyFiles), typeof(LegacyStreams), typeof(LegacyCompression), typeof(LegacyZip), typeof(LegacyErrors), typeof(LegacyWindowBindings), typeof(LegacyKernel32Bindings), typeof(LegacyInput), typeof(LegacyGraphics) })
 {
     foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
     {
         if (method.IsSpecialName) continue;
+        if (type == typeof(NativeAudio) && method.Name != nameof(NativeAudio.PlayMusic)) continue;
         if (type == typeof(LegacyGraphics) && method.Name == nameof(LegacyGraphics.FrontBuffer)) continue;
         if (type == typeof(LegacyFiles) && method.Name == nameof(LegacyFiles.AssetPath)) continue;
         if (type == typeof(LegacyErrors) && method.Name != nameof(LegacyErrors.ErrorLog)) continue;

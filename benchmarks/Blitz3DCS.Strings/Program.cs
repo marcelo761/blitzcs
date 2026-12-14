@@ -20,6 +20,8 @@ Measure("ordinal-left-64", () => Consume(shortText[..8]));
 Measure("scalar-validated-left-64", () => Consume(ScalarValidationBaseline.Left(shortText, 8)));
 Measure("legacy-left-64", () => Consume(LegacyStrings.Left(shortText, 8)));
 Measure("legacy-upper-unchanged-64", () => Consume(LegacyStrings.Upper(upperText)));
+Measure("legacy-repeat-char-256", () => Consume(LegacyStrings.String("x", 256)));
+Measure("legacy-repeat-pattern-64", () => Consume(LegacyStrings.String("abc", 64)));
 Measure("legacy-replace-no-match-64", () => Consume(LegacyStrings.Replace(shortText, "missing", "x")));
 Console.WriteLine(JsonSerializer.Serialize(new
 {

@@ -21,7 +21,7 @@ public readonly record struct WindowInputEvent(
 /// A single SDL3 window and process event pump. Construct and use on the application's main
 /// thread. Owns video/events subsystem references independently of SDL audio.
 /// </summary>
-public sealed class SdlWindowBackend : IWindowBackend
+public sealed partial class SdlWindowBackend : IWindowBackend
 {
     private static readonly object LifecycleLock = new();
     private static bool _active;
@@ -85,6 +85,7 @@ public sealed class SdlWindowBackend : IWindowBackend
             while (Native.SDL_PollEvent(out var e))
             {
                 if (e.Type == 0x100) { dispatch(new(WindowInputEventKind.Quit)); }
+                else if (e.Type is >= 0x600 and <= 0x608) HandleJoystick(e);
                 else if (e.WindowId == _windowId)
                 {
                     switch (e.Type)
@@ -240,6 +241,7 @@ public sealed class SdlWindowBackend : IWindowBackend
         if (_window == 0) return;
         lock (LifecycleLock)
         {
+            CloseJoysticks();
             Native.SDL_DestroyWindow(_window);
             _window = 0;
             Native.SDL_QuitSubSystem(Subsystems);
@@ -297,6 +299,9 @@ public sealed class SdlWindowBackend : IWindowBackend
         [FieldOffset(8)] public ulong Timestamp;
         [FieldOffset(16)] public uint WindowId;
         [FieldOffset(20)] public int Data1;
+        [FieldOffset(20)] public byte JoyIndex;
+        [FieldOffset(21)] public byte JoyHatValue;
+        [FieldOffset(24)] public short JoyAxisValue;
         [FieldOffset(24)] public int Data2;
         [FieldOffset(24)] public int ScanCode;
         [FieldOffset(37)] public byte Repeat;
@@ -311,7 +316,7 @@ public sealed class SdlWindowBackend : IWindowBackend
         [FieldOffset(0)] public TextEvent Text;
     }
 
-    private static class Native
+    private static partial class Native
     {
         private const string Library = "BlitzCS.SDL3.Windowing";
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]

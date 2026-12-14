@@ -85,9 +85,14 @@ public static partial class LegacyGraphics
         return image;
     }
 
+    private static readonly Blitz3DCS.Engine.TextureFilters Filters = new();
+    public static void TextureFilter(string match, int flags = 0) => Filters.Add(match, flags);
+    public static void ClearTextureFilters() => Filters.Clear();
+
     private static int LoadTextureCore(string file, int flags)
     {
         ArgumentException.ThrowIfNullOrEmpty(file);
+        flags = Filters.Apply(file, flags);
         ValidateTextureFlags(flags);
         CheckThreadIfStarted();
         DecodedImage image;
@@ -119,6 +124,7 @@ public static partial class LegacyGraphics
     public static int LoadAnimTexture(string file, int flags, int width, int height, int first, int count)
     {
         ArgumentException.ThrowIfNullOrEmpty(file);
+        flags = Filters.Apply(file, flags);
         ValidateTextureFlags(flags);
         CheckThreadIfStarted();
 
@@ -552,6 +558,7 @@ public static partial class LegacyGraphics
             rep.CallerHandles = 0;
             DisposeIfUnreferenced(rep);
         }
+        Filters.Reset();
         Textures.Clear();
         BackBufferState.Instance.DiscardLock();
         foreach (var buffer in TestBuffers.Values) buffer.DiscardLock();

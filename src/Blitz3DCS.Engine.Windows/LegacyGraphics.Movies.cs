@@ -13,6 +13,36 @@ public static partial class LegacyGraphics
 #endif
     internal static Func<long> MovieClock100ns = () => Stopwatch.GetElapsedTime(0, Stopwatch.GetTimestamp()).Ticks;
 
+    private static readonly Blitz3DCS.Engine.MovieHandles Movies = new(
+        (w, h) =>
+        {
+            int image = CreateImage(w, h);
+            if (image != 0) HandleImage(image, 0, 0);
+            return image;
+        }, FreeImage,
+        (image, pixels) =>
+        {
+            var target = GetImage(image);
+            var texture = GetTexture(target.Texture);
+            RequireRenderer().UpdateTexturePixels(texture.Frames[0].Resource, 0, 0, target.Width, target.Height, pixels);
+        }, (image, x, y) => DrawBlock(image, x, y));
+
+    public static int OpenMovie(string file)
+    {
+        CheckThreadIfStarted();
+        if (string.IsNullOrWhiteSpace(file)) return 0;
+        try { return Movies.Open(new MoviePlayback(MovieVideoFactory(file.Replace('\\', Path.DirectorySeparatorChar)), MovieClock100ns)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or COMException)
+        { return 0; }
+    }
+
+    public static int MovieWidth(int movie) => Movies.Width(movie);
+    public static int MovieHeight(int movie) => Movies.Height(movie);
+    public static int MoviePlaying(int movie) => Movies.Playing(movie);
+    public static int DrawMovie(int movie, int x = 0, int y = 0, int width = -1, int height = -1) =>
+        Movies.Draw(movie, x, y, width, height);
+    public static void CloseMovie(int movie) => Movies.Close(movie);
+
     public static int BlitzMovie_Open(string file)
     {
         CheckThreadIfStarted();

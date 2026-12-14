@@ -17,10 +17,13 @@ public static partial class LegacyGraphics
         var scene = RequireScene();
         var t0 = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         UpdateAnimations(scene, elapsed);
+        UpdateMd2(elapsed);
         var t1 = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         PrepareCollisionGeometry(scene);
         var t2 = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         scene.UpdateWorld(elapsed);
+        if (Spatial.Active) Spatial.Update(UpdateListener, static (id, p, v) =>
+            Blitz3DCS.Audio.FSOUND.SetChannel3D(id, p.X, p.Y, p.Z, v.X, v.Y, v.Z) != 0);
         if (EngineProfile.Enabled)
         {
             var t3 = EngineProfile.Now();

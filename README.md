@@ -205,7 +205,7 @@ These rough engineering estimates reflect the features implemented, tests run, a
 | Overall Blitz3D compatibility | 🟠 65% |
 | Distribution and automation | 🟡 55% |
 
-The Linux x64 catalog contains 410 of the 534 historical command names. The build recalculates this count and writes the gaps to `artifacts/vulkan/catalog/missing-commands.txt`. The [Vulkan guide](docs/linux-vulkan.md#verification-and-limits) explains what the comparison measures.
+The Linux x64 catalog binds **485 of 534** historical command names. **472** also match parameter types, trailing defaults and return types. The build writes the breakdown to `artifacts/vulkan/catalog/parity.json` and the remaining names to `artifacts/vulkan/catalog/missing-commands.txt`. The [Vulkan guide](docs/linux-vulkan.md#verification-and-limits) explains what the comparison measures.
 
 ## Current limitations
 

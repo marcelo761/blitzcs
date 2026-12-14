@@ -45,13 +45,7 @@ for filename in ("Linux64.json", "Linux64.scpcb.json"):
     catalog["nativeLibraries"] = [bundled(path) for path in catalog["nativeLibraries"]]
     (target / filename).write_text(json.dumps(catalog, indent=2) + "\n")
 
-profile = json.loads(Path("profiles/blitz3d.json").read_text())
-general = json.loads((target / "Linux64.json").read_text())
-expected = {entry["name"].casefold() for entry in profile["functions"]}
-actual = {entry["name"].casefold() for entry in general["functions"]}
-missing = sorted(entry["name"] for entry in profile["functions"] if entry["name"].casefold() not in actual)
-(source / "missing-commands.txt").write_text("".join(name + "\n" for name in missing))
-print(f"Historical command names present: {len(expected & actual)}/{len(expected)} (name comparison only)")
 PYTHON
+python3 scripts/command-parity.py "$cli/runtime/Linux64.json" --output "$out/catalog/parity.json" --missing "$out/catalog/missing-commands.txt"
 ln -sfn BlitzCS.CLI "$cli/blitzcs"
 echo "BlitzCS CLI is ready at $cli/blitzcs"

@@ -22,10 +22,17 @@ public static class LegacyStrings
     {
         Validate(text);
         if (repeat <= 0 || text.Length == 0) return "";
+        if (repeat == 1) return text;
+        if (text.Length == 1) return new string(text[0], repeat);
         return string.Create(checked(text.Length * repeat), text, static (output, value) =>
         {
-            for (var offset = 0; offset < output.Length; offset += value.Length)
-                value.AsSpan().CopyTo(output[offset..]);
+            value.AsSpan().CopyTo(output);
+            for (var filled = value.Length; filled < output.Length;)
+            {
+                var count = Math.Min(filled, output.Length - filled);
+                output[..count].CopyTo(output[filled..]);
+                filled += count;
+            }
         });
     }
 
@@ -138,9 +145,7 @@ public static class LegacyStrings
         Validate(text);
         var first = upper ? 'a' : 'A';
         var last = upper ? 'z' : 'Z';
-        var index = 0;
-        while (index < text.Length && (text[index] < first || text[index] > last)) index++;
-        if (index == text.Length) return text;
+        if (!text.AsSpan().ContainsAnyInRange(first, last)) return text;
         return string.Create(text.Length, (text, first, last, delta: upper ? -32 : 32), static (output, state) =>
         {
             for (var i = 0; i < output.Length; i++)

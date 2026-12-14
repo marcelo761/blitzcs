@@ -114,6 +114,16 @@ public sealed partial class AudioRuntime
     }
 
     public int StreamPlay(int channel, int handle) => Play(handle, channel, true);
+    // The mixer retains the decoded clip until playback ends. A music channel
+    // has no BASIC sound handle, so release the temporary asset registration.
+    internal int PlayOnce(int handle)
+    {
+        lock (_gate)
+        {
+            try { return PlaySample(handle); }
+            finally { _assets.Remove(handle); }
+        }
+    }
     public int PlaySample(int handle) => Play(handle, -1, false);
     public int PlaySample3D(int handle, AudioEmitterState emitter) => Play(handle, -1, false, emitter);
     private int Play(int handle, int channel, bool stream, AudioEmitterState? emitter = null)

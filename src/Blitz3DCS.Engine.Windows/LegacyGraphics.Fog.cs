@@ -9,10 +9,12 @@ public static partial class LegacyGraphics
     private static readonly ConditionalWeakTable<CameraState, FogState> CameraFog = new();
 
     /// <summary>Sets a camera's linear fog color. The default is black.</summary>
-    public static void CameraFogColor(int camera, int red, int green, int blue)
+    public static void CameraFogColor(int camera, float red, float green, float blue)
     {
         CheckThreadIfStarted();
-        ValidateRgb(red, green, blue);
+        if (!(red >= 0 && red <= 255)) throw new ArgumentOutOfRangeException(nameof(red));
+        if (!(green >= 0 && green <= 255)) throw new ArgumentOutOfRangeException(nameof(green));
+        if (!(blue >= 0 && blue <= 255)) throw new ArgumentOutOfRangeException(nameof(blue));
         CameraFog.GetValue(GetCamera(camera), static _ => new()).Color = new Vector3(red, green, blue) / 255f;
     }
 

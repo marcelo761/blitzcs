@@ -8,6 +8,7 @@
     <Using Condition="'$(BlitzVulkan)' == 'true'" Include="Blitz3DCS.Graphics.Vulkan" />
     <Using Condition="'$(BlitzVulkan)' == 'true'" Include="Blitz3DCS.Graphics.Vulkan.VulkanRenderer" Alias="D3D11Renderer" />
     <ProjectReference Include="../Blitz3DCS.Engine/Blitz3DCS.Engine.csproj" />
+    <ProjectReference Include="../Blitz3DCS.Audio/Blitz3DCS.Audio.csproj" />
     <ProjectReference Condition="'$(BlitzVulkan)' == 'true'" Include="../Blitz3DCS.Graphics.Vulkan/Blitz3DCS.Graphics.Vulkan.csproj" />
     <ProjectReference Condition="'$(BlitzVulkan)' != 'true'" Include="../Blitz3DCS.Graphics.D3D11/Blitz3DCS.Graphics.D3D11.csproj" />
     <ProjectReference Include="../BlitzCS.LegacyRuntime/BlitzCS.LegacyRuntime.csproj" />
