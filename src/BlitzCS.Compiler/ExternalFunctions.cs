@@ -259,6 +259,14 @@ public sealed class ExternalFunctionRegistry
     }
     private static bool SameSignature(ExternalFunctionSignature left, ExternalFunctionSignature right) =>
         left.ReturnType == right.ReturnType && left.ParameterTypes.SequenceEqual(right.ParameterTypes);
+    internal ExternalFunctionRegistry WithoutApplicationFunctions(IEnumerable<string> names)
+    {
+        var hidden = names.Where(symbols.ContainsKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (hidden.Count == 0) return this;
+        return FromDeclarations(symbols.Values.Where(s => !hidden.Contains(s.Name)),
+            Functions.Where(f => !hidden.Contains(f.Name)));
+    }
+
     internal bool ConflictsWithApplicationFunction(string name) => symbols.TryGetValue(Primitive.Name(name), out var signature)
         && !(signature.AllowsApplicationImplementation && !bindings.ContainsKey(Primitive.Name(name)));
     internal bool Contains(string name) => symbols.ContainsKey(Primitive.Name(name));

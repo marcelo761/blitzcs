@@ -24,6 +24,10 @@ BlitzCS is an independent project. It is not an official Blitz Research, Microso
 
 Use `bash scripts/build-vulkan.sh` to build the Linux64 catalogs and the SDL3 Vulkan provider. Run `bash scripts/test-vulkan.sh` to compile and run a BASIC pixel test. The CLI in `artifacts/vulkan/bin/BlitzCS.CLI/release/` includes a relocatable runtime catalog for `--target linux-x64`. The [Linux Vulkan guide](docs/linux-vulkan.md) covers dependencies, compiling a game, packaging SCP:CB from your own copy, and tested limits.
 
+## Godot .NET integration
+
+[BlitzCS.Godot](https://github.com/marcelo761/BlitzCS.Godot) runs BlitzBasic / Blitz3D programs inside Godot 4.7 .NET scenes using this compiler and runtime. It is an experimental add-on with its own tests. It has been tested on Linux x64 with an unmodified SCP: Containment Breach (`Main.bb` + 23 includes). The compiler's hosted mode (`BasicCompiler.CompileHosted`) supports it: `End` unwinds the program instead of exiting the process, and BASIC loops observe cancellation.
+
 ## Quick start
 
 For the verified full-solution build, use **Linux**, the **.NET 10 SDK**, and a **C compiler available as `cc`**. The native integration test project explicitly requires Linux. Window/input tests additionally require SDL3 and, on Linux, Xvfb; interactive samples require a desktop display. Run these commands from a checkout of this repository:
@@ -151,7 +155,7 @@ Last recorded run on the development machine (Linux x64, Release; skipped tests 
 
 | Verification | Recorded result |
 | --- | --- |
-| `BlitzCS.Compiler.Tests` | 378 passed |
+| `BlitzCS.Compiler.Tests` | 381 passed |
 | `BlitzCS.CLI.Tests` | 582 passed, 15 skipped |
 | `Blitz3DCS.Engine.Tests` | 134 passed |
 | `Blitz3DCS.Engine.Windows.Tests` | 264 passed, 11 skipped (native Direct3D smokes) |

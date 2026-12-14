@@ -35,20 +35,33 @@ public static class BasicCompiler
 
     /// <summary>Compiles BASIC and reports the main source and every resolved Include input, including empty files.</summary>
     public static string Compile(string source, string sourcePath, ExternalFunctionRegistry? externals,
-        out IReadOnlyList<string> sourcePaths)
+        out IReadOnlyList<string> sourcePaths) =>
+        CompileCore(source, sourcePath, externals, out sourcePaths, hosted: false);
+
+    /// <summary>Emits BlitzProgram.Run(CancellationToken) for a host that owns the process.
+    /// BASIC loops observe cancellation and End unwinds the program, even inside a function.</summary>
+    public static string CompileHosted(string source, string sourcePath, ExternalFunctionRegistry? externals,
+        out IReadOnlyList<string> sourcePaths) =>
+        CompileCore(source, sourcePath, externals, out sourcePaths, hosted: true);
+
+    private static string CompileCore(string source, string sourcePath, ExternalFunctionRegistry? externals,
+        out IReadOnlyList<string> sourcePaths, bool hosted)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         var tokens = new Lexer(source, sourcePath).Tokenize();
         var includes = new IncludeResolver(sourcePath);
         var syntax = new Parser(tokens, sourcePath, includes).Parse();
+        // A host supplies a broad default catalog. Prefer functions already defined by the game.
+        if (hosted && externals != null)
+            externals = externals.WithoutApplicationFunctions(syntax.OfType<Function>().Select(f => Primitive.Name(f.Name)));
         var analysis = new SemanticAnalysis(sourcePath, externals);
         var program = analysis.Analyze(syntax);
         if (analysis.UnboundExternalCalls.FirstOrDefault() is { } unbound)
             throw new BasicDiagnosticException(unbound.SourcePath, unbound.Line, unbound.Column,
                 unbound.MissingImplementationMessage);
         sourcePaths = Array.AsReadOnly(new[] { Path.GetFullPath(sourcePath) }.Concat(includes.SourcePaths).ToArray());
-        return CSharpEmitter.Emit(program, sourcePath);
+        return CSharpEmitter.Emit(program, sourcePath, hosted);
     }
 }
 
