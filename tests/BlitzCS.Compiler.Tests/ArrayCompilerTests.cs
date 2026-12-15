@@ -127,6 +127,10 @@ public class ArrayCompilerTests
             Dim values({{bounds}})
             values({{zero}})=1
             result=values({{zero}})
+            For i=0 To 99
+                values({{indices}})=i
+                result=values({{indices}})
+            Next
             <?cs AllocationProbe.Start = System.GC.GetAllocatedBytesForCurrentThread(); ?>
             For i=0 To 99999
                 values({{indices}})=i
@@ -138,7 +142,10 @@ public class ArrayCompilerTests
         {
             var globals = assembly.GetType("BB")!;
             Assert.Equal(99999, globals.GetField("result")!.GetValue(null));
-            Assert.Equal(0, globals.GetField("allocated")!.GetValue(null));
+            // 200,000 accesses: an index buffer per access would allocate megabytes. The runtime can still
+            // allocate a few kilobytes once (type loading, tiered JIT), timing-dependent on slow CI runners.
+            var allocated = (int)globals.GetField("allocated")!.GetValue(null)!;
+            Assert.True(allocated < 200_000, $"{allocated} bytes allocated by 200,000 array accesses.");
         });
     }
 
