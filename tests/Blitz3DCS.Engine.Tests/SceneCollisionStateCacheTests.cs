@@ -22,6 +22,29 @@ public sealed class SceneCollisionStateCacheTests
     }
 
     [Fact]
+    public void Bulk_clear_discards_queries_but_preserves_rules_and_handle_order()
+    {
+        var (scene, source, target) = Arena();
+        scene.EntityPickMode(target, 1);
+        scene.UpdateWorld();
+        Assert.Equal(target, scene.LinePick(0, 0, 0, 10, 0, 0));
+        scene.ClearEntities();
+        Assert.Empty(scene.CopyTypedCollisionEntities());
+        Assert.Equal(0, scene.LinePick(0, 0, 0, 10, 0, 0));
+        var next = scene.CreatePivot();
+        Assert.True(next > target && next > source);
+        var wall = scene.CreatePivot();
+        scene.PositionEntity(wall, 5, 0, 0);
+        scene.EntityType(next, 1);
+        scene.EntityType(wall, 2);
+        scene.EntityRadius(next, 1);
+        scene.EntityRadius(wall, 1);
+        scene.PositionEntity(next, 10, 0, 0);
+        scene.UpdateWorld();
+        Assert.Equal(wall, scene.EntityCollided(next, 2));
+    }
+
+    [Fact]
     public void Type_changes_after_cached_updates_are_honoured()
     {
         var (scene, source, target) = Arena();

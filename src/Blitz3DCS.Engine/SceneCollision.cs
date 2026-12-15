@@ -226,10 +226,16 @@ public sealed partial class SceneGraph
         }
 
         _enabledCount = 0;
+        int previousCount = _typedCount;
         _typedCount = 0;
         var roots = CollectionsMarshal.AsSpan(_roots);
         for (var i = 0; i < roots.Length; i++) GatherEnabled(roots[i]);
 
+        if (_typedCount < previousCount)
+        {
+            Array.Clear(_typedNodes, _typedCount, previousCount - _typedCount);
+            Array.Clear(_typedStates, _typedCount, previousCount - _typedCount);
+        }
         if (_sourceIndices.Length < _typedCount) _sourceIndices = new int[_typedNodes.Length];
         _sourceCount = 0;
         for (var i = 0; i < _typedCount; i++)
@@ -389,7 +395,8 @@ public sealed partial class SceneGraph
             PickMode = sourceState.PickMode,
             PickObscurer = sourceState.PickObscurer,
             InfinitePlane = sourceState.InfinitePlane,
-            Triangles = sourceState.Triangles.ToArray(),
+            // SetCollisionTriangles replaces the entire private snapshot, never edits it.
+            Triangles = sourceState.Triangles,
             PreviousTransform = GetWorldTransform(target),
             HasPreviousTransform = true
         };

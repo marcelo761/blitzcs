@@ -86,6 +86,38 @@ public sealed partial class SceneGraph
         return node.Id;
     }
 
+    /// <summary>Drop all entities and query caches in bulk, keeping collision rules and the next entity ID.</summary>
+    public void ClearEntities()
+    {
+        _nodes.Clear();
+        _rootList.Clear();
+        Array.Clear(_rootBySlot);
+        _rootsDirty = false;
+        _freeSlots.Clear();
+        _nextSlot = 0;
+        _structureVersion++;
+
+        _collisionEntities.Clear();
+        _enabledCollisionNodes.Clear();
+        _enabledCollisionStates.Clear();
+        Array.Clear(_collisionEntitiesByType);
+        _typedNodes = [];
+        _typedStates = [];
+        _enabledCount = _typedCount = _sourceCount = 0;
+        _selectionDirty.Clear();
+        _polygonGeometrySelectionVersion++;
+
+        _enabledPickingNodes.Clear();
+        _pickEntries.Clear();
+        _pickDirty.Clear();
+        _pickCandidates.Clear();
+        _pickDynamic.Clear();
+        _pickStatic = [];
+        _pickBvh = [];
+        _pickBvhCount = _pickChurn = 0;
+        _pickedEntity = 0;
+    }
+
     /// <summary>Frees an entity and all descendants. IDs are never reused.</summary>
     public void FreeEntity(int entity)
     {
