@@ -36,8 +36,10 @@ For the verified full-solution build, use **Linux**, the **.NET 10 SDK**, and a 
 dotnet restore BlitzCS.slnx
 dotnet build BlitzCS.slnx -c Release --nologo
 dotnet run --project src/BlitzCS.CLI -c Release --no-build -- build samples/Hybrid/answer.bb -o artifacts/answer.dll
-dotnet artifacts/answer.dll
+dotnet run --project src/BlitzCS.CLI -c Release --no-build -- run artifacts/answer.dll
 ```
+
+You can also compile and run a `.bb` source directly in memory without writing an assembly to disk (`dotnet run --project src/BlitzCS.CLI -c Release --no-build -- run samples/Hybrid/answer.bb`), which avoids Windows Smart App Control blocks on newly emitted unsigned `.dll` files.
 
 The program prints `42`. Emitted assemblies enable JIT optimizations; see [compiler performance](docs/compiler-performance.md) for array indexing measurements. The compiler also writes generated C#, portable debugging symbols and runtime configuration alongside the assembly. Generated programs need .NET 10; compilation needs the SDK and Roslyn. External runtime libraries must accompany programs that use them.
 
@@ -160,9 +162,9 @@ bash scripts/verify.sh
 
 The complete verification script additionally needs **Python 3**, a **C compiler available as `cc`**, **SDL3** and **libsndfile**. On the verified Linux host, the native libraries are `libSDL3.so.0` and `libsndfile.so.1`. Install equivalent runtime packages from your distribution. The script exercises default, dummy and disk audio paths; a headless machine may lack a usable default device. Basic compiler examples do not require these audio libraries.
 
-The [managed CI workflow](.github/workflows/managed.yml) builds the CLI and runs compiler, scene graph, graphics contract and catalog selection tests on Linux and Windows. The Linux job also builds the managed Vulkan provider. GPU checks run separately on a machine with a display.
+The [managed CI workflow](.github/workflows/managed.yml) builds the CLI and runs compiler, scene graph, graphics contract, CLI, original-runtime host, and native interop tests on Linux and Windows. The Linux job also builds the managed Vulkan provider. GPU checks run separately on a machine with a display.
 
-Last recorded run on the development machine (Linux x64, Release; skipped tests need Windows, an SDK or original assets):
+Last recorded run on Linux x64 (Release; skipped tests need Windows, an SDK or original assets):
 
 | Verification | Recorded result |
 | --- | --- |
@@ -175,6 +177,23 @@ Last recorded run on the development machine (Linux x64, Release; skipped tests 
 | Python harness and differential tests | 124 passing |
 | Direct3D and adapter tests filtered by `Smoke` under Proton with DXVK | 4 renderer tests and 13 adapter tests passed |
 | Linux Vulkan BASIC test | Passed on Radeon RX 6600 with RADV |
+
+Last recorded run on native Windows 11 Pro x64 (Release, Smart App Control enabled, December 15, 2026; SDL3 and libsndfile not yet installed):
+
+| Verification | Recorded result |
+| --- | --- |
+| `dotnet build BlitzCS.slnx -c Release` | 0 errors, 0 warnings |
+| `BlitzCS.Compiler.Tests` | 382 passed |
+| `BlitzCS.CLI.Tests` | 577 passed, 20 skipped (symlinks without privilege, publish/Wine opt-ins, SDK assets) |
+| `Blitz3DCS.Engine.Tests` | 139 passed |
+| `Blitz3DCS.Engine.Windows.Tests` | 267 passed, 11 skipped (native Direct3D smokes) |
+| `Blitz3DCS.Graphics.D3D11.Tests` | 42 passed, 4 skipped (native Direct3D smokes) |
+| `BlitzCS.OriginalRuntime.Host.Tests` | 10 passed |
+| `BlitzCS.NativeInterop.Tests` | 25 passed, 14 skipped (Linux `cc` `.so` fixtures) |
+| `BlitzCS.BinaryCompiler.Tests` / `BinaryCompiler.Unpack.Tests` | 478 passed, 31 skipped / 24 passed, 5 skipped |
+| `Blitz3DCS.Audio.Tests` | 46 passed, 23 failed (require `SDL3.dll` and `sndfile.dll`) |
+| `Blitz3DCS.Windowing.Tests` | 71 passed, 2 failed (require `SDL3.dll`), 1 skipped (X11-only) |
+| Deprecated BCSBRE (`BinaryCompiler.Win32.Tests`, `Linking.E2E.Tests`) | `Win32.Tests`: 3 D3D7 failures + `DynamicCodeTests` host abort; `Linking.E2E.Tests.dll` blocked from disk load by Smart App Control (`0x800711C7`) |
 
 The native smokes run only with a real display on Windows or under Wine/Proton, not on a virtual X server. `ArrayCompilerTests.RepeatedArrayAccessDoesNotAllocateIndexBuffers` is intermittently unstable (about 8 percent of runs, also on the unmerged `main`): it asserts zero allocations and can see a one-off allocation. The historical differential evidence is recorded in the [M19 report](docs/historical-api-m19.md).
 
@@ -205,7 +224,7 @@ Place the game's `GFX`, `SFX`, `Data` and `Loadingscreens` folders and its optio
 
 ## Project maturity
 
-These rough engineering estimates reflect the features implemented, tests run, and known limitations as of December 13, 2026. They do not measure API coverage or test pass rates. See [Build and validation](#build-and-validation) for test results and [Current limitations](#current-limitations) for known gaps.
+These rough engineering estimates reflect the features implemented, tests run, and known limitations as of December 15, 2026. They do not measure API coverage or test pass rates. See [Build and validation](#build-and-validation) for test results and [Current limitations](#current-limitations) for known gaps.
 
 | Component | Estimated maturity |
 | --- | ---: |
@@ -216,13 +235,13 @@ These rough engineering estimates reflect the features implemented, tests run, a
 | Vulkan | 🟠 75% |
 | Audio | 🟠 75% |
 | Overall Blitz3D compatibility | 🟠 65% |
-| Distribution and automation | 🟡 55% |
+| Distribution and automation | 🟡 60% |
 
 The Linux x64 catalog binds **485 of 534** historical command names. **472** also match parameter types, trailing defaults and return types. The build writes the breakdown to `artifacts/vulkan/catalog/parity.json` and the remaining names to `artifacts/vulkan/catalog/missing-commands.txt`. The [Vulkan guide](docs/linux-vulkan.md#verification-and-limits) explains what the comparison measures.
 
 ## Current limitations
 
-- Native Windows (without Wine/Proton) has not been run. The Windows packages are validated on Linux under Proton with Direct3D 11 translation.
+- Native Windows 11 Pro managed, CLI, compiler, engine, graphics contract and native interop preflight suites now pass under Smart App Control via `blitzcs run` / in-memory loading, while native Direct3D 11, SDL3 windowing/audio smokes and packaged `.exe` execution on native Windows remain pending SDL3/libsndfile installation and code-signing decisions. See [Windows Smart App Control](docs/windows-build.md#windows-smart-app-control).
 - The adapter supports nested `LockBuffer` calls. It still rejects unmatched unlocks, fast pixel access without a lock and drawing into a locked buffer. `CloseDir` ignores unknown handles. `CloseFile` and `CloseTCPStream` accept zero after a failed open and reject invalid nonzero handles.
 - Collisions follow the original per-object update order, but objects are visited in the engine's persistent root order, which differs from creation order after entities are freed. Picking uses a spatial index that is bit-identical to a full scan except for a ray exactly tangent to a sphere and moving away.
 - Some commands fail explicitly instead of approximating, for example texture flags 64 and 128 and keyed or skinned animation in X models. Video playback uses Media Foundation and could not decode the game's AVI files under Proton; the game's startup videos are disabled in its options.

@@ -22,10 +22,16 @@ jobs:
         run: dotnet test tests/BlitzCS.Compiler.Tests -c Release
       - name: Scene graph
         run: dotnet test tests/Blitz3DCS.Engine.Tests -c Release
-      - name: Graphics adapter contracts
-        run: dotnet test tests/Blitz3DCS.Engine.Windows.Tests -c Release
-      - name: Runtime manifest selection
-        run: dotnet test tests/BlitzCS.CLI.Tests -c Release --filter FullyQualifiedName~RuntimeCatalogSelectorTests
+      - name: Graphics contracts
+        run: |
+          dotnet test tests/Blitz3DCS.Engine.Windows.Tests -c Release
+          dotnet test tests/Blitz3DCS.Graphics.D3D11.Tests -c Release
+      - name: CLI and emitted runtime
+        run: dotnet test tests/BlitzCS.CLI.Tests -c Release
+      - name: Original runtime host contracts
+        run: dotnet test tests/BlitzCS.OriginalRuntime.Host.Tests -c Release
+      - name: Native interop
+        run: dotnet test tests/BlitzCS.NativeInterop.Tests -c Release
       - name: Compile managed Vulkan provider
         if: runner.os == 'Linux'
         run: dotnet build tools/GenerateWindowsRuntimeCatalog -c Release -p:BlitzVulkan=true --artifacts-path artifacts/vulkan

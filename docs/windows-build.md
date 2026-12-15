@@ -28,6 +28,14 @@ On Windows, add the corresponding `artifacts/bin` directory to `PATH`. The SDK m
 * Console startup is the default. `--gui` requests a Windows GUI subsystem apphost; this selects the process subsystem and does not implement a renderer, window system or graphical APIs.
 * Explicit `-o <file.dll>` preserves the existing low-level framework-dependent emission workflow for tooling and regression tests. It does not produce a deployable self-contained package. Asset and GUI options require package output.
 
+## Windows Smart App Control
+
+On Windows 11 systems with **Smart App Control** enabled, loading newly compiled, unsigned `.dll` files from disk (especially from temporary directories) can fail with `FileLoadException` (`0x800711C7`):
+
+* For development and testing workflows with emitted `.dll` assemblies or direct `.bb` execution, use `blitzcs run <program.dll>` or `blitzcs run <source.bb>`, which loads generated assemblies and managed dependencies from memory bytes without disk-image code integrity blocks or file locks.
+* Self-contained `.exe` packages produced by `blitzcs build Main.bb` contain newly built, unsigned binaries (`Main.exe`, `Main.dll`). Distributing packages to Windows 11 machines with Smart App Control enabled requires code signing with a trusted certificate, which is a publisher decision.
+* Unsigned test assemblies that embed synthetic PE or x86 shellcode fixtures (such as the deprecated BCSBRE `BlitzCS.Linking.E2E.Tests.dll`) may also be blocked by Smart App Control when `testhost.exe` loads them from disk.
+
 The runtime is neither trimmed nor bundled into one file: native DLLs and `.bcx` guest artifacts retain stable paths. Original BlitzBasic input is never modified. Existing optional runtime/engine bindings remain catalog dependencies, not compiler dependencies.
 
 ## Verification
