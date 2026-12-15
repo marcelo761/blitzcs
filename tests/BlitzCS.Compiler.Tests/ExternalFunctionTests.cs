@@ -112,4 +112,35 @@ public sealed class ExternalFunctionTests
         Assert.Contains("missing", error.Message);
         Assert.NotEmpty(BasicCompiler.Compile("Print 1", "external.bb", registry));
     }
+
+    [Fact]
+    public void InMemoryAssemblyRequiresExplicitAssemblyPathAndPopulatesReferencePaths()
+    {
+        var location = typeof(ExternalFunctionTests).Assembly.Location;
+        var context = new System.Runtime.Loader.AssemblyLoadContext("memory-external-test", isCollectible: true);
+        try
+        {
+            using var bytes = new MemoryStream(File.ReadAllBytes(location));
+            var inMemory = context.LoadFromStream(bytes);
+            var method = inMemory.GetType(typeof(InMemoryHelper).FullName!, throwOnError: true)!
+                .GetMethod(nameof(InMemoryHelper.Double), System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!;
+            Assert.Equal("", inMemory.Location);
+
+            Assert.Throws<ArgumentException>(() => new ExternalFunction("InMemDouble", method));
+
+            var bound = new ExternalFunction("InMemDouble", method, false, null, location);
+            Assert.Equal(Path.GetFullPath(location), bound.AssemblyPath);
+            var registry = new ExternalFunctionRegistry([bound]);
+            Assert.Contains(Path.GetFullPath(location), registry.ReferencePaths);
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
+    public static class InMemoryHelper
+    {
+        public static int Double(int value) => value * 2;
+    }
 }

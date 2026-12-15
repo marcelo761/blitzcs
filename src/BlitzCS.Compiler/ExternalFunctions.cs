@@ -104,6 +104,7 @@ public sealed class ExternalFunction
 {
     public string Name { get; }
     public MethodInfo Method { get; }
+    public string AssemblyPath { get; }
     public IReadOnlyList<int> ObjectAdapterParameters { get; }
     internal string Target { get; }
     internal ValueType Result { get; }
@@ -120,12 +121,17 @@ public sealed class ExternalFunction
 
     /// <summary>Explicitly expose selected System.Object adapter slots as historical Integer data pointers.</summary>
     public ExternalFunction(string name, MethodInfo method, bool discardIntegerReturn, IEnumerable<int>? objectAdapterParameters)
+        : this(name, method, discardIntegerReturn, objectAdapterParameters, null) { }
+
+    /// <summary>Registers an external method with an optional explicit assembly file path (for assemblies loaded from memory).</summary>
+    public ExternalFunction(string name, MethodInfo method, bool discardIntegerReturn, IEnumerable<int>? objectAdapterParameters, string? assemblyPath)
     {
         ArgumentNullException.ThrowIfNull(method);
         ValidateName(name);
+        var resolvedAssemblyPath = string.IsNullOrEmpty(assemblyPath) ? method.DeclaringType?.Assembly.Location : Path.GetFullPath(assemblyPath);
         if (!method.IsPublic || !method.IsStatic || method.IsGenericMethod || method.ContainsGenericParameters ||
             method.DeclaringType is not { IsVisible: true } owner || owner.IsGenericType || owner.FullName is null ||
-            string.IsNullOrEmpty(owner.Assembly.Location))
+            string.IsNullOrEmpty(resolvedAssemblyPath))
             throw new ArgumentException("External methods must be public static methods on a visible non-generic type in a file-backed assembly.", nameof(method));
         if (discardIntegerReturn && method.ReturnType != typeof(int)) throw new ArgumentException("Only an actual Int32 result can be discarded.",nameof(method));
         Result = discardIntegerReturn || method.ReturnType == typeof(void) ? ValueType.Void : Map(method.ReturnType);
@@ -169,6 +175,7 @@ public sealed class ExternalFunction
         }
         Name = name.ToLowerInvariant();
         Method = method;
+        AssemblyPath = resolvedAssemblyPath;
         Parameters = parameters.AsReadOnly();
         Target = string.Join(".", owner.FullName.Replace('+', '.').Split('.').Select(Escape)) + "." + Escape(method.Name);
         Signature = new(Name, ToExternal(Result), externalTypes);
@@ -222,7 +229,7 @@ public sealed class ExternalFunctionRegistry
             bindings.Add(function.Name, function);
         }
         Functions = Array.AsReadOnly(bindings.Values.ToArray());
-        ReferencePaths = Array.AsReadOnly(bindings.Values.Select(f => f.Method.DeclaringType!.Assembly.Location).Distinct(StringComparer.Ordinal).ToArray());
+        ReferencePaths = Array.AsReadOnly(bindings.Values.Select(f => f.AssemblyPath).Distinct(StringComparer.Ordinal).ToArray());
     }
     private ExternalFunctionRegistry(IEnumerable<ExternalFunctionSignature> signatures)
     {
@@ -254,7 +261,7 @@ public sealed class ExternalFunctionRegistry
                 throw new ArgumentException($"Duplicate external implementation '{function.Name}'.", nameof(functions));
         }
         registry.Functions = Array.AsReadOnly(registry.bindings.Values.ToArray());
-        registry.ReferencePaths = Array.AsReadOnly(registry.bindings.Values.Select(f => f.Method.DeclaringType!.Assembly.Location).Distinct(StringComparer.Ordinal).ToArray());
+        registry.ReferencePaths = Array.AsReadOnly(registry.bindings.Values.Select(f => f.AssemblyPath).Distinct(StringComparer.Ordinal).ToArray());
         return registry;
     }
     private static bool SameSignature(ExternalFunctionSignature left, ExternalFunctionSignature right) =>

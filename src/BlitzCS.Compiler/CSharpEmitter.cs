@@ -109,7 +109,11 @@ internal sealed class CSharpEmitter(bool hosted)
     }
 
     private static void Map(StringBuilder output, SourcePosition position, string sourcePath) =>
-        output.AppendLine($"#line {position.Line} {Quote(position.File ?? sourcePath)}");
+        output.AppendLine($"#line {position.Line} {LinePath(position.File ?? sourcePath)}");
+
+    // C# #line file paths are verbatim (not string literals); sanitize characters that would break directive syntax.
+    private static string LinePath(string path) =>
+        "\"" + path.Replace('"', '_').Replace('\r', '_').Replace('\n', '_') + "\"";
 
     private void EmitScope(StringBuilder output, IrScope scope, string sourcePath, bool function)
     {

@@ -120,6 +120,9 @@ public class BasicCompilerTests
     {
         var output = BasicCompiler.Compile("Print \"C:\\temp\"", "folder/\"name.bb");
         Assert.Contains("\"C:\\\\temp\"", output);
-        Assert.Contains("#line 1 \"folder/\\\"name.bb\"", output);
+        Assert.Contains("#line 1 \"folder/_name.bb\"", output);
+
+        var windows = BasicCompiler.Compile("Print 1", @"C:\folder\name.bb");
+        Assert.Contains("#line 1 \"C:\\folder\\name.bb\"", windows);
     }
 }
