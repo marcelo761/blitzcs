@@ -205,7 +205,7 @@ internal static class ExternalCatalog
                     ?? throw new ArgumentException($"External method '{type.FullName}.{methodName}' with the declared signature does not exist.");
                 var discard = method.ReturnType == typeof(int) && item.TryGetProperty("returnType",out var requestedResult) && requestedResult.GetString() == "Void"
                     && (item.TryGetProperty("legacyDeclaration",out _) || item.TryGetProperty("selectionRole",out var role) && role.GetString() == "fallback");
-                function = new ExternalFunction(Read(item, "name"), method, discard, objectAdapterParameters);
+                function = new ExternalFunction(Read(item, "name"), method, discard, objectAdapterParameters, assemblyPath);
             }
             var returnType = item.TryGetProperty("returnType", out var returnTypeElement)
                 ? returnTypeElement.GetString() switch
@@ -245,7 +245,7 @@ internal static class ExternalCatalog
                         var owner = alternativeContext.LoadAssembly(alternativePath).GetType(Read(candidate,"type"),throwOnError:true)!;
                         var method = owner.GetMethod(Read(candidate,"method"),BindingFlags.Public | BindingFlags.Static,parameters.Select(ToSystemType).ToArray());
                         if (method is null) continue;
-                        var alternative = new ExternalFunction(Read(item,"name"),method,returnType == ExternalValueType.Void && method.ReturnType == typeof(int));
+                        var alternative = new ExternalFunction(Read(item,"name"),method,returnType == ExternalValueType.Void && method.ReturnType == typeof(int), null, Path.GetFullPath(alternativePath));
                         if (alternative.Signature.ReturnType != returnType || !alternative.Signature.ParameterTypes.SequenceEqual(parameters)) continue;
                         function = alternative; mismatch = false; failureMessage = null; break;
                     }
@@ -282,7 +282,7 @@ internal static class ExternalCatalog
                 var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static, binding.Parameters.Select(ToSystemType).ToArray())
                     ?? throw new ArgumentException($"External method '{type.FullName}.{methodName}' with the declared signature does not exist.");
                 signatures.Add(new ExternalFunctionSignature(binding.BasicName, binding.ReturnType, binding.Parameters, null, binding.PointerParameters));
-                functions.Add(new ExternalFunction(binding.BasicName, method));
+                functions.Add(new ExternalFunction(binding.BasicName, method, false, null, bindingAssembly!));
             }
             foreach (var binding in runtimeBindings)
             {
@@ -293,7 +293,7 @@ internal static class ExternalCatalog
                 var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static, binding.Parameters.Select(ToSystemType).ToArray())
                     ?? throw new ArgumentException($"External method '{type.FullName}.{methodName}' with the declared signature does not exist.");
                 signatures.Add(new ExternalFunctionSignature(binding.BasicName, binding.ReturnType, binding.Parameters, cmd.DefaultValues));
-                functions.Add(new ExternalFunction(binding.BasicName, method));
+                functions.Add(new ExternalFunction(binding.BasicName, method, false, null, bindingAssembly!));
             }
         }
         if (directUserLibDecls.Count > 0)
@@ -306,7 +306,7 @@ internal static class ExternalCatalog
                 var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static, decl.ParameterTypes.Select(ToSystemType).ToArray())
                     ?? throw new ArgumentException($"External method '{type.FullName}.{methodName}' with the declared signature does not exist.");
                 signatures.Add(new ExternalFunctionSignature(decl.BasicName, decl.ReturnType, decl.ParameterTypes, null, decl.PointerParameters));
-                functions.Add(new ExternalFunction(decl.BasicName, method));
+                functions.Add(new ExternalFunction(decl.BasicName, method, false, null, directUserLibAssembly!));
             }
         }
         return new(ExternalFunctionRegistry.FromDeclarations(signatures, functions), nativeLibraries.Concat(binaryLibraries).ToArray(), binaryLibraries, binaryProfile, binaryBindings, staging, specs, binaryTarget, inputPaths, resolutions.AsReadOnly());

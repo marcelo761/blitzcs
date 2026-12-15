@@ -75,7 +75,9 @@ public sealed class BinaryLibrary
     public static BinaryLibrary For(Assembly owner, string fileName, BinaryLibraryOptions? options)
     {
         ArgumentNullException.ThrowIfNull(owner);
-        var directory = System.IO.Path.GetDirectoryName(owner.Location) ?? AppContext.BaseDirectory;
+        var directory = !string.IsNullOrEmpty(owner.Location)
+            ? System.IO.Path.GetDirectoryName(owner.Location)!
+            : AppContext.GetData("BLITZCS_PROGRAM_DIRECTORY") as string ?? AppContext.BaseDirectory;
         var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, fileName));
         var group = Groups.GetOrAdd(directory, static _ => new LibraryGroup());
         return Libraries.GetOrAdd(full, path =>

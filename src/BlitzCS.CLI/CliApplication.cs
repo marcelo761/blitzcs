@@ -7,6 +7,9 @@ public static class CliApplication
 {
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
+        if (args.Length >= 1 && args[0] == "run")
+            return RunCommand(args[1..], error);
+
         string? target = null;
         var targetAt = Array.IndexOf(args, "--target");
         if (targetAt >= 0)
@@ -60,10 +63,7 @@ public static class CliApplication
         var dependencyAudit = args.Length == 2 && args[0] == "audit-dependencies";
         if (syntaxOnly && (externalPaths.Count > 0 || tracePath is not null) || !packageBuild && !syntaxOnly && !semanticsOnly && !dependencyAudit && (args.Length != 4 || args[0] != "build" || args[2] != "-o"))
         {
-            error.WriteLine("Usage: blitzcs build <source.bb> [-o <package-directory|output.dll>] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>] [--target linux-x64|windows-x64] [--assets <directory>] [--gui]");
-            error.WriteLine("       blitzcs check-syntax <source.bb>");
-            error.WriteLine("       blitzcs audit-dependencies <source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
-            error.WriteLine("       blitzcs check-semantics <source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
+            PrintUsage(error);
             return 2;
         }
 
@@ -152,5 +152,107 @@ public static class CliApplication
             error.WriteLine(exception.Message);
             return 1;
         }
+    }
+
+    private static int RunCommand(string[] args, TextWriter error)
+    {
+        var separator = Array.IndexOf(args, "--");
+        var cliArgs = separator >= 0 ? args[..separator] : args;
+        var programArgs = separator >= 0 ? args[(separator + 1)..] : [];
+        string? inputPath = null;
+        string? target = null;
+        var externalPaths = new List<string>();
+        var trailingArgs = new List<string>();
+
+        for (var i = 0; i < cliArgs.Length; i++)
+        {
+            if (inputPath is not null && inputPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                trailingArgs.AddRange(cliArgs[i..]);
+                break;
+            }
+            if (cliArgs[i] is "--target" or "--externals")
+            {
+                var option = cliArgs[i];
+                if (++i >= cliArgs.Length || cliArgs[i].StartsWith("--", StringComparison.Ordinal))
+                {
+                    error.WriteLine(option + " expects a value.");
+                    return 2;
+                }
+                if (option == "--target")
+                {
+                    if (!TargetCapabilities.TryParseTarget(cliArgs[i], out _))
+                    {
+                        error.WriteLine("--target expects linux-x64 or windows-x64 (or Win32, Linux32, Win64, Linux64).");
+                        return 2;
+                    }
+                    target = cliArgs[i];
+                }
+                else
+                {
+                    externalPaths.Add(cliArgs[i]);
+                }
+            }
+            else if (cliArgs[i].StartsWith("--", StringComparison.Ordinal) || inputPath is not null)
+            {
+                PrintUsage(error);
+                return 2;
+            }
+            else
+            {
+                inputPath = cliArgs[i];
+            }
+        }
+
+        if (inputPath is null)
+        {
+            PrintUsage(error);
+            return 2;
+        }
+
+        var combinedArgs = trailingArgs.Count > 0 ? [.. trailingArgs, .. programArgs] : programArgs;
+        try
+        {
+            var fullPath = Path.GetFullPath(inputPath);
+            if (fullPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                if (target is not null || externalPaths.Count > 0)
+                {
+                    PrintUsage(error);
+                    return 2;
+                }
+                return InMemoryProgramRunner.RunAssembly(fullPath, combinedArgs, error);
+            }
+            if (!fullPath.EndsWith(".bb", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Input must have the .bb or .dll extension.");
+
+            using var catalog = externalPaths.Count > 0
+                ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: false)
+                : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
+            if (target is not null)
+            {
+                var explicitTarget = TargetCapabilities.ParseTarget(target);
+                foreach (var native in catalog.NativeLibraries.Except(catalog.BinaryLibraries ?? []))
+                    TargetCapabilities.ValidateNativeLibrary(native, explicitTarget);
+            }
+            return InMemoryProgramRunner.RunSource(fullPath, catalog, combinedArgs, error);
+        }
+        catch (Exception exception) when (exception is BasicDiagnosticException
+            or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException
+            or System.Text.Json.JsonException or KeyNotFoundException or TypeLoadException or BadImageFormatException
+            or System.Reflection.AmbiguousMatchException or PeRebaseException or System.ComponentModel.Win32Exception)
+        {
+            error.WriteLine(exception.Message);
+            return 1;
+        }
+    }
+
+    private static void PrintUsage(TextWriter error)
+    {
+        error.WriteLine("Usage: blitzcs build <source.bb> [-o <package-directory|output.dll>] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>] [--target linux-x64|windows-x64] [--assets <directory>] [--gui]");
+        error.WriteLine("       blitzcs run <program.dll|source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [-- <args>...]");
+        error.WriteLine("       blitzcs check-syntax <source.bb>");
+        error.WriteLine("       blitzcs audit-dependencies <source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
+        error.WriteLine("       blitzcs check-semantics <source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
     }
 }

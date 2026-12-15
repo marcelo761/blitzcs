@@ -86,16 +86,38 @@ internal static class Program
     {
         private readonly string dir = Path.GetDirectoryName(path)!;
         private readonly AssemblyDependencyResolver? resolver = TryResolver(path);
+        private readonly Dictionary<string, Assembly> loaded = new(StringComparer.OrdinalIgnoreCase);
         private static AssemblyDependencyResolver? TryResolver(string p) { try { return new AssemblyDependencyResolver(p); } catch { return null; } }
+        internal Assembly LoadInMemory(string assemblyPath)
+        {
+            var full = Path.GetFullPath(assemblyPath);
+            if (loaded.TryGetValue(full, out var existing)) return existing;
+            using var pe = new MemoryStream(File.ReadAllBytes(full), writable: false);
+            var pdbPath = Path.ChangeExtension(full, ".pdb");
+            using var pdb = File.Exists(pdbPath) ? new MemoryStream(File.ReadAllBytes(pdbPath), writable: false) : null;
+            var asm = LoadFromStream(pe, pdb);
+            loaded[full] = asm;
+            return asm;
+        }
         protected override Assembly? Load(AssemblyName name)
         {
             var p = resolver?.ResolveAssemblyToPath(name);
             if (p is null) { var f = Path.Combine(dir, name.Name + ".dll"); if (File.Exists(f)) p = f; }
-            return p is null ? null : LoadFromAssemblyPath(p);   // null: fall back to the default context (framework assemblies)
+            return p is null ? null : LoadInMemory(p);   // null: fall back to the default context (framework assemblies)
         }
         protected override IntPtr LoadUnmanagedDll(string name)
         {
             var p = resolver?.ResolveUnmanagedDllToPath(name);
+            if (p is null)
+            {
+                var direct = Path.Combine(dir, name);
+                if (File.Exists(direct)) p = direct;
+                else if (!name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                {
+                    var dll = Path.Combine(dir, name + ".dll");
+                    if (File.Exists(dll)) p = dll;
+                }
+            }
             return p is null ? IntPtr.Zero : LoadUnmanagedDllFromPath(p);
         }
     }
@@ -106,7 +128,8 @@ internal static class Program
         try
         {
             var full = Path.GetFullPath(assemblyPath);
-            var asm = new ProgramLoadContext(full).LoadFromAssemblyPath(full);
+            AppContext.SetData("BLITZCS_PROGRAM_DIRECTORY", Path.GetDirectoryName(full)!);
+            var asm = new ProgramLoadContext(full).LoadInMemory(full);
             var entry = asm.EntryPoint ?? throw new InvalidOperationException("assembly has no entry point: " + full);
             var parameters = entry.GetParameters();
             var result = entry.Invoke(null, parameters.Length == 0 ? null : [programArgs]);

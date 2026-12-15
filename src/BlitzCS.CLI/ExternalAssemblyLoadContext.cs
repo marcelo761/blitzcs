@@ -16,6 +16,8 @@ internal sealed class ExternalAssemblyLoadContext : AssemblyLoadContext, IDispos
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal);
     private readonly List<string> paths = [];
+    private readonly Dictionary<string, Assembly> loaded = new(PathComparer);
+    private readonly Dictionary<Assembly, string> loadedPaths = [];
 
     internal ExternalAssemblyLoadContext() : base("BlitzExternal-" + Guid.NewGuid(), isCollectible: true) { }
 
@@ -25,7 +27,7 @@ internal sealed class ExternalAssemblyLoadContext : AssemblyLoadContext, IDispos
         foreach (var path in rootPaths.Select(Path.GetFullPath).Distinct(PathComparer))
         {
             CheckFilename(path);
-            var assembly = LoadFromAssemblyPath(path);
+            var assembly = LoadFromPathInMemory(path);
             Register(assembly, path);
             pending.Enqueue(assembly);
         }
@@ -33,7 +35,7 @@ internal sealed class ExternalAssemblyLoadContext : AssemblyLoadContext, IDispos
         var visited = new HashSet<string>(PathComparer);
         while (pending.TryDequeue(out var assembly))
         {
-            var assemblyPath = Path.GetFullPath(assembly.Location);
+            var assemblyPath = loadedPaths[assembly];
             if (!visited.Add(assemblyPath)) continue;
 
             foreach (var reference in assembly.GetReferencedAssemblies())
@@ -43,7 +45,7 @@ internal sealed class ExternalAssemblyLoadContext : AssemblyLoadContext, IDispos
                 {
                     if (!ReferenceMatches(reference, resolved))
                         throw MissingDependency(reference, assemblyPath);
-                    var known = LoadFromAssemblyPath(resolved);
+                    var known = LoadFromPathInMemory(resolved);
                     pending.Enqueue(known);
                     continue;
                 }
@@ -52,7 +54,7 @@ internal sealed class ExternalAssemblyLoadContext : AssemblyLoadContext, IDispos
                 if (!File.Exists(candidate)) throw MissingDependency(reference, assemblyPath);
                 if (!ReferenceMatches(reference, candidate)) throw IdentityMismatch(reference, candidate, assemblyPath);
                 CheckFilename(candidate);
-                var dependency = LoadFromAssemblyPath(candidate);
+                var dependency = LoadFromPathInMemory(candidate);
                 Register(dependency, candidate);
                 pending.Enqueue(dependency);
             }
@@ -61,7 +63,19 @@ internal sealed class ExternalAssemblyLoadContext : AssemblyLoadContext, IDispos
         return paths.AsReadOnly();
     }
 
-    internal Assembly LoadAssembly(string path) => LoadFromAssemblyPath(Path.GetFullPath(path));
+    internal Assembly LoadAssembly(string path) => LoadFromPathInMemory(Path.GetFullPath(path));
+
+    private Assembly LoadFromPathInMemory(string path)
+    {
+        path = Path.GetFullPath(path);
+        if (loaded.TryGetValue(path, out var existing)) return existing;
+        // Load from memory bytes so Windows Smart App Control does not block temp DLLs and no disk lock is retained.
+        using var stream = new MemoryStream(File.ReadAllBytes(path), writable: false);
+        var assembly = LoadFromStream(stream);
+        loaded[path] = assembly;
+        loadedPaths[assembly] = path;
+        return assembly;
+    }
 
     protected override Assembly? Load(AssemblyName assemblyName)
     {
@@ -69,7 +83,7 @@ internal sealed class ExternalAssemblyLoadContext : AssemblyLoadContext, IDispos
         if (assemblies.TryGetValue(assemblyName.Name, out var path))
         {
             if (!ReferenceMatches(assemblyName, path)) throw MissingDependency(assemblyName, path);
-            return LoadFromAssemblyPath(path);
+            return LoadFromPathInMemory(path);
         }
         throw MissingDependency(assemblyName, Name ?? "external assembly");
     }
@@ -112,7 +126,7 @@ internal sealed class ExternalAssemblyLoadContext : AssemblyLoadContext, IDispos
     private static FileLoadException IdentityMismatch(AssemblyName reference, string candidate, string requester) =>
         new($"External dependency '{Path.GetFileName(candidate)}' beside '{Path.GetFileName(requester)}' does not match the referenced assembly identity '{reference.FullName}'.", candidate);
 
-    private static HashSet<string> GetFrameworkAssemblyNames()
+    internal static HashSet<string> GetFrameworkAssemblyNames()
     {
         var runtimeDirectory = Path.GetFullPath(RuntimeEnvironment.GetRuntimeDirectory())
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);

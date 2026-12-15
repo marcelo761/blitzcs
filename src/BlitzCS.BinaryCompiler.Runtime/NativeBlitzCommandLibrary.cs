@@ -27,7 +27,9 @@ public sealed unsafe partial class NativeBlitzCommandLibrary
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         if (!string.Equals(expectedSha256, SupportedRuntimeSha256, StringComparison.OrdinalIgnoreCase))
             throw new NotSupportedException("The native Win32 Blitz command backend requires its verified runtime image.");
-        var directory = System.IO.Path.GetDirectoryName(owner.Location) ?? AppContext.BaseDirectory;
+        var directory = !string.IsNullOrEmpty(owner.Location)
+            ? System.IO.Path.GetDirectoryName(owner.Location)!
+            : AppContext.GetData("BLITZCS_PROGRAM_DIRECTORY") as string ?? AppContext.BaseDirectory;
         var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, fileName));
         return Libraries.GetOrAdd(full, static p => new NativeBlitzCommandLibrary(p));
     }

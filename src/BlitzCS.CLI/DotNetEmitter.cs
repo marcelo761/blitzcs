@@ -108,8 +108,11 @@ public static class DotNetEmitter
             if (Directory.Exists(target))
                 throw new ArgumentException("Copied asset cannot overwrite a directory.");
         }
-        var references = platformAssemblies.Split(Path.PathSeparator).Concat(externalPaths).Distinct(StringComparer.Ordinal)
-            .Select(path => MetadataReference.CreateFromFile(path));
+        var platformPaths = platformAssemblies.Split(Path.PathSeparator).Distinct(comparer).ToArray();
+        var platformSet = new HashSet<string>(platformPaths, comparer);
+        var references = platformPaths.Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
+            .Concat(externalPaths.Where(path => !platformSet.Contains(path))
+                .Select(path => (MetadataReference)MetadataReference.CreateFromImage(File.ReadAllBytes(path), filePath: path)));
         var compilation = CSharpCompilation.Create(
             Path.GetFileNameWithoutExtension(outputPath), [syntax], references,
             new CSharpCompilationOptions(OutputKind.ConsoleApplication,
