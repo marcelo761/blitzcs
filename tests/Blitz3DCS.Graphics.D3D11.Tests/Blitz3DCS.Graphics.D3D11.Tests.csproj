@@ -14,4 +14,10 @@
     </PackageReference>
     <ProjectReference Include="../../src/Blitz3DCS.Graphics.D3D11/Blitz3DCS.Graphics.D3D11.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../artifacts/native/sdl3/win-x64/SDL3.dll"
+          Condition="$([MSBuild]::IsOSPlatform('Windows')) and Exists('../../artifacts/native/sdl3/win-x64/SDL3.dll')"
+          Link="SDL3.dll"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

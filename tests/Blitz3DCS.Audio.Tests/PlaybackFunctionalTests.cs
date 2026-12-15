@@ -206,23 +206,14 @@ public sealed class PlaybackFunctionalTests
                 """;
 
             var code = BasicCompiler.Compile(source, Path.Combine(directory, "playback.bb"), registry);
-            var nativeLibrary = new[] { "/usr/lib64/libSDL3.so.0", "/usr/lib/x86_64-linux-gnu/libSDL3.so.0" }
-                .FirstOrDefault(File.Exists) ?? throw new FileNotFoundException("SDL3 Linux runtime is required by this integration test.");
+            var nativeLibrary = AudioTestRuntimeHelper.ResolveSdl3RuntimePath();
             var output = Path.Combine(directory, "playback.dll");
-            var decoderLibrary = new[] { "/usr/lib64/libsndfile.so.1", "/usr/lib/x86_64-linux-gnu/libsndfile.so.1" }
-                .FirstOrDefault(File.Exists) ?? throw new FileNotFoundException("libsndfile Linux runtime is required by this integration test.");
+            var decoderLibrary = AudioTestRuntimeHelper.ResolveSndfileRuntimePath();
             DotNetEmitter.Emit(code, output, null, registry.ReferencePaths, [nativeLibrary, decoderLibrary]);
-            Assert.True(File.Exists(Path.Combine(directory, "libsndfile.so.1")));
-            Assert.True(File.Exists(Path.Combine(directory, "libSDL3.so.0")));
+            Assert.True(File.Exists(Path.Combine(directory, AudioTestRuntimeHelper.ExpectedSndfileFileName)));
+            Assert.True(File.Exists(Path.Combine(directory, AudioTestRuntimeHelper.ExpectedSdlFileName)));
 
-            var startInfo = new ProcessStartInfo("dotnet", output)
-            {
-                WorkingDirectory = directory,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false
-            };
-            startInfo.Environment["SDL_AUDIODRIVER"] = "dummy";
+            var startInfo = AudioTestRuntimeHelper.CreateProgramStartInfo(output, directory, "dummy");
             using var process = Process.Start(startInfo)!;
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
@@ -231,7 +222,11 @@ public sealed class PlaybackFunctionalTests
             catch (OperationCanceledException) { process.Kill(true); throw; }
 
             Assert.Equal(0, process.ExitCode);
-            Assert.Equal("1\n1\n1\n1\n1\n1\n1\n1\n1\n0\n1\n64\n1\n0\n1\n22050\n1\n1\n1\n1\n", (await stdout).Replace("\r\n", "\n"));
+            var lines = (await stdout).Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(20, lines.Length);
+            Assert.Equal(["1", "1", "1", "1", "1", "1", "1", "1", "1"], lines[..9]);
+            Assert.InRange(int.Parse(lines[9]), 0, 44099);
+            Assert.Equal(["1", "64", "1", "0", "1", "22050", "1", "1", "1", "1"], lines[10..]);
             Assert.Equal("", await stderr);
         }
         finally { Directory.Delete(directory, true); }

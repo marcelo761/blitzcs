@@ -16,4 +16,14 @@
     </PackageReference>
     <ProjectReference Include="../../src/Blitz3DCS.Engine.Windows/Blitz3DCS.Engine.Windows.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../artifacts/native/sdl3/win-x64/SDL3.dll"
+          Condition="$([MSBuild]::IsOSPlatform('Windows')) and Exists('../../artifacts/native/sdl3/win-x64/SDL3.dll')"
+          Link="SDL3.dll"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../artifacts/native/libsndfile/win-x64/sndfile.dll"
+          Condition="$([MSBuild]::IsOSPlatform('Windows')) and Exists('../../artifacts/native/libsndfile/win-x64/sndfile.dll')"
+          Link="sndfile.dll"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
