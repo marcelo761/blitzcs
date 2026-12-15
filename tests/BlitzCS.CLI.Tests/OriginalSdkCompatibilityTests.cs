@@ -86,13 +86,7 @@ public sealed class OriginalSdkCompatibilityTests : IDisposable
         var status = CliApplication.Run(arguments, TextWriter.Null, errors);
         Assert.True(status == 0, errors.ToString());
 
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false
-        };
-        start.ArgumentList.Add(output);
+        var start = TestProgramRunner.CreateStartInfo(output);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();

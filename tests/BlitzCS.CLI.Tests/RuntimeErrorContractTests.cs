@@ -64,12 +64,7 @@ public sealed class RuntimeErrorContractTests : IDisposable
         var code = CliApplication.Run(["build", sourcePath, "-o", assembly], new StringWriter(), errors);
         Assert.True(code == 0, errors.ToString());
 
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        start.ArgumentList.Add(assembly);
+        var start = TestProgramRunner.CreateStartInfo(assembly);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();

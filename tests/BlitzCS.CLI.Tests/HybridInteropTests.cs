@@ -210,12 +210,7 @@ public sealed class HybridInteropTests : IDisposable
     {
         var (code, errors, assembly) = Build(source);
         Assert.True(code == 0, errors);
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        start.ArgumentList.Add(assembly);
+        var start = TestProgramRunner.CreateStartInfo(assembly);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();

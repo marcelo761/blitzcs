@@ -40,10 +40,9 @@ public sealed class PackageSafetyTests : IDisposable
         Assert.True(Directory.Exists(assets));
     }
 
-    [Fact]
+    [SymlinkFact]
     public void SymlinkedPackageCannotHideSourceInputs()
     {
-        if (OperatingSystem.IsWindows()) return;
         File.WriteAllText(Path.Combine(directory, ".blitzcs-package"), "BlitzCS application package v1\n");
         var alias = directory + "-alias";
         Directory.CreateSymbolicLink(alias, directory);

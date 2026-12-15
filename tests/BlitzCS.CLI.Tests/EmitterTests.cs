@@ -17,12 +17,7 @@ public sealed class EmitterTests : IDisposable
         DotNetEmitter.Emit("System.Console.WriteLine(6 * 7);", output);
         Assert.True(File.Exists(Path.ChangeExtension(output, ".pdb")));
         Assert.True(File.Exists(Path.ChangeExtension(output, ".generated.cs")));
-        var start = new ProcessStartInfo(DotNetHost())
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        start.ArgumentList.Add(output);
+        var start = TestProgramRunner.CreateStartInfo(output);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -42,8 +37,7 @@ public sealed class EmitterTests : IDisposable
             System.Console.WriteLine(Assembly.GetExecutingAssembly().GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled ?? false);
             """, output);
         Assert.True(File.Exists(Path.ChangeExtension(output, ".pdb")));
-        var start = new ProcessStartInfo(DotNetHost()) { RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add(output);
+        var start = TestProgramRunner.CreateStartInfo(output);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -58,8 +52,7 @@ public sealed class EmitterTests : IDisposable
     {
         var output = Path.Combine(directory, "mapped.dll");
         DotNetEmitter.Emit("#line 23 \"original.bb\"\nthrow new System.InvalidOperationException(\"mapped failure\");", output);
-        var start = new ProcessStartInfo(DotNetHost()) { RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add(output);
+        var start = TestProgramRunner.CreateStartInfo(output);
         using var process = Process.Start(start)!;
         var stderr = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
@@ -87,12 +80,7 @@ public sealed class EmitterTests : IDisposable
             public static class BlitzProgram { public static void Main() => System.Console.WriteLine(42); }
             public static class Other { public static void Main() => System.Console.WriteLine(99); }
             """, output, entryPointTypeName: "BlitzProgram");
-        var start = new ProcessStartInfo(DotNetHost())
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        start.ArgumentList.Add(output);
+        var start = TestProgramRunner.CreateStartInfo(output);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -110,12 +98,7 @@ public sealed class EmitterTests : IDisposable
             #line 42 "game.bb"
             throw new System.InvalidOperationException("runtime failure");
             """, output, optimizationLevel: Microsoft.CodeAnalysis.OptimizationLevel.Release);
-        var start = new ProcessStartInfo(DotNetHost())
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        start.ArgumentList.Add(output);
+        var start = TestProgramRunner.CreateStartInfo(output);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -125,9 +108,6 @@ public sealed class EmitterTests : IDisposable
         Assert.Contains("game.bb", err);
         Assert.Contains("42", err);
     }
-
-    private static string DotNetHost() =>
-        Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
 
     public void Dispose() => Directory.Delete(directory, true);
 }

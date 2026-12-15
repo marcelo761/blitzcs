@@ -51,7 +51,7 @@ public sealed class ApplicationLaunchTests : IDisposable
     {
         Inputs(); File.Delete(Path.Combine(root, missing));
         var error = Assert.Throws<FileNotFoundException>(() => ApplicationLaunch.Load(Config()));
-        Assert.Equal(Path.Combine(root, missing), error.FileName);
+        Assert.Equal(Path.GetFullPath(Path.Combine(root, missing)), error.FileName);
     }
     [Fact]
     public void MissingAssetsDirectoryFailsBeforeLaunching()

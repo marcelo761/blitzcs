@@ -40,9 +40,7 @@ public sealed class ExternalProfileSafetyTests : IDisposable
         Assert.True(result.Code == 0, result.Error);
         Assert.True(File.Exists(outputPath));
 
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        start.ArgumentList.Add(outputPath);
+        var start = TestProgramRunner.CreateStartInfo(outputPath);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();

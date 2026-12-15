@@ -83,9 +83,7 @@ public sealed class ExternalCatalogDefaultTests : IDisposable
             """);
         using var errors = new StringWriter();
         Assert.True(CliApplication.Run(["build", source, "-o", output, "--externals", catalog], TextWriter.Null, errors) == 0, errors.ToString());
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        start.ArgumentList.Add(output);
+        var start = TestProgramRunner.CreateStartInfo(output);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();

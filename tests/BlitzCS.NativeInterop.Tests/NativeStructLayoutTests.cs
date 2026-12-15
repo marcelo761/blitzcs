@@ -44,7 +44,7 @@ public sealed class NativeStructLayoutTests : IDisposable
         Assert.Throws<ArgumentException>(() => NativeStructLayout.Sequential());
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public void LayoutMatchesTheCompiledCStruct()
     {
         using var library = NativeLibraryOwner.Load(BufferLibrary);
@@ -56,7 +56,7 @@ public sealed class NativeStructLayoutTests : IDisposable
             Assert.Equal((nuint)status.Offsets[field], layout.Invoke(call => call(field + 2)));
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public void RealCStructHonorsInOutAndInOutDirections()
     {
         var image = Image(input: 20, scale: 2.5f, small: 7, wideLow: -1, wideHigh: 0);
@@ -82,7 +82,7 @@ public sealed class NativeStructLayoutTests : IDisposable
         Assert.Contains("requires 32", error.Message);
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public void CheckedPointerSizedNarrowingFailsWithoutPartialCopyBack()
     {
         if (IntPtr.Size != 8) return;
@@ -92,7 +92,7 @@ public sealed class NativeStructLayoutTests : IDisposable
         Assert.Equal(before, image);
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public async Task BasicTypeInstancesCrossTheRealNativeStructBoundary()
     {
         var registry = new ExternalFunctionRegistry([

@@ -112,10 +112,7 @@ public sealed class NativeFileRuntimeTests : IDisposable
         Assert.Equal(0, CliApplication.Run(["build", source, "-o", output, "--externals", catalog], TextWriter.Null, errors));
         Assert.Equal("", errors.ToString());
         Assert.True(File.Exists(Path.Combine(outputDirectory, "Blitz3DCS.Runtime.dll")));
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") {
-            WorkingDirectory=outputDirectory, RedirectStandardOutput=true, RedirectStandardError=true
-        };
-        start.ArgumentList.Add(output);
+        var start = TestProgramRunner.CreateStartInfo(output, outputDirectory);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();

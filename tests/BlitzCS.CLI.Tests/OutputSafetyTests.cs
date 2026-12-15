@@ -10,7 +10,7 @@ public sealed class OutputSafetyTests : IDisposable
 
     public OutputSafetyTests() => Directory.CreateDirectory(directory);
 
-    [Theory]
+    [SymlinkTheory]
     [InlineData(".dll")]
     [InlineData(".pdb")]
     [InlineData(".generated.cs")]
@@ -29,7 +29,7 @@ public sealed class OutputSafetyTests : IDisposable
         Assert.False(File.Exists(Path.ChangeExtension(output, extension == ".dll" ? ".pdb" : ".dll")));
     }
 
-    [Fact]
+    [SymlinkFact]
     public void OutputCannotOverwriteHostAssemblyThroughDirectorySymlink()
     {
         var alias = Path.Combine(directory, "host");
@@ -40,7 +40,7 @@ public sealed class OutputSafetyTests : IDisposable
         Assert.Contains("overwrite", error.Message);
     }
 
-    [Theory]
+    [SymlinkTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void CliRejectsOutputArtifactAliasingSourceOrCatalog(bool catalogCollision)
@@ -63,7 +63,7 @@ public sealed class OutputSafetyTests : IDisposable
         Assert.False(File.Exists(output));
     }
 
-    [Theory]
+    [SymlinkTheory]
     [InlineData("Print 42")]
     [InlineData("; only a comment\n")]
     [InlineData("")]
@@ -126,16 +126,8 @@ public sealed class OutputSafetyTests : IDisposable
         Assert.Empty(Directory.GetFiles(outputs, "*.tmp"));
     }
 
-    private static void CreateHardLink(string link, string target)
-    {
-        var start = new ProcessStartInfo("ln") { RedirectStandardError = true };
-        start.ArgumentList.Add(target);
-        start.ArgumentList.Add(link);
-        using var process = Process.Start(start)!;
-        var error = process.StandardError.ReadToEnd();
-        Assert.True(process.WaitForExit(5000), "Hardlink creation timed out.");
-        Assert.True(process.ExitCode == 0, error);
-    }
+    private static void CreateHardLink(string link, string target) =>
+        SymlinkTestSupport.CreateHardLink(link, target);
 
     public void Dispose() => Directory.Delete(directory, true);
 }

@@ -48,9 +48,7 @@ public sealed class ExternalFallbackSafetyTests : IDisposable
         var result = Run("build", source, "-o", target, "--externals", catalog);
 
         Assert.True(result.Code == 0, result.Error);
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        start.ArgumentList.Add(target);
+        var start = TestProgramRunner.CreateStartInfo(target);
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();

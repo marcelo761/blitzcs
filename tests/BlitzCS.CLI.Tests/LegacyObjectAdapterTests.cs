@@ -53,8 +53,7 @@ public sealed class LegacyObjectAdapterTests : IDisposable
     {
         var result = Build(Catalog(), "Type Item\nField value%\nEnd Type\nLocal item.Item=New Item\nNativeCall item\nPrint item\\value\nNativeCall 123\nNativeCall Null\n");
         Assert.True(result.Code == 0, result.Error);
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add(result.OutputPath);
+        var start = TestProgramRunner.CreateStartInfo(result.OutputPath);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));

@@ -61,8 +61,7 @@ public sealed class ExternalApiProfileTests : IDisposable
         var output = Path.Combine(directory,"out/program.dll");
         var build = Run("build",source,"-o",output,"--externals",catalog);
         Assert.True(build.Code==0,build.Error);
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") { RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false };
-        start.ArgumentList.Add(output);
+        var start = TestProgramRunner.CreateStartInfo(output);
         using var p=Process.Start(start)!;
         var stdout=p.StandardOutput.ReadToEndAsync(); var stderr=p.StandardError.ReadToEndAsync();
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(30));

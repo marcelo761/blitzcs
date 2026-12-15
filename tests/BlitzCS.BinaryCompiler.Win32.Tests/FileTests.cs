@@ -167,7 +167,7 @@ public sealed class FileTests : IDisposable
         Assert.Equal(Invalid, Open(strict, "dir\\file.txt", Read, OpenExisting));
     }
 
-    [Fact]
+    [SymlinkFact]
     public void SymbolicLinksOutOfTheSandboxAreNeverFollowed()
     {
         File.WriteAllText(Path.Combine(outside, "secret.txt"), "secret");
@@ -315,5 +315,39 @@ public sealed class FileTests : IDisposable
         var readLarge = ReadSome(w, hLarge, large.Length);
         Assert.Equal(large, readLarge);
         w.Kernel("CloseHandle", hLarge);
+    }
+
+    [AttributeUsage(AttributeTargets.Method)]
+    private sealed class SymlinkFactAttribute : FactAttribute
+    {
+        private const int ErrorPrivilegeNotHeld = 1314;
+
+        private static readonly Lazy<string?> UnavailableReason = new(() =>
+        {
+            if (!OperatingSystem.IsWindows()) return null;
+            var probe = Path.Combine(Path.GetTempPath(), "blitzcs-win32-symlink-probe-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(probe);
+            try
+            {
+                var target = Path.Combine(probe, "target.txt");
+                File.WriteAllText(target, "");
+                File.CreateSymbolicLink(Path.Combine(probe, "link.txt"), target);
+                return null;
+            }
+            catch (IOException ex) when ((ex.HResult & 0xFFFF) == ErrorPrivilegeNotHeld)
+            {
+                return "Creating symbolic links requires elevated privileges or Developer Mode on Windows.";
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return "Creating symbolic links requires elevated privileges or Developer Mode on Windows.";
+            }
+            finally
+            {
+                try { Directory.Delete(probe, recursive: true); } catch { }
+            }
+        });
+
+        public SymlinkFactAttribute() => Skip = UnavailableReason.Value;
     }
 }

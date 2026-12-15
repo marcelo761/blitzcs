@@ -110,12 +110,7 @@ public sealed class LanguageExpansionTests : IDisposable
         var errors = new StringWriter();
         var result = CliApplication.Run(["build", path, "-o", assembly], new StringWriter(), errors);
         Assert.True(result == 0, errors.ToString());
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet", assembly)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false
-        };
+        var start = TestProgramRunner.CreateStartInfo(assembly);
         using var process = Process.Start(start)!;
         var stdout = await process.StandardOutput.ReadToEndAsync();
         var stderr = await process.StandardError.ReadToEndAsync();
@@ -125,6 +120,6 @@ public sealed class LanguageExpansionTests : IDisposable
         return stdout.Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
-    private static string Lines(string value) => value.Replace("\n", Environment.NewLine, StringComparison.Ordinal) + Environment.NewLine;
+    private static string Lines(string value) => value + "\n";
     public void Dispose() => Directory.Delete(directory, true);
 }

@@ -18,7 +18,7 @@ public sealed class NativeInteropTests : IDisposable
 
     public NativeInteropTests() => Directory.CreateDirectory(directory);
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public void CallsRealCExportsWithTypedCdeclBindingsAndOwnedUtf8Resource()
     {
         using var library = NativeLibraryOwner.Load(libraryPath);
@@ -64,7 +64,7 @@ public sealed class NativeInteropTests : IDisposable
         finally { Marshal.FreeHGlobal(resourceInput); }
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public void MalformedNativeUtf8IsRejectedAndStillFreed()
     {
         using var library = NativeLibraryOwner.Load(libraryPath);
@@ -86,7 +86,7 @@ public sealed class NativeInteropTests : IDisposable
         Assert.Equal(0, count.Invoke(call => call()));
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public void ManagedFacadeRejectsInvalidUtf16InsteadOfReplacingIt()
     {
         var previous = Environment.GetEnvironmentVariable("BLITZCS_NATIVEINTEROP_LIBRARY");
@@ -95,7 +95,7 @@ public sealed class NativeInteropTests : IDisposable
         finally { Environment.SetEnvironmentVariable("BLITZCS_NATIVEINTEROP_LIBRARY", previous); }
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public void MissingExportReportsSymbolAndLibraryPath()
     {
         using var library = NativeLibraryOwner.Load(libraryPath);
@@ -108,31 +108,56 @@ public sealed class NativeInteropTests : IDisposable
     public void RejectsWrongBinaryFormatBeforePlatformLoader()
     {
         var path = Path.Combine(directory, "not-a-library.bin");
-        File.WriteAllBytes(path, new byte[] { 0x7f, (byte)'E', (byte)'L', (byte)'F' });
+        File.WriteAllBytes(path, OperatingSystem.IsWindows()
+            ? new byte[] { (byte)'M', (byte)'Z', 0, 0 }
+            : new byte[] { 0x7f, (byte)'E', (byte)'L', (byte)'F' });
         var error = Assert.Throws<NativeLibraryLoadException>(() => NativeLibraryOwner.Load(path));
         Assert.Contains(path, error.Message);
         Assert.Contains("truncated", error.Message, StringComparison.OrdinalIgnoreCase);
+
+        if (OperatingSystem.IsWindows())
+        {
+            var elfPath = Path.Combine(directory, "linux-library.so");
+            File.WriteAllBytes(elfPath, new byte[] { 0x7f, (byte)'E', (byte)'L', (byte)'F' });
+            var elfError = Assert.Throws<NativeLibraryLoadException>(() => NativeLibraryOwner.Load(elfPath));
+            Assert.Contains("ELF libraries require Linux", elfError.Message);
+        }
     }
 
     [Fact]
     public void RejectsWrongArchitectureFromElfHeader()
     {
-        var path = Path.Combine(directory, "wrong-architecture.so");
-        var header = new byte[64];
-        header[0] = 0x7f;
-        header[1] = (byte)'E';
-        header[2] = (byte)'L';
-        header[3] = (byte)'F';
-        header[4] = (byte)(Environment.Is64BitProcess ? 2 : 1);
-        header[5] = 1;
-        header[18] = (byte)(RuntimeInformation.ProcessArchitecture == Architecture.X64 ? 183 : 62);
-        header[19] = 0;
-        File.WriteAllBytes(path, header);
+        var path = Path.Combine(directory, OperatingSystem.IsWindows() ? "wrong-architecture.dll" : "wrong-architecture.so");
+        if (OperatingSystem.IsWindows())
+        {
+            var pe = new byte[0x88];
+            pe[0] = (byte)'M';
+            pe[1] = (byte)'Z';
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pe.AsSpan(60), 0x80);
+            pe[0x80] = (byte)'P';
+            pe[0x81] = (byte)'E';
+            var wrongMachine = (ushort)(RuntimeInformation.ProcessArchitecture == Architecture.X64 ? 0x014c : 0x8664);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(pe.AsSpan(0x84), wrongMachine);
+            File.WriteAllBytes(path, pe);
+        }
+        else
+        {
+            var header = new byte[64];
+            header[0] = 0x7f;
+            header[1] = (byte)'E';
+            header[2] = (byte)'L';
+            header[3] = (byte)'F';
+            header[4] = (byte)(Environment.Is64BitProcess ? 2 : 1);
+            header[5] = 1;
+            header[18] = (byte)(RuntimeInformation.ProcessArchitecture == Architecture.X64 ? 183 : 62);
+            header[19] = 0;
+            File.WriteAllBytes(path, header);
+        }
         var error = Assert.Throws<NativeLibraryLoadException>(() => NativeLibraryOwner.Load(path));
         Assert.Contains("architecture", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public void DisposedLibraryRejectsCallsAndDisposeInsideInvocationFailsClearly()
     {
         var library = NativeLibraryOwner.Load(libraryPath);
@@ -146,7 +171,7 @@ public sealed class NativeInteropTests : IDisposable
         Assert.Throws<ObjectDisposedException>(() => add.Invoke(call => call(1, 2)));
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public async Task DisposalWaitsUntilAnInvocationLeavesItsScope()
     {
         var library = NativeLibraryOwner.Load(libraryPath);
@@ -180,7 +205,7 @@ public sealed class NativeInteropTests : IDisposable
         await dispose.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public void ConcurrentNativeResourceOwnersKeepLibraryLoadedUntilEveryFreeCompletes()
     {
         var library = NativeLibraryOwner.Load(libraryPath);
@@ -208,7 +233,7 @@ public sealed class NativeInteropTests : IDisposable
         }
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public async Task RegisteredManagedFacadeRunsBASICAgainstRealNativeLibrary()
     {
         var registry = new ExternalFunctionRegistry([

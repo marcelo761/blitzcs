@@ -18,10 +18,26 @@ internal static class GeneratedProgramRunner
         if (OperatingSystem.IsWindows())
         {
             var runner = Environment.GetEnvironmentVariable(RunnerVariable);
-            if (string.IsNullOrWhiteSpace(runner)) runner = Path.Combine(AppContext.BaseDirectory, "WinTestRunner.exe");
-            if (!File.Exists(runner)) throw new FileNotFoundException($"WinTestRunner.exe not found (set {RunnerVariable} or place it next to the test assemblies): {runner}");
-            info = new ProcessStartInfo(runner);
-            info.ArgumentList.Add("--run");
+            if (!string.IsNullOrWhiteSpace(runner))
+            {
+                if (!File.Exists(runner)) throw new FileNotFoundException($"WinTestRunner.exe not found (set {RunnerVariable} or place it next to the test assemblies): {runner}");
+                info = new ProcessStartInfo(runner);
+                info.ArgumentList.Add("--run");
+            }
+            else if (File.Exists(Path.Combine(AppContext.BaseDirectory, "WinTestRunner.exe")))
+            {
+                info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "WinTestRunner.exe"));
+                info.ArgumentList.Add("--run");
+            }
+            else
+            {
+                var cli = Path.Combine(AppContext.BaseDirectory, "BlitzCS.CLI.dll");
+                if (!File.Exists(cli))
+                    throw new FileNotFoundException($"WinTestRunner.exe or BlitzCS.CLI.dll not found next to the test assemblies (set {RunnerVariable}): {AppContext.BaseDirectory}");
+                info = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
+                info.ArgumentList.Add(cli);
+                info.ArgumentList.Add("run");
+            }
         }
         else info = new ProcessStartInfo(Environment.ProcessPath ?? "dotnet");
         info.RedirectStandardOutput = true; info.RedirectStandardError = true; info.UseShellExecute = false;

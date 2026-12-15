@@ -7,7 +7,7 @@ namespace BlitzCS.NativeInterop.Tests;
 
 public sealed class LegacyMemoryConcurrencyTests
 {
-    [Theory]
+    [LinuxNativeFixtureTheory]
     [InlineData("pointer")]
     [InlineData("bytes")]
     [InlineData("race")]

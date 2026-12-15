@@ -25,25 +25,13 @@ public sealed class LegacyResolutionTraceSafetyTests : IDisposable
         return (code, output.ToString(), error.ToString());
     }
 
-    [LinuxFact]
+    [Fact]
     public void TraceThroughAHardLinkPreservesMainSourceBytes()
     {
         var source = Write("Main.bb", "; preserve this original source\nPrint 1\n");
         var original = File.ReadAllBytes(source);
         var trace = Path.Combine(directory, "trace.json");
-        var start = new ProcessStartInfo("ln") { RedirectStandardError = true, UseShellExecute = false };
-        start.ArgumentList.Add(source);
-        start.ArgumentList.Add(trace);
-        using (var process = Process.Start(start)!)
-        {
-            var error = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(5000))
-            {
-                process.Kill(entireProcessTree: true);
-                Assert.Fail("Hardlink creation timed out.");
-            }
-            Assert.True(process.ExitCode == 0, error.GetAwaiter().GetResult());
-        }
+        SymlinkTestSupport.CreateHardLink(trace, source);
 
         var result = Run("audit-dependencies", source, "--trace-resolution", trace);
 
@@ -114,14 +102,6 @@ public sealed class LegacyResolutionTraceSafetyTests : IDisposable
         Assert.Equal("Float", dependency.GetProperty("returnType").GetString());
         Assert.False(dependency.GetProperty("usableExecutableBinding").GetBoolean());
         Assert.Equal(1, result.Code);
-    }
-
-    private sealed class LinuxFactAttribute : FactAttribute
-    {
-        public LinuxFactAttribute()
-        {
-            if (!OperatingSystem.IsLinux()) Skip = "Requires Linux ln to create the hardlink fixture.";
-        }
     }
 
     public void Dispose() => Directory.Delete(directory, true);

@@ -384,11 +384,7 @@ public sealed class ExternalRuntimeTests : IDisposable
                 File.Copy(path, Path.Combine(isolated, Path.GetFileName(path)));
             output = Path.Combine(isolated, Path.GetFileName(output));
         }
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        {
-            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false
-        };
-        start.ArgumentList.Add(output);
+        var start = TestProgramRunner.CreateStartInfo(output);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();

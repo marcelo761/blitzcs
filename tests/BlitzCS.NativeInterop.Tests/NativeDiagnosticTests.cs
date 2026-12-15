@@ -29,6 +29,8 @@ public sealed class NativeDiagnosticTests
             var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") {
                 RedirectStandardOutput=true, RedirectStandardError=true, WorkingDirectory=Path.GetDirectoryName(output)!
             };
+            start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "BlitzCS.CLI.dll"));
+            start.ArgumentList.Add("run");
             start.ArgumentList.Add(output);
             start.Environment["BLITZCS_NATIVEINTEROP_LIBRARY"] = Path.Combine(directory, "absent-native.so");
             using var process = Process.Start(start)!;

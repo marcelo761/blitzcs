@@ -20,12 +20,7 @@ public sealed class CliTests : IDisposable
         var errors = new StringWriter();
         Assert.Equal(0, CliApplication.Run(["build", source, "-o", assembly], new StringWriter(), errors));
         Assert.Equal("", errors.ToString());
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        start.ArgumentList.Add(assembly);
+        var start = TestProgramRunner.CreateStartInfo(assembly);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -100,12 +95,7 @@ public sealed class CliTests : IDisposable
         var errors = new StringWriter();
         var code = CliApplication.Run(["build", source, "-o", assembly], new StringWriter(), errors);
         Assert.True(code == 0, errors.ToString());
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        start.ArgumentList.Add(assembly);
+        var start = TestProgramRunner.CreateStartInfo(assembly);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -113,6 +103,52 @@ public sealed class CliTests : IDisposable
         Assert.Equal(0, process.ExitCode);
         Assert.Equal(expected + Environment.NewLine, await stdout);
         Assert.Equal("", await stderr);
+    }
+
+    [Fact]
+    public async Task RunExecutesSourceAndEmittedAssemblyInMemory()
+    {
+        var source = Path.Combine(directory, "hello.bb");
+        File.WriteAllText(source, """
+            <?cs module
+            public static class Helper { public static int Add(int a, int b) => a + b; }
+            ?>
+            Print CS::Helper.Add(20, 22)
+            """);
+
+        var cliAssembly = Path.Combine(AppContext.BaseDirectory, "BlitzCS.CLI.dll");
+        var sourceStart = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        sourceStart.ArgumentList.Add(cliAssembly);
+        sourceStart.ArgumentList.Add("run");
+        sourceStart.ArgumentList.Add(source);
+        using (var sourceProcess = Process.Start(sourceStart)!)
+        {
+            var stdout = sourceProcess.StandardOutput.ReadToEndAsync();
+            var stderr = sourceProcess.StandardError.ReadToEndAsync();
+            await sourceProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.Equal(0, sourceProcess.ExitCode);
+            Assert.Equal("42" + Environment.NewLine, await stdout);
+            Assert.Equal("", await stderr);
+        }
+
+        var failing = Path.Combine(directory, "failing.bb");
+        var assembly = Path.Combine(directory, "failing.dll");
+        File.WriteAllText(failing, "<?cs\nthrow new System.InvalidOperationException(\"boom\");\n?>\n");
+        Assert.Equal(0, CliApplication.Run(["build", failing, "-o", assembly], new StringWriter(), new StringWriter()));
+        using var failProcess = Process.Start(TestProgramRunner.CreateStartInfo(assembly))!;
+        var failOut = failProcess.StandardOutput.ReadToEndAsync();
+        var failErr = failProcess.StandardError.ReadToEndAsync();
+        await failProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(134, failProcess.ExitCode);
+        Assert.Equal("", await failOut);
+        var errorText = await failErr;
+        Assert.Contains("boom", errorText);
+        Assert.Contains("failing.bb:line 2", errorText);
     }
 
     public void Dispose() => Directory.Delete(directory, true);

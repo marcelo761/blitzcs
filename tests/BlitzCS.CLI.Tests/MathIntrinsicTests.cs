@@ -28,14 +28,7 @@ public sealed class MathIntrinsicTests
             var result = CliApplication.Run(["build", input, "-o", output], TextWriter.Null, errors);
             Assert.True(result == 0, errors.ToString());
 
-            var start = new System.Diagnostics.ProcessStartInfo(
-                Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false
-            };
-            start.ArgumentList.Add(output);
+            var start = TestProgramRunner.CreateStartInfo(output);
             using var process = System.Diagnostics.Process.Start(start)!;
             var stdout = await process.StandardOutput.ReadToEndAsync();
             var stderr = await process.StandardError.ReadToEndAsync();
@@ -43,7 +36,7 @@ public sealed class MathIntrinsicTests
 
             Assert.True(process.ExitCode == 0, stderr);
             Assert.Equal("", stderr);
-            Assert.Equal(expected + Environment.NewLine, stdout);
+            Assert.Equal(expected.Replace("\n", Environment.NewLine, StringComparison.Ordinal) + Environment.NewLine, stdout);
         }
         finally
         {

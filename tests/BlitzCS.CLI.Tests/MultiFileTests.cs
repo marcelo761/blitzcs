@@ -23,8 +23,7 @@ public sealed class MultiFileTests : IDisposable
     }
     private static async Task<(int Code, string Output, string Error)> Execute(string assembly)
     {
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add(assembly);
+        var start = TestProgramRunner.CreateStartInfo(assembly);
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();

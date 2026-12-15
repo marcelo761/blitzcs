@@ -91,9 +91,7 @@ public sealed class HandleInteropTests : IDisposable
         File.WriteAllText(input, source);
         using var error = new StringWriter();
         Assert.True(CliApplication.Run(["build", input, "-o", output], TextWriter.Null, error) == 0, error.ToString());
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        start.ArgumentList.Add(output);
+        var start = TestProgramRunner.CreateStartInfo(output);
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();

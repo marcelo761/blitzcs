@@ -59,12 +59,7 @@ public sealed class ManagedObjectLifetimeTests
                 """);
             var errors = new StringWriter();
             Assert.True(CliApplication.Run(["build", source, "-o", assembly], new StringWriter(), errors) == 0, errors.ToString());
-            var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            start.ArgumentList.Add(assembly);
+            var start = TestProgramRunner.CreateStartInfo(assembly);
             using var process = Process.Start(start)!;
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();

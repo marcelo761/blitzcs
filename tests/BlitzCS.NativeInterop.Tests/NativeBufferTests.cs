@@ -167,7 +167,7 @@ public sealed class NativeBufferTests
         else Assert.Equal(8, buffer.ByteLength);
     }
 
-    [Fact]
+    [LinuxNativeFixtureFact]
     public void RealCWritesRectIntoScopedBufferWithDeclaredAbiAndLayout()
     {
         using var library = NativeLibraryOwner.Load(Path.Combine(AppContext.BaseDirectory, "native", "libblitzcs_native_buffer.so"));
