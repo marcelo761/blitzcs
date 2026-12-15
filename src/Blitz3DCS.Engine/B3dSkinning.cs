@@ -426,6 +426,8 @@ public sealed class B3dSkinningBuffer
                 if (!float.IsFinite(weight.Weight) || weight.Weight < 0)
                     throw new ArgumentException($"Bone '{bone.Name}' has an invalid weight.");
 
+                // Some exporters write explicit zeros for unbound vertices. Keep the mesh fallback.
+                if (weight.Weight == 0) continue;
                 var influences = perVertex[weight.VertexIndex];
                 var insertAt = 0;
                 while (insertAt < influences.Count && weight.Weight <= influences[insertAt].Weight) insertAt++;
@@ -449,8 +451,6 @@ public sealed class B3dSkinningBuffer
             }
             else
             {
-                if (influences.Count > 0)
-                    throw new ArgumentException($"Vertex {vertex} has bone weights with a zero total.");
                 result[vertex] = [];
             }
         }

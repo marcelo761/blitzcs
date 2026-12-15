@@ -7,6 +7,25 @@ namespace Blitz3DCS.Engine.Tests;
 
 public sealed class B3dSkinningTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Explicit_zero_weights_leave_vertices_on_the_mesh(bool legacy)
+    {
+        var bone = Node("bone", (0, 0, 0), (1, 1, 1), (1, 0, 0, 0),
+            Keys(1, [0, 0, 0, 0], [10, 4, 0, 0]), Bone(0, 0));
+        var model = Parse(Node("mesh", (0, 0, 0), (1, 1, 1), (1, 0, 0, 0),
+            Animation(20), MeshChunk((1, 0, 0, 0, 0, 1)), bone));
+        var pose = new B3dPose(model);
+        var skin = new B3dSkinningBuffer(pose, model.Root) { ForceLegacy = legacy };
+        B3dAnimationEvaluator.EvaluateInto(model, 5, pose);
+        var positions = new B3dVector3[1];
+        var normals = new B3dVector3[1];
+        skin.DeformInto(pose, positions, normals);
+        AssertPoint((1, 0, 0), ToVector3(positions[0]));
+        AssertPoint((0, 0, 1), ToVector3(normals[0]));
+    }
+
     [Fact]
     public void Deform_into_converts_source_world_skinning_to_mesh_local_with_bind_and_current_mesh_transforms()
     {
