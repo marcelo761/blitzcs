@@ -820,7 +820,13 @@ public sealed partial class SceneGraph
         normal = Normalize(Cross(Subtract(b, a), Subtract(c, a)));
         if (Dot(normal, direction) >= 0) { time = 0; return false; }
         var denominator = Dot(normal, direction);
-        time = (radius - Dot(normal, Subtract(start, a))) / denominator;
+        var startDistance = Dot(normal, Subtract(start, a));
+        // A sphere can start slightly inside a wall's collision margin, for
+        // example after a teleport or after a room's collision is enabled.
+        // Keep the face one-sided, but block further movement into its front.
+        time = radius > 0 && startDistance >= 0 && startDistance < radius
+            ? 0f
+            : (radius - startDistance) / denominator;
         var contact = Add(start, Multiply(direction, time));
         if (time >= 0 && time <= maxTime && InsideTriangle(contact, a, b, c, normal)
             && UpdateCollision(start, direction, time, normal, contact, maxTime)) return true;

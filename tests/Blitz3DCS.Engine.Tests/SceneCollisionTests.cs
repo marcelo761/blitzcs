@@ -5,6 +5,37 @@ namespace Blitz3DCS.Engine.Tests;
 
 public sealed class SceneCollisionTests
 {
+    [Theory]
+    [InlineData(.25f, -4f, true)]
+    [InlineData(.25f, 4f, false)]
+    [InlineData(-.25f, 4f, false)]
+    public void Polygon_wall_blocks_a_body_already_overlapping_its_front_face(float start, float end, bool blocked)
+    {
+        var scene = new SceneGraph();
+        var wall = scene.CreatePivot();
+        var body = scene.CreatePivot();
+        scene.SetCollisionTriangles(wall, [new(new(-8, -8, 0), new(8, -8, 0), new(0, 8, 0))]);
+        scene.PositionEntity(body, 0, 0, start);
+        scene.EntityType(wall, 2);
+        scene.EntityType(body, 1);
+        scene.EntityRadius(body, .5f, 1f);
+        scene.Collisions(1, 2, method: 2, response: 3);
+        scene.PositionEntity(body, 0, 0, end);
+
+        scene.UpdateWorld();
+
+        if (blocked)
+        {
+            Assert.Equal(wall, scene.EntityCollided(body, 2));
+            Assert.True(scene.EntityZ(body, global: true) >= start);
+        }
+        else
+        {
+            Assert.Equal(0, scene.CountCollisions(body));
+            Assert.Equal(end, scene.EntityZ(body, global: true));
+        }
+    }
+
     [Fact]
     public void Sphere_collision_records_symmetric_one_based_results_and_stop_response()
     {
