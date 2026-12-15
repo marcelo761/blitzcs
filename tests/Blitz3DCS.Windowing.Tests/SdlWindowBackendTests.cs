@@ -52,10 +52,18 @@ public sealed class SdlWindowBackendTests
         await RunChild("failure", null);
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task Missing_X11_display_reports_failure_without_falling_back_and_can_retry()
     {
         await RunChild("no-display", ":65534");
+    }
+
+    private sealed class LinuxFactAttribute : FactAttribute
+    {
+        public LinuxFactAttribute()
+        {
+            if (!OperatingSystem.IsLinux()) Skip = "X11 display probe requires Linux.";
+        }
     }
 
     [Fact]
@@ -101,7 +109,20 @@ public sealed class SdlWindowBackendTests
 
 internal static class BackendProbe
 {
-    private const string Sdl = "libSDL3.so.0";
+    private const string Sdl = "SDL3";
+
+    static BackendProbe()
+    {
+        System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(typeof(BackendProbe).Assembly, (name, assembly, path) =>
+        {
+            if (name != Sdl) return 0;
+            var library = OperatingSystem.IsWindows() ? "SDL3.dll"
+                : OperatingSystem.IsMacOS() ? "libSDL3.0.dylib"
+                : "libSDL3.so.0";
+            return System.Runtime.InteropServices.NativeLibrary.Load(library, assembly, path);
+        });
+    }
+
     public static int Main(string[] args)
     {
         try
