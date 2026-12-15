@@ -178,7 +178,7 @@ Last recorded run on Linux x64 (Release; skipped tests need Windows, an SDK or o
 | Direct3D and adapter tests filtered by `Smoke` under Proton with DXVK | 4 renderer tests and 13 adapter tests passed |
 | Linux Vulkan BASIC test | Passed on Radeon RX 6600 with RADV |
 
-Last recorded run on native Windows 11 Pro x64 (Release, Smart App Control enabled, December 15, 2026; SDL3 and libsndfile not yet installed):
+Last recorded run on native Windows 11 Pro x64 (Release, Smart App Control enabled, AMD Radeon RX 6600, December 15, 2026; SDL3 3.4.18 and libsndfile 1.2.2 installed; `scripts/test-windows-smokes.ps1` sets `BLITZCS_TEST_SDL_WINDOW_NATIVE_HWND=1` and `BLITZCS_RUN_D3D11_SMOKE=1`):
 
 | Verification | Recorded result |
 | --- | --- |
@@ -186,13 +186,13 @@ Last recorded run on native Windows 11 Pro x64 (Release, Smart App Control enabl
 | `BlitzCS.Compiler.Tests` | 382 passed |
 | `BlitzCS.CLI.Tests` | 577 passed, 20 skipped (symlinks without privilege, publish/Wine opt-ins, SDK assets) |
 | `Blitz3DCS.Engine.Tests` | 139 passed |
-| `Blitz3DCS.Engine.Windows.Tests` | 267 passed, 11 skipped (native Direct3D smokes) |
-| `Blitz3DCS.Graphics.D3D11.Tests` | 42 passed, 4 skipped (native Direct3D smokes) |
+| `Blitz3DCS.Engine.Windows.Tests` | 278 passed (includes all 11 native D3D11, windowing, and audio smokes) |
+| `Blitz3DCS.Graphics.D3D11.Tests` | 46 passed (includes all 4 native Direct3D 11 smokes on Radeon RX 6600) |
 | `BlitzCS.OriginalRuntime.Host.Tests` | 10 passed |
 | `BlitzCS.NativeInterop.Tests` | 25 passed, 14 skipped (Linux `cc` `.so` fixtures) |
 | `BlitzCS.BinaryCompiler.Tests` / `BinaryCompiler.Unpack.Tests` | 478 passed, 31 skipped / 24 passed, 5 skipped |
-| `Blitz3DCS.Audio.Tests` | 46 passed, 23 failed (require `SDL3.dll` and `sndfile.dll`) |
-| `Blitz3DCS.Windowing.Tests` | 71 passed, 2 failed (require `SDL3.dll`), 1 skipped (X11-only) |
+| `Blitz3DCS.Audio.Tests` | 69 passed (official `SDL3.dll` 3.4.18 and `sndfile.dll` 1.2.2) |
+| `Blitz3DCS.Windowing.Tests` | 73 passed, 1 skipped (X11-only) |
 | Deprecated BCSBRE (`BinaryCompiler.Win32.Tests`, `Linking.E2E.Tests`) | `Win32.Tests`: 3 D3D7 failures + `DynamicCodeTests` host abort; `Linking.E2E.Tests.dll` blocked from disk load by Smart App Control (`0x800711C7`) |
 
 The native smokes run only with a real display on Windows or under Wine/Proton, not on a virtual X server. `ArrayCompilerTests.RepeatedArrayAccessDoesNotAllocateIndexBuffers` is intermittently unstable (about 8 percent of runs, also on the unmerged `main`): it asserts zero allocations and can see a one-off allocation. The historical differential evidence is recorded in the [M19 report](docs/historical-api-m19.md).
@@ -231,9 +231,9 @@ These rough engineering estimates reflect the features implemented, tests run, a
 | BlitzBasic compiler | 🟢 90% |
 | BASIC/C# integration | 🟢 90% |
 | Runtime and memory management | 🟢 85% |
-| Direct3D 11 | 🟠 80% |
+| Direct3D 11 | 🟢 85% |
 | Vulkan | 🟠 75% |
-| Audio | 🟠 75% |
+| Audio | 🟠 80% |
 | Overall Blitz3D compatibility | 🟠 65% |
 | Distribution and automation | 🟡 60% |
 
@@ -241,7 +241,7 @@ The Linux x64 catalog binds **485 of 534** historical command names. **472** als
 
 ## Current limitations
 
-- Native Windows 11 Pro managed, CLI, compiler, engine, graphics contract and native interop preflight suites now pass under Smart App Control via `blitzcs run` / in-memory loading, while native Direct3D 11, SDL3 windowing/audio smokes and packaged `.exe` execution on native Windows remain pending SDL3/libsndfile installation and code-signing decisions. See [Windows Smart App Control](docs/windows-build.md#windows-smart-app-control).
+- Native Windows 11 Pro managed, CLI, compiler, engine, graphics, SDL3 windowing, audio and Direct3D 11 native smoke suites pass under Smart App Control via `blitzcs run` / `scripts/test-windows-smokes.ps1`, while packaged `.exe` execution on native Windows remains pending code-signing/reputation decisions. See [Windows Smart App Control](docs/windows-build.md#windows-smart-app-control).
 - The adapter supports nested `LockBuffer` calls. It still rejects unmatched unlocks, fast pixel access without a lock and drawing into a locked buffer. `CloseDir` ignores unknown handles. `CloseFile` and `CloseTCPStream` accept zero after a failed open and reject invalid nonzero handles.
 - Collisions follow the original per-object update order, but objects are visited in the engine's persistent root order, which differs from creation order after entities are freed. Picking uses a spatial index that is bit-identical to a full scan except for a ray exactly tangent to a sphere and moving away.
 - Some commands fail explicitly instead of approximating, for example texture flags 64 and 128 and keyed or skinned animation in X models. Video playback uses Media Foundation and could not decode the game's AVI files under Proton; the game's startup videos are disabled in its options.
