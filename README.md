@@ -43,6 +43,17 @@ The program prints `42`. Emitted assemblies enable JIT optimizations; see [compi
 
 This is a source distribution: no published NuGet package, global tool installation, or downloadable release is claimed here. Linux x64 is the verified development platform. Other platforms and native-library combinations need validation.
 
+### When Python is needed
+
+Compiling and running BASIC does not need Python. The CLI, `dotnet build`, `dotnet test` and the programs that BlitzCS produces never run it. Python 3 is used only by development and packaging scripts. On Windows the command is usually `python` instead of `python3`.
+
+| Task | Python |
+| --- | --- |
+| Build the solution, run `dotnet test`, compile BASIC with the CLI | Not needed. On Linux, the x86 oracle tests of the deprecated BCSBRE also use Python and are skipped without it |
+| Install the Windows SDL3 and libsndfile runtimes (`tools/install_sdl3.py`, `tools/install_libsndfile.py`) | Needed, or install them by hand as described in [the native runtime guide](docs/install-sdl3.md#installing-without-python) |
+| Build the Linux Vulkan provider (`scripts/build-vulkan.sh`, which compiles shaders and writes the parity report) | Needed |
+| Differential tests, `scripts/verify.sh`, `scripts/command-parity.py` and the research tools in `tools/` | Needed |
+
 ## Architecture
 
 ```text
@@ -187,6 +198,8 @@ dotnet run -c Release --project tools/GenerateWindowsRuntimeCatalog -- artifacts
 dotnet run -c Release --project src/BlitzCS.CLI --no-build -- build /path/to/SCP/Main.bb -o artifacts/scpcb \
   --externals artifacts/windows-runtime-catalog/scpcb.json --target windows-x64 --gui
 ```
+
+The two install scripts need Python and network access. To install the same files by hand, see [installing without Python](docs/install-sdl3.md#installing-without-python).
 
 Place the game's `GFX`, `SFX`, `Data` and `Loadingscreens` folders and its option files next to the produced `Main.exe`, then run it on Windows or with Proton. A smaller graphics example is [samples/ModernRuntime](samples/ModernRuntime/README.md). Measurement and diagnostic switches (`BLITZCS_ENGINE_PROFILE`, `BLITZCS_TRACE_*`) are described in the source of `FrameProfiler` and `EngineTrace`.
 

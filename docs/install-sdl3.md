@@ -45,6 +45,41 @@ Both release archives have detached signatures from the
 release signer; the installer uses pinned SHA-256 digests for reproducible
 verification.
 
+## Installing without Python
+
+The runtime looks only for `SDL3.dll` and `sndfile.dll`. Nothing reads the
+`manifest.json` files that the scripts write, so the same files can be
+installed by hand. Download each archive from the release pages above, then
+check it against the pinned SHA-256 before extracting anything. In PowerShell:
+
+```powershell
+(Get-FileHash .\SDL3-3.4.18-win32-x64.zip -Algorithm SHA256).Hash
+```
+
+The libsndfile 1.2.2 pins are:
+
+| Target | Archive | SHA-256 |
+|---|---|---|
+| Windows x64 | `libsndfile-1.2.2-win64.zip` | `2173935c0c1ed13cf627951d34483f9d405ead2eb473190461c42ba220643a3f` |
+| Windows x86 | `libsndfile-1.2.2-win32.zip` | `2fafc8e06f84d8e42b9665b665a5084364454944dee81f47d67f317391f6c7f2` |
+
+Copy these files, keeping the license texts beside each DLL:
+
+| From the archive | To |
+|---|---|
+| `SDL3.dll` and `LICENSE.txt` from `SDL3-3.4.18-win32-x64.zip` | `artifacts/native/sdl3/win-x64/` |
+| `SDL3.dll` and `LICENSE.txt` from `SDL3-3.4.18-win32-x86.zip` | `artifacts/native/sdl3/win-x86/` |
+| `libsndfile-1.2.2-win64/bin/sndfile.dll` | `artifacts/native/libsndfile/win-x64/` |
+| `libsndfile-1.2.2-win32/bin/sndfile.dll` | `artifacts/native/libsndfile/win-x86/` |
+
+Also put the license texts that the script installs next to each
+`sndfile.dll`: libsndfile's
+[`COPYING`](https://github.com/libsndfile/libsndfile/blob/1.2.2/COPYING), the
+[ALAC license](https://github.com/libsndfile/libsndfile/blob/1.2.2/src/ALAC/LICENSE)
+and Opus's [`COPYING`](https://github.com/xiph/opus/blob/v1.4/COPYING). Unlike the scripts, a manual install does not check
+each DLL's PE architecture or record hashes, so take each DLL from the archive
+for its own target. The codec notice gap described below applies either way.
+
 ### Codec notice status
 
 The `COPYING` file above is the libsndfile license, not a complete inventory of
