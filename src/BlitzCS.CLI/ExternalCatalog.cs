@@ -362,6 +362,7 @@ internal static class ExternalCatalog
             {
                 Contract = ReadContract(item), BindingFailure = failureMessage,
                 AllowsApplicationImplementation = hasLegacy && string.IsNullOrWhiteSpace(legacy.GetProperty("library").GetString()),
+                AllowsApplicationOverride = item.TryGetProperty("overridable", out var overridable) && overridable.ValueKind == JsonValueKind.True,
                 DataPointerParameters = hasLegacy ? Array.AsReadOnly(legacy.GetProperty("parameters").EnumerateArray().Select((p,i) => (p,i)).Where(x => x.p.GetProperty("isPointer").GetBoolean()).Select(x => x.i).ToArray()) : Array.Empty<int>()
             };
             resolutions.Add(ExternalResolution.Create(item, signature, function, mismatch ? "abi_incompatible" : null));

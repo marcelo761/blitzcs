@@ -159,6 +159,7 @@ foreach (var (target, rid) in targets)
         {
             var copy = f.DeepClone().AsObject();
             copy["assembly"] = RelativeToOutput(output, copy["assembly"]!.GetValue<string>());
+            copy["overridable"] = true;
             list.Add(copy);
         }
         return new()

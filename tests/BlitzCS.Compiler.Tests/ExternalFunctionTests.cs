@@ -139,6 +139,30 @@ public sealed class ExternalFunctionTests
         }
     }
 
+    [Fact]
+    public void OverridableExternalCommandCanBeShadowedByBasicFunction()
+    {
+        var method = typeof(Math).GetMethod(nameof(Math.Abs), [typeof(int)])!;
+        var overridableSig = new ExternalFunctionSignature("NativeAbs", ExternalValueType.Integer, [ExternalValueType.Integer])
+        {
+            AllowsApplicationOverride = true
+        };
+        var bound = new ExternalFunction("NativeAbs", method);
+        var registry = ExternalFunctionRegistry.FromDeclarations([overridableSig], [bound]);
+
+        const string source = """
+            Print NativeAbs(-5)
+            Function NativeAbs%(n%)
+                Return n + 100
+            End Function
+            """;
+
+        Assert.Empty(BasicCompiler.CheckSemantics(source, "shadow.bb", registry));
+        var csharp = BasicCompiler.Compile(source, "shadow.bb", registry);
+        Assert.Contains("global::BB.@nativeabs", csharp);
+        Assert.DoesNotContain("global::@System.@Math.@Abs", csharp);
+    }
+
     public static class InMemoryHelper
     {
         public static int Double(int value) => value * 2;

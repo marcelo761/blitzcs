@@ -25,6 +25,8 @@ public static class BasicCompiler
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         var tokens = new Lexer(source, sourcePath).Tokenize();
         var syntax = new Parser(tokens, sourcePath, new IncludeResolver(sourcePath)).Parse();
+        if (externals != null)
+            externals = externals.WithoutOverridableApplicationFunctions(syntax.OfType<Function>().Select(f => Primitive.Name(f.Name)));
         var analysis = new SemanticAnalysis(sourcePath, externals);
         _ = analysis.Analyze(syntax);
         return Array.AsReadOnly(analysis.UnboundExternalCalls.ToArray());
@@ -53,8 +55,13 @@ public static class BasicCompiler
         var includes = new IncludeResolver(sourcePath);
         var syntax = new Parser(tokens, sourcePath, includes).Parse();
         // A host supplies a broad default catalog. Prefer functions already defined by the game.
-        if (hosted && externals != null)
-            externals = externals.WithoutApplicationFunctions(syntax.OfType<Function>().Select(f => Primitive.Name(f.Name)));
+        if (externals != null)
+        {
+            var appFunctions = syntax.OfType<Function>().Select(f => Primitive.Name(f.Name));
+            externals = hosted
+                ? externals.WithoutApplicationFunctions(appFunctions)
+                : externals.WithoutOverridableApplicationFunctions(appFunctions);
+        }
         var analysis = new SemanticAnalysis(sourcePath, externals);
         var program = analysis.Analyze(syntax);
         if (analysis.UnboundExternalCalls.FirstOrDefault() is { } unbound)

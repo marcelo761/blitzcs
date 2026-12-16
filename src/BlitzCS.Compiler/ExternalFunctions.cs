@@ -34,6 +34,7 @@ public sealed class ExternalFunctionSignature
     public ExternalApiContract? Contract { get; init; }
     public string? BindingFailure { get; init; }
     public bool AllowsApplicationImplementation { get; init; }
+    public bool AllowsApplicationOverride { get; init; }
     /// <summary>Historical data-pointer slots accept bank handles or BASIC objects during contract validation; no native conversion is implied.</summary>
     public IReadOnlyList<int> DataPointerParameters { get; init; } = Array.Empty<int>();
     public ExternalValueType ReturnType { get; }
@@ -274,7 +275,18 @@ public sealed class ExternalFunctionRegistry
             Functions.Where(f => !hidden.Contains(f.Name)));
     }
 
+    internal ExternalFunctionRegistry WithoutOverridableApplicationFunctions(IEnumerable<string> names)
+    {
+        var hidden = names
+            .Where(name => symbols.TryGetValue(name, out var signature) && signature.AllowsApplicationOverride)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (hidden.Count == 0) return this;
+        return FromDeclarations(symbols.Values.Where(s => !hidden.Contains(s.Name)),
+            Functions.Where(f => !hidden.Contains(f.Name)));
+    }
+
     internal bool ConflictsWithApplicationFunction(string name) => symbols.TryGetValue(Primitive.Name(name), out var signature)
+        && !signature.AllowsApplicationOverride
         && !(signature.AllowsApplicationImplementation && !bindings.ContainsKey(Primitive.Name(name)));
     internal bool Contains(string name) => symbols.ContainsKey(Primitive.Name(name));
     internal bool TryGetSignature(string name, out ExternalFunctionSignature signature) => symbols.TryGetValue(Primitive.Name(name), out signature!);

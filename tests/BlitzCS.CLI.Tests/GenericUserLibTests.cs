@@ -162,6 +162,45 @@ public sealed class GenericUserLibTests : IDisposable
         Assert.False(File.Exists(badOut));
     }
 
+    [Fact]
+    public void CatalogOverridableFunctionCanBeShadowedByBasicFunction()
+    {
+        DotNetEmitter.Emit(
+            "public static class Helper { public static int Echo(int x) => x * 10; public static void Main() {} }",
+            Path.Combine(directory, "Helper.dll"), "Helper");
+        var catalog = WriteFile("catalog.json", """
+            {"functions":[{"name":"Echo","returnType":"Integer","parameters":["Integer"],"overridable":true,"assembly":"Helper.dll","type":"Helper","method":"Echo"}]}
+            """);
+        var main = WriteFile("Main.bb", """
+            Print Echo(4)
+            Function Echo%(x%)
+                Return x + 1
+            End Function
+            """);
+        var outDll = Path.Combine(directory, "out", "Main.dll");
+
+        var build = RunCliInProcess("build", main, "-o", outDll, "--externals", catalog);
+        Assert.True(build.Code == 0, build.Error);
+        var sem = RunCliInProcess("check-semantics", main, "--externals", catalog);
+        Assert.True(sem.Code == 0, sem.Error);
+
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var originalOut = Console.Out;
+        try
+        {
+            Console.SetOut(stdout);
+            var runExit = InMemoryProgramRunner.RunAssembly(outDll, [], stderr);
+            Assert.Equal(0, runExit);
+            Assert.Equal("", stderr.ToString());
+            Assert.Equal("5\n", stdout.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+    }
+
     [WindowsOnlyFact]
     public async Task BuildWithoutExternalsOrTargetPackagesAndRunsX64UserLibOnWindows()
     {
