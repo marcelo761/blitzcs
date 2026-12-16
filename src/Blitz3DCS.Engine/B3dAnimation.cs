@@ -123,25 +123,24 @@ public static class B3dAnimationEvaluator
         {
             var source = sourceNodes[index];
             var nodeTracks = tracks[index];
-            var hasPositionKeys = HasKeysInRange(nodeTracks.Position, rangeStartFrame, rangeEndFrame);
-            var hasScaleKeys = HasKeysInRange(nodeTracks.Scale, rangeStartFrame, rangeEndFrame);
-            var hasRotationKeys = HasKeysInRange(nodeTracks.Rotation, rangeStartFrame, rangeEndFrame);
-            var position = SampleVector(nodeTracks.Position, frame, source.Position, positionChannel: true, rangeStartFrame, rangeEndFrame);
-            var scale = SampleVector(nodeTracks.Scale, frame, source.Scale, positionChannel: false, rangeStartFrame, rangeEndFrame);
-            var rotation = SampleRotation(nodeTracks.Rotation, frame, source.Rotation, rangeStartFrame, rangeEndFrame);
+            var positions = FindPair(nodeTracks.Position, frame, rangeStartFrame, rangeEndFrame);
+            var scales = FindPair(nodeTracks.Scale, frame, rangeStartFrame, rangeEndFrame);
+            var rotations = FindPair(nodeTracks.Rotation, frame, rangeStartFrame, rangeEndFrame);
+            var position = SampleVector(positions, frame, source.Position, positionChannel: true);
+            var scale = SampleVector(scales, frame, source.Scale, positionChannel: false);
+            var rotation = SampleRotation(rotations, frame, source.Rotation);
             var local = ComposeLocalMatrix(position, scale, rotation);
             var parentIndex = parentIndices[index];
             var modelMatrix = parentIndex < 0 ? local : local * destination[parentIndex].ModelMatrix;
             destination[index] = new B3dPoseNode(source, parentIndex, position, scale, rotation, local, modelMatrix,
-                hasPositionKeys, hasScaleKeys, hasRotationKeys);
+                positions.Current is not null, scales.Current is not null, rotations.Current is not null);
         }
         pose.IsEvaluated = true;
     }
 
-    private static B3dVector3 SampleVector(B3dAnimationKey[] keys, float frame, B3dVector3 fallback, bool positionChannel,
-        int? rangeStartFrame, int? rangeEndFrame)
+    private static B3dVector3 SampleVector((B3dAnimationKey? Current, B3dAnimationKey? Next) pair, float frame,
+        B3dVector3 fallback, bool positionChannel)
     {
-        var pair = FindPair(keys, frame, rangeStartFrame, rangeEndFrame);
         if (pair.Current is null) return fallback;
         var from = positionChannel ? pair.Current.Position!.Value : pair.Current.Scale!.Value;
         if (pair.Next is null) return from;
@@ -153,10 +152,9 @@ public static class B3dAnimationEvaluator
             from.Z + (to.Z - from.Z) * amount);
     }
 
-    private static B3dQuaternion SampleRotation(B3dAnimationKey[] keys, float frame, B3dQuaternion fallback,
-        int? rangeStartFrame, int? rangeEndFrame)
+    private static B3dQuaternion SampleRotation((B3dAnimationKey? Current, B3dAnimationKey? Next) pair, float frame,
+        B3dQuaternion fallback)
     {
-        var pair = FindPair(keys, frame, rangeStartFrame, rangeEndFrame);
         if (pair.Current is null) return fallback;
         var from = pair.Current.Rotation!.Value;
         if (pair.Next is null) return from;
@@ -174,8 +172,9 @@ public static class B3dAnimationEvaluator
         var end = keys.Length - 1;
         if (rangeStartFrame.HasValue)
         {
-            start = LowerBound(keys, rangeStartFrame.Value);
-            end = UpperBound(keys, rangeEndFrame!.Value) - 1;
+            // A full track needs no binary searches for its clip boundaries.
+            if (keys[0].Frame < rangeStartFrame.Value) start = LowerBound(keys, rangeStartFrame.Value);
+            if (keys[end].Frame > rangeEndFrame!.Value) end = UpperBound(keys, rangeEndFrame.Value) - 1;
             if (start > end) return (null, null);
         }
         if (start == end || frame < keys[start].Frame) return (keys[start], null);
@@ -195,13 +194,6 @@ public static class B3dAnimationEvaluator
         return (keys[currentIndex], keys[low]);
     }
 
-    private static bool HasKeysInRange(B3dAnimationKey[] keys, int? rangeStartFrame, int? rangeEndFrame)
-    {
-        if (keys.Length == 0) return false;
-        if (!rangeStartFrame.HasValue) return true;
-        var first = LowerBound(keys, rangeStartFrame.Value);
-        return first < keys.Length && keys[first].Frame <= rangeEndFrame!.Value;
-    }
 
     private static int LowerBound(B3dAnimationKey[] keys, int frame)
     {
