@@ -628,14 +628,23 @@ public sealed partial class SceneGraph
     private bool TryHit(CollisionRule rule, Node target, CollisionEntityState targetState, SceneVector3 lineStart,
         SceneVector3 lineDirection, float radius, float yScale, float maxTime, bool broad, out SweepHit hit, bool previous = false)
     {
-        hit = default;
         // Collision sweeps test targets at the previous-frame transform (world.cpp:206); picking uses the current one.
         var targetTransform = previous ? targetState.PreviousTransform : GetWorldTransform(target);
         if (broad && BroadReject(rule.Method, targetTransform, targetState, yScale))
         {
             EngineStats.Add(EngineStats.ColPairsRejBound);
+            hit = default;
             return false;
         }
+        return TryNarrowHit(rule, target, targetState, targetTransform, lineStart, lineDirection, radius, yScale, maxTime, out hit);
+    }
+
+    // Most pairs are rejected above. Only enter the larger stack frame
+    // for a pair that actually needs shape or triangle intersection tests.
+    private bool TryNarrowHit(CollisionRule rule, Node target, CollisionEntityState targetState, in SceneTransform targetTransform,
+        SceneVector3 lineStart, SceneVector3 lineDirection, float radius, float yScale, float maxTime, out SweepHit hit)
+    {
+        hit = default;
         if (rule.Method == CollisionMethodSphere)
         {
             EngineStats.Add(EngineStats.ColSphereTests);
@@ -739,7 +748,7 @@ public sealed partial class SceneGraph
     }
 
     /// <summary>True when the target's volume (scaled space) provably cannot be hit by the current sweep.</summary>
-    private bool BroadReject(int method, SceneTransform world, CollisionEntityState state, float yScale)
+    private bool BroadReject(int method, in SceneTransform world, CollisionEntityState state, float yScale)
     {
         var pos = world.Position;
         var cy = pos.Y * yScale;
