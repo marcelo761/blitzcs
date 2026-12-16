@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Blitz3DCS.Audio;
@@ -12,12 +13,29 @@ public sealed class DecodedAudio
         if (channels is < 1 or > 8) throw new ArgumentOutOfRangeException(nameof(channels));
         if (samples.Length == 0 || samples.Length % channels != 0)
             throw new ArgumentException("Samples must contain complete, non-empty interleaved frames.", nameof(samples));
-        if (samples.Any(sample => !float.IsFinite(sample)))
+        if (!AllFinite(samples))
             throw new ArgumentException("Samples must contain only finite values.", nameof(samples));
 
         Samples = samples;
         SampleRate = sampleRate;
         Channels = channels;
+    }
+
+    private static bool AllFinite(ReadOnlySpan<float> samples)
+    {
+        if (Vector.IsHardwareAccelerated)
+        {
+            // The ordered comparison rejects NaN as well as both infinities.
+            var limit = new Vector<float>(float.MaxValue);
+            while (samples.Length >= Vector<float>.Count)
+            {
+                if (!Vector.LessThanOrEqualAll(Vector.Abs(new Vector<float>(samples)), limit)) return false;
+                samples = samples[Vector<float>.Count..];
+            }
+        }
+        foreach (float sample in samples)
+            if (!float.IsFinite(sample)) return false;
+        return true;
     }
 
     public float[] Samples { get; }
@@ -29,7 +47,6 @@ public sealed class DecodedAudio
 public static class AudioDecoder
 {
     private const int ReadMode = 0x10;
-    private const int FramesPerRead = 4096;
     private const long MaxDecodedBytes = 256L * 1024 * 1024;
 
     /// <summary>Decodes a WAV or OGG file into normalized, interleaved float samples.</summary>
@@ -72,25 +89,25 @@ public static class AudioDecoder
             if (sampleCount > int.MaxValue || sampleCount * sizeof(float) > MaxDecodedBytes)
                 throw new InvalidDataException("Decoded audio exceeds the 256 MiB sample limit.");
 
-            var samples = new float[(int)sampleCount];
-            var chunk = new float[FramesPerRead * info.Channels];
+            // Decode straight into the final interleaved storage. A short
+            // read resumes at the next frame, without an extra copy.
+            var samples = GC.AllocateUninitializedArray<float>((int)sampleCount);
             long frameOffset = 0;
             while (frameOffset < info.Frames)
             {
-                var requestedFrames = Math.Min(FramesPerRead, info.Frames - frameOffset);
-                var framesRead = SndFile.ReadFrames(file, chunk, requestedFrames);
+                var sampleOffset = checked((int)(frameOffset * info.Channels));
+                var framesRead = SndFile.ReadFrames(file, ref samples[sampleOffset], info.Frames - frameOffset);
                 if (framesRead <= 0)
                     throw new InvalidDataException($"Audio ended early while decoding '{fullPath}': {SndFile.GetError(file)}");
 
-                var sampleOffset = checked((int)(frameOffset * info.Channels));
-                var samplesToCopy = checked((int)(framesRead * info.Channels));
-                Array.Copy(chunk, 0, samples, sampleOffset, samplesToCopy);
                 frameOffset += framesRead;
             }
 
-            if (samples.Any(sample => !float.IsFinite(sample)))
-                throw new InvalidDataException("Decoded audio contains non-finite sample values.");
-            return new DecodedAudio(samples, info.SampleRate, info.Channels);
+            try { return new DecodedAudio(samples, info.SampleRate, info.Channels); }
+            catch (ArgumentException error) when (error.ParamName == nameof(samples))
+            {
+                throw new InvalidDataException("Decoded audio contains non-finite sample values.", error);
+            }
         }
         finally
         {
@@ -117,7 +134,7 @@ public static class AudioDecoder
         internal static extern IntPtr Open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int mode, ref NativeAudioInfo info);
 
         [DllImport(Library, EntryPoint = "sf_readf_float", CallingConvention = CallingConvention.Cdecl)]
-        internal static extern long ReadFrames(IntPtr file, [Out] float[] samples, long frameCount);
+        internal static extern long ReadFrames(IntPtr file, ref float samples, long frameCount);
 
         [DllImport(Library, EntryPoint = "sf_close", CallingConvention = CallingConvention.Cdecl)]
         internal static extern int Close(IntPtr file);
