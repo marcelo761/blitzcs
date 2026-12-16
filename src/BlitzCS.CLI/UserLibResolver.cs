@@ -329,7 +329,11 @@ internal static partial class UserLibResolver
         string? nativeRuntimeFileName = null,
         string? nativeRuntimeSha256 = null)
     {
-        var sourceText = GenerateDirectNativeBindingsSource(declarations, nativeRuntimeFileName, nativeRuntimeSha256);
+        var sourceText = GenerateDirectNativeBindingsSource(
+            declarations,
+            nativeRuntimeFileName,
+            nativeRuntimeSha256,
+            marshalManagedPointers: nativeRuntimeFileName is null);
         var trusted = ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Select(p => MetadataReference.CreateFromFile(p))
@@ -358,12 +362,18 @@ internal static partial class UserLibResolver
     internal static string GenerateDirectNativeBindingsSource(
         IReadOnlyList<UserLibFunctionDeclaration> declarations,
         string? nativeRuntimeFileName = null,
-        string? nativeRuntimeSha256 = null)
+        string? nativeRuntimeSha256 = null,
+        bool marshalManagedPointers = false)
     {
         if ((nativeRuntimeFileName is null) != (nativeRuntimeSha256 is null))
             throw new ArgumentException("Native runtime filename and SHA-256 must be supplied together.");
 
+        var emitManagedLeaseHelper = marshalManagedPointers && nativeRuntimeFileName is null
+            && declarations.Any(d => d.PointerParameters?.Any(p => p) == true);
+
         var source = new StringBuilder();
+        source.AppendLine("using System;");
+        source.AppendLine("using System.Collections.Concurrent;");
         source.AppendLine("using System.Runtime.InteropServices;");
         source.AppendLine("namespace BlitzCS.NativeUserLibBindings;");
         source.AppendLine("public static class DirectUserLibs");
@@ -371,6 +381,69 @@ internal static partial class UserLibResolver
         if (nativeRuntimeFileName is not null)
         {
             source.AppendLine($"    private static readonly global::BlitzCS.BinaryCompiler.Runtime.NativeBlitzCommandLibrary NativeLibrary = global::BlitzCS.BinaryCompiler.Runtime.NativeBlitzCommandLibrary.For(typeof(DirectUserLibs).Assembly, \"{Escape(Path.GetFileName(nativeRuntimeFileName))}\", \"{Escape(nativeRuntimeSha256!)}\");");
+        }
+        if (emitManagedLeaseHelper)
+        {
+            source.AppendLine("""
+                private struct ManagedPointerLease : IDisposable
+                {
+                    private GCHandle handle;
+                    private byte[]? buffer;
+                    private Action<byte[]>? writeBack;
+                    public nint Address { get; private set; }
+
+                    public static ManagedPointerLease Acquire(int value)
+                    {
+                        if (value == 0)
+                            return default;
+
+                        if (value < 0
+                            && AppContext.GetData("__BlitzCS.ObjectBuffers") is ConcurrentDictionary<int, (byte[] Bytes, Action<byte[]> WriteBack)> objects
+                            && objects.TryRemove(value, out var obj))
+                        {
+                            return Pin(obj.Bytes, obj.WriteBack);
+                        }
+
+                        if (value > 0
+                            && AppContext.GetData("__BlitzCS.BankPointerResolver") is Func<int, (bool Found, byte[] Bytes, Action<byte[]> WriteBack)> resolver)
+                        {
+                            var resolved = resolver(value);
+                            if (resolved.Found)
+                                return Pin(resolved.Bytes, resolved.WriteBack);
+                        }
+
+                        return new ManagedPointerLease
+                        {
+                            Address = nint.Size == 4 ? unchecked((nint)unchecked((uint)value)) : (nint)value
+                        };
+                    }
+
+                    private static ManagedPointerLease Pin(byte[] bytes, Action<byte[]> writeBack)
+                    {
+                        var pinnedBytes = bytes.Length > 0 ? bytes : new byte[4];
+                        var gcHandle = GCHandle.Alloc(pinnedBytes, GCHandleType.Pinned);
+                        return new ManagedPointerLease
+                        {
+                            handle = gcHandle,
+                            buffer = bytes.Length > 0 ? bytes : null,
+                            writeBack = bytes.Length > 0 ? writeBack : null,
+                            Address = gcHandle.AddrOfPinnedObject()
+                        };
+                    }
+
+                    public void Complete()
+                    {
+                        if (writeBack is not null && buffer is not null)
+                            writeBack(buffer);
+                    }
+
+                    public void Dispose()
+                    {
+                        if (handle.IsAllocated)
+                            handle.Free();
+                    }
+                }
+            """);
         }
 
         var exportCache = new Dictionary<string, IReadOnlyList<string>?>(PathComparer);
@@ -393,19 +466,25 @@ internal static partial class UserLibResolver
                 ? "CallingConvention.StdCall"
                 : "CallingConvention.Winapi";
             var returnType = CsType(decl.ReturnType);
+            var useManagedPointerMarshaling = nativeRuntimeFileName is null && marshalManagedPointers;
+            var useNativePointerMarshaling = nativeRuntimeFileName is not null || useManagedPointerMarshaling;
+            var pointers = useNativePointerMarshaling
+                ? decl.PointerParameters?.Select((isPointer, index) => (isPointer, index)).Where(item => item.isPointer).Select(item => item.index).ToArray() ?? []
+                : Array.Empty<int>();
+            var pointerSet = pointers.ToHashSet();
+
             var paramList = string.Join(", ", decl.ParameterTypes.Select((t, idx) =>
-                t == ExternalValueType.String
-                    ? $"[MarshalAs(UnmanagedType.LPStr)] string a{idx}"
-                    : $"{CsType(t)} a{idx}"));
+                useManagedPointerMarshaling && pointerSet.Contains(idx)
+                    ? $"nint a{idx}"
+                    : t == ExternalValueType.String
+                        ? $"[MarshalAs(UnmanagedType.LPStr)] string a{idx}"
+                        : $"{CsType(t)} a{idx}"));
             var argList = string.Join(", ", decl.ParameterTypes.Select((_, idx) => $"a{idx}"));
 
             source.AppendLine($"    [DllImport(\"{dllName}\", EntryPoint = \"{entryPoint}\", CallingConvention = {convention}, ExactSpelling = {(exactSpelling ? "true" : "false")}, CharSet = CharSet.Ansi)]");
             if (decl.ReturnType == ExternalValueType.String)
                 source.AppendLine("    [return: MarshalAs(UnmanagedType.LPStr)]");
             source.AppendLine($"    private static extern {returnType} PInvoke_{i}({paramList});");
-            var pointers = nativeRuntimeFileName is null
-                ? Array.Empty<int>()
-                : decl.PointerParameters?.Select((isPointer, index) => (isPointer, index)).Where(item => item.isPointer).Select(item => item.index).ToArray() ?? [];
             var wrapperName = BinaryBindingGenerator.MethodName(decl.BasicName);
             var wrapperParams = string.Join(", ", decl.ParameterTypes.Select((t, idx) => $"{CsType(t)} a{idx}"));
             if (pointers.Length == 0)
@@ -414,22 +493,75 @@ internal static partial class UserLibResolver
                 continue;
             }
 
-            var pinvokeArgs = string.Join(", ", decl.ParameterTypes.Select((_, idx) => pointers.Contains(idx)
-                ? $"unchecked((int)p{idx}.Address)"
+            if (nativeRuntimeFileName is not null)
+            {
+                var pinvokeArgs = string.Join(", ", decl.ParameterTypes.Select((_, idx) => pointerSet.Contains(idx)
+                    ? $"unchecked((int)p{idx}.Address)"
+                    : $"a{idx}"));
+                source.AppendLine($"    public static {returnType} {wrapperName}({wrapperParams})");
+                source.AppendLine("    {");
+                foreach (var pointer in pointers)
+                    source.AppendLine($"        using var p{pointer} = NativeLibrary.Pointer(a{pointer});");
+                if (decl.ReturnType == ExternalValueType.Void)
+                {
+                    source.AppendLine($"        PInvoke_{i}({pinvokeArgs});");
+                    foreach (var pointer in pointers)
+                        source.AppendLine($"        p{pointer}.Complete();");
+                }
+                else
+                {
+                    source.AppendLine($"        var result = PInvoke_{i}({pinvokeArgs});");
+                    foreach (var pointer in pointers)
+                        source.AppendLine($"        p{pointer}.Complete();");
+                    source.AppendLine("        return result;");
+                }
+                source.AppendLine("    }");
+                continue;
+            }
+
+            var managedPinvokeArgs = string.Join(", ", decl.ParameterTypes.Select((_, idx) => pointerSet.Contains(idx)
+                ? $"ptr{idx}"
                 : $"a{idx}"));
             source.AppendLine($"    public static {returnType} {wrapperName}({wrapperParams})");
             source.AppendLine("    {");
-            foreach (var pointer in pointers)
-                source.AppendLine($"        using var p{pointer} = NativeLibrary.Pointer(a{pointer});");
+            for (var pi = 0; pi < pointers.Length; pi++)
+            {
+                var pIdx = pointers[pi];
+                var matchExpr = new StringBuilder();
+                var addrExpr = new StringBuilder($"p{pIdx}.Address");
+                for (var prev = pi - 1; prev >= 0; prev--)
+                {
+                    var prevIdx = pointers[prev];
+                    if (matchExpr.Length > 0) matchExpr.Append(" || ");
+                    matchExpr.Append($"a{pIdx} == a{prevIdx}");
+                }
+                if (matchExpr.Length == 0)
+                {
+                    source.AppendLine($"        using var p{pIdx} = ManagedPointerLease.Acquire(a{pIdx});");
+                    source.AppendLine($"        var ptr{pIdx} = p{pIdx}.Address;");
+                }
+                else
+                {
+                    source.AppendLine($"        var dup{pIdx} = a{pIdx} != 0 && ({matchExpr});");
+                    source.AppendLine($"        using var p{pIdx} = dup{pIdx} ? default : ManagedPointerLease.Acquire(a{pIdx});");
+                    var fallbackAddr = $"p{pIdx}.Address";
+                    for (var prev = pi - 1; prev >= 0; prev--)
+                    {
+                        var prevIdx = pointers[prev];
+                        fallbackAddr = $"a{pIdx} == a{prevIdx} ? ptr{prevIdx} : ({fallbackAddr})";
+                    }
+                    source.AppendLine($"        var ptr{pIdx} = a{pIdx} != 0 ? ({fallbackAddr}) : p{pIdx}.Address;");
+                }
+            }
             if (decl.ReturnType == ExternalValueType.Void)
             {
-                source.AppendLine($"        PInvoke_{i}({pinvokeArgs});");
+                source.AppendLine($"        PInvoke_{i}({managedPinvokeArgs});");
                 foreach (var pointer in pointers)
                     source.AppendLine($"        p{pointer}.Complete();");
             }
             else
             {
-                source.AppendLine($"        var result = PInvoke_{i}({pinvokeArgs});");
+                source.AppendLine($"        var result = PInvoke_{i}({managedPinvokeArgs});");
                 foreach (var pointer in pointers)
                     source.AppendLine($"        p{pointer}.Complete();");
                 source.AppendLine("        return result;");

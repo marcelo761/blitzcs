@@ -118,6 +118,35 @@ public sealed class BankStore : IDisposable
         }
     }
 
+    internal bool TrySnapshot(int handle, out byte[] bytes)
+    {
+        lock (gate)
+        {
+            if (disposed || !banks.TryGetValue(handle, out var bank))
+            {
+                bytes = [];
+                return false;
+            }
+            bytes = bank.WithBytes(0, bank.ByteLength, span => span.ToArray());
+            return true;
+        }
+    }
+
+    internal void TryWriteBack(int handle, byte[] bytes)
+    {
+        lock (gate)
+        {
+            if (disposed || !banks.TryGetValue(handle, out var bank))
+                return;
+            var count = Math.Min(bytes.Length, bank.ByteLength);
+            bank.WithBytes(0, count, span =>
+            {
+                bytes.AsSpan(0, count).CopyTo(span);
+                return 0;
+            });
+        }
+    }
+
     public void Clear()
     {
         lock (gate)

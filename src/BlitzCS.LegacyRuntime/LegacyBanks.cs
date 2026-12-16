@@ -9,6 +9,15 @@ public static class LegacyBanks
 {
     private static readonly BankStore Store = new();
 
+    static LegacyBanks()
+    {
+        AppContext.SetData("__BlitzCS.BankPointerResolver",
+            (Func<int, (bool Found, byte[] Bytes, Action<byte[]> WriteBack)>)(handle =>
+                Store.TrySnapshot(handle, out var bytes)
+                    ? (true, bytes, updated => Store.TryWriteBack(handle, updated))
+                    : (false, Array.Empty<byte>(), static _ => { })));
+    }
+
     public static int CreateBank(int size = 0) => Store.CreateBank(size);
     public static void FreeBank(int bank) => Store.FreeBank(bank);
     public static int BankSize(int bank) => Store.BankSize(bank);

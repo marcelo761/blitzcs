@@ -247,6 +247,93 @@ public sealed class GenericUserLibTests : IDisposable
         Assert.Equal("42\n23\n", run.Output.Replace("\r\n", "\n", StringComparison.Ordinal));
     }
 
+    [WindowsOnlyFact]
+    public async Task DirectNativeUserLibMarshalsTypeAndBankPointersOnX64()
+    {
+        WriteBytes("ptr64.dll", NativePeFixtureBuilder.BuildX64MathDll("ptr64.dll"));
+        WriteFile("ptr64.decls", ".lib \"ptr64.dll\"\nMutatePair%(pair*)\n");
+        var legacyRuntimeAsm = typeof(BlitzCS.LegacyRuntime.LegacyBanks).Assembly.Location.Replace("\\", "\\\\");
+        var bankCatalog = WriteFile("banks.json", $$"""
+            {
+              "functions": [
+                { "name": "CreateBank", "assembly": "{{legacyRuntimeAsm}}", "type": "BlitzCS.LegacyRuntime.LegacyBanks", "method": "CreateBank", "parameters": ["Integer"], "defaults": [0], "returnType": "Integer" },
+                { "name": "PokeInt", "assembly": "{{legacyRuntimeAsm}}", "type": "BlitzCS.LegacyRuntime.LegacyBanks", "method": "PokeInt", "parameters": ["Integer", "Integer", "Integer"], "returnType": "Void" },
+                { "name": "PeekInt", "assembly": "{{legacyRuntimeAsm}}", "type": "BlitzCS.LegacyRuntime.LegacyBanks", "method": "PeekInt", "parameters": ["Integer", "Integer"], "returnType": "Integer" }
+              ]
+            }
+            """);
+        var main = WriteFile("Main.bb", """
+            Type Pair
+                Field a%, b%
+            End Type
+            p.Pair = New Pair
+            p\a = 6
+            p\b = 7
+            Print MutatePair(p)
+            Print p\a
+            Print p\b
+            bank% = CreateBank(8)
+            PokeInt bank, 0, 5
+            PokeInt bank, 4, 9
+            Print MutatePair(bank)
+            Print PeekInt(bank, 0)
+            Print PeekInt(bank, 4)
+            """);
+
+        var build = await RunCliOutOfProcess(directory, "build", main, "--externals", bankCatalog);
+        Assert.True(build.ExitCode == 0, $"build failed:{Environment.NewLine}{build.Error}{Environment.NewLine}{build.Output}");
+
+        var packageDir = Path.Combine(directory, "dist", "Main");
+        var exePath = Path.Combine(packageDir, "Main.exe");
+        var run = await RunExecutable(exePath, packageDir);
+        Assert.True(run.ExitCode == 0, $"Main.exe failed ({run.ExitCode}):{Environment.NewLine}{run.Error}");
+        Assert.Equal("13\n13\n42\n14\n14\n45\n", run.Output.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    [WindowsOnlyFact]
+    public async Task DirectNativeUserLibMarshalsTypeAndBankPointersOnX86()
+    {
+        WriteBytes("userlibs/ptr32.dll", NativePeFixtureBuilder.BuildX86MathDll("ptr32.dll"));
+        WriteFile("userlibs/ptr32.decls", ".lib \"ptr32.dll\"\nMutatePair%(pair*)\n");
+        var legacyRuntimeAsm = typeof(BlitzCS.LegacyRuntime.LegacyBanks).Assembly.Location.Replace("\\", "\\\\");
+        var bankCatalog = WriteFile("banks.json", $$"""
+            {
+              "functions": [
+                { "name": "CreateBank", "assembly": "{{legacyRuntimeAsm}}", "type": "BlitzCS.LegacyRuntime.LegacyBanks", "method": "CreateBank", "parameters": ["Integer"], "defaults": [0], "returnType": "Integer" },
+                { "name": "PokeInt", "assembly": "{{legacyRuntimeAsm}}", "type": "BlitzCS.LegacyRuntime.LegacyBanks", "method": "PokeInt", "parameters": ["Integer", "Integer", "Integer"], "returnType": "Void" },
+                { "name": "PeekInt", "assembly": "{{legacyRuntimeAsm}}", "type": "BlitzCS.LegacyRuntime.LegacyBanks", "method": "PeekInt", "parameters": ["Integer", "Integer"], "returnType": "Integer" }
+              ]
+            }
+            """);
+        var main = WriteFile("Main.bb", """
+            Type Pair
+                Field a%, b%
+            End Type
+            p.Pair = New Pair
+            p\a = 6
+            p\b = 7
+            Print MutatePair(p)
+            Print p\a
+            Print p\b
+            bank% = CreateBank(8)
+            PokeInt bank, 0, 5
+            PokeInt bank, 4, 9
+            Print MutatePair(bank)
+            Print PeekInt(bank, 0)
+            Print PeekInt(bank, 4)
+            """);
+
+        var build = await RunCliOutOfProcess(directory, "build", main, "--externals", bankCatalog);
+        Assert.True(build.ExitCode == 0, $"build failed:{Environment.NewLine}{build.Error}{Environment.NewLine}{build.Output}");
+        Assert.Contains("Win32", build.Output);
+
+        var packageDir = Path.Combine(directory, "dist", "Main");
+        var exePath = Path.Combine(packageDir, "Main.exe");
+        var run = await RunExecutable(exePath, packageDir);
+        Assert.True(run.ExitCode == 0, $"Main.exe failed ({run.ExitCode}):{Environment.NewLine}{run.Error}");
+        Assert.Equal("13\n13\n42\n14\n14\n45\n", run.Output.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(directory, recursive: true); } catch { }
@@ -269,35 +356,41 @@ public sealed class GenericUserLibTests : IDisposable
 
         public static byte[] BuildX86MathDll(string dllName)
         {
-            var code = new byte[0x40];
+            var code = new byte[0x80];
             // 0x00: DllMain (stdcall, 3 args -> ret 12): mov eax, 1; ret 12
             byte[] dllMain = [0xB8, 0x01, 0x00, 0x00, 0x00, 0xC2, 0x0C, 0x00];
             // 0x10: AddInts (stdcall, 2 args -> ret 8): mov eax, [esp+4]; add eax, [esp+8]; ret 8
             byte[] addInts = [0x8B, 0x44, 0x24, 0x04, 0x03, 0x44, 0x24, 0x08, 0xC2, 0x08, 0x00];
             // 0x20: MulAdd (stdcall, 3 args -> ret 12): mov eax, [esp+4]; imul eax, [esp+8]; add eax, [esp+12]; ret 12
             byte[] mulAdd = [0x8B, 0x44, 0x24, 0x04, 0x0F, 0xAF, 0x44, 0x24, 0x08, 0x03, 0x44, 0x24, 0x0C, 0xC2, 0x0C, 0x00];
+            // 0x40: MutatePair (stdcall, 1 ptr arg -> ret 4): [ptr] = a+b, [ptr+4] = a*b, return a+b
+            byte[] mutatePair = [0x8B, 0x4C, 0x24, 0x04, 0x8B, 0x01, 0x8B, 0x51, 0x04, 0x01, 0xD0, 0x89, 0x01, 0x29, 0xD0, 0x0F, 0xAF, 0xC2, 0x89, 0x41, 0x04, 0x8B, 0x01, 0xC2, 0x04, 0x00];
             dllMain.CopyTo(code, 0x00);
             addInts.CopyTo(code, 0x10);
             mulAdd.CopyTo(code, 0x20);
+            mutatePair.CopyTo(code, 0x40);
 
-            return BuildPe(is64Bit: false, dllName, code, [("AddInts", 0x10u), ("_MulAdd@12", 0x20u)]);
+            return BuildPe(is64Bit: false, dllName, code, [("AddInts", 0x10u), ("MutatePair", 0x40u), ("_MulAdd@12", 0x20u)]);
         }
 
         public static byte[] BuildX64MathDll(string dllName, bool includeMulAdd = true)
         {
-            var code = new byte[0x40];
+            var code = new byte[0x80];
             // 0x00: DllMain: mov eax, 1; ret
             byte[] dllMain = [0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3];
             // 0x10: AddInts(ecx, edx): mov eax, ecx; add eax, edx; ret
             byte[] addInts = [0x89, 0xC8, 0x01, 0xD0, 0xC3];
             // 0x20: MulAdd(ecx, edx, r8d): mov eax, ecx; imul eax, edx; add eax, r8d; ret
             byte[] mulAdd = [0x89, 0xC8, 0x0F, 0xAF, 0xC2, 0x44, 0x01, 0xC0, 0xC3];
+            // 0x40: MutatePair(rcx): [rcx] = a+b, [rcx+4] = a*b, return a+b
+            byte[] mutatePair = [0x8B, 0x01, 0x8B, 0x51, 0x04, 0x01, 0xD0, 0x89, 0x01, 0x29, 0xD0, 0x0F, 0xAF, 0xC2, 0x89, 0x41, 0x04, 0x8B, 0x01, 0xC3];
             dllMain.CopyTo(code, 0x00);
             addInts.CopyTo(code, 0x10);
             mulAdd.CopyTo(code, 0x20);
+            mutatePair.CopyTo(code, 0x40);
 
             var exports = includeMulAdd
-                ? new (string Name, uint CodeOffset)[] { ("AddInts", 0x10u), ("MulAdd", 0x20u) }
+                ? new (string Name, uint CodeOffset)[] { ("AddInts", 0x10u), ("MulAdd", 0x20u), ("MutatePair", 0x40u) }
                 : [("AddInts", 0x10u)];
             return BuildPe(is64Bit: true, dllName, code, exports);
         }
