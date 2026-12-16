@@ -114,6 +114,36 @@ public class ControlFlowTests
     [InlineData("If 1 Then\n<?cs module public static class X {} ?>\nEndIf")]
     public void MalformedOrInvalidControlsProduceBasicDiagnostic(string source) => Assert.Throws<BasicDiagnosticException>(() => BasicCompiler.Compile(source, "invalid.bb"));
 
+    [Fact]
+    public void FormattingAFieldReevaluatesDelimitersAndObservesNewValues()
+    {
+        const string prefix = """
+            Type Entry
+                Field label$
+            End Type
+            Global calls
+            Function Mark$()
+                calls = calls + 1
+                If calls = 5 Then Return "<"
+                Return "#"
+            End Function
+            """;
+        const string body = """
+            Local row.Entry = New Entry
+            row\label = "x"
+            For k = 1 To 4
+                If k = 4 Then row\label = "y"
+                Local label$ = Mark() + row\label + Mark() + " label"
+                If k < 3 And label <> "#x# label" Then Return 1
+                If k = 3 And label <> "<x# label" Then Return 2
+                If k = 4 And label <> "#y# label" Then Return 3
+            Next
+            If "[" + row\label + "]" <> "[y]" Then Return 4
+            Return calls
+            """;
+        Assert.Equal(8, Execute(body, prefix));
+    }
+
     private static int Execute(string body, string prefix = "")
     {
         var code = BasicCompiler.Compile($"{prefix}\nFunction TestValue()\n{body}\nEnd Function", "controls.bb");

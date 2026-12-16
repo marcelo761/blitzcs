@@ -7,6 +7,30 @@ internal static class ObjectRuntime
     internal const string Source = """
 internal abstract class __BlitzObject
 {
+    // Bounded reuse for repeated labels such as "[" + entry\label + "]".
+    // Only immutable strings are held, never BASIC objects or their handles.
+    [global::System.ThreadStatic]
+    private static (string Prefix, string Value, string Suffix, string Tail, string Result)[] labels;
+
+    internal static string FormatField(string prefix, string value, string suffix, string tail)
+    {
+        if ((long)prefix.Length + value.Length + suffix.Length + tail.Length > 256)
+            return string.Concat(prefix, value, suffix, tail);
+        var entries = labels ??= new (string, string, string, string, string)[512];
+        int start = global::System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
+        for (int probe = 0; ; probe++)
+        {
+            ref var entry = ref entries[(start + probe) & (entries.Length - 1)];
+            if (object.ReferenceEquals(entry.Value, value) && object.ReferenceEquals(entry.Prefix, prefix)
+                && object.ReferenceEquals(entry.Suffix, suffix) && object.ReferenceEquals(entry.Tail, tail))
+                return entry.Result;
+            if (entry.Value is not null && probe < 3) continue;
+            string result = string.Concat(prefix, value, suffix, tail);
+            entry = (prefix, value, suffix, tail, result);
+            return result;
+        }
+    }
+
     internal bool Alive = true;
     internal int HandleId;
     internal __BlitzObjectNode Position;

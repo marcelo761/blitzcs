@@ -281,6 +281,7 @@ internal sealed class CSharpEmitter(bool hosted)
         IrUnary { Operator: TokenKind.Abs } unary => $"global::BB.__BlitzAbs({EmitExpression(unary.Operand)})",
         IrUnary { Operator: TokenKind.Sgn } unary => $"global::BB.__BlitzSgn({EmitExpression(unary.Operand)})",
         IrUnary unary => $"unchecked(({Operator(unary.Operator)}{EmitExpression(unary.Operand)}))",
+        IrBinary { Operator: TokenKind.Plus } sum when sum.Type == ValueType.String => EmitStringSum(sum),
         IrBinary binary when Operators.IsRelation(binary.Operator) => $"({EmitComparison(EmitExpression(binary.Left), binary.Left.Type, binary.Operator, EmitExpression(binary.Right))} ? 1 : 0)",
         IrBinary binary when binary.Operator == TokenKind.Power => $"((float)System.Math.Pow({EmitExpression(binary.Left)}, {EmitExpression(binary.Right)}))",
         IrBinary binary when binary.Operator == TokenKind.Shr => $"unchecked((int)((uint){EmitExpression(binary.Left)} >> {EmitExpression(binary.Right)}))",
@@ -288,6 +289,27 @@ internal sealed class CSharpEmitter(bool hosted)
         IrBinary binary => $"unchecked(({EmitExpression(binary.Left)} {Operator(binary.Operator)} {EmitExpression(binary.Right)}))",
         _ => throw new InvalidOperationException("Unknown IR expression.")
     };
+
+    private static string EmitStringSum(IrBinary sum)
+    {
+        // Keep argument evaluation eager and in source order, including calls
+        // that produce the delimiters around an object field.
+        if (sum.Right is IrString tail && sum.Left is IrBinary { Operator: TokenKind.Plus } pair)
+        {
+            var prefix = pair.Left;
+            var field = pair.Right;
+            var suffix = "\"\"";
+            if (prefix is IrBinary { Operator: TokenKind.Plus, Right: IrField } inner && pair.Right.Type == ValueType.String)
+            {
+                prefix = inner.Left;
+                field = inner.Right;
+                suffix = EmitExpression(pair.Right);
+            }
+            if (prefix.Type == ValueType.String && field is IrField && field.Type == ValueType.String)
+                return $"global::__BlitzObject.FormatField({EmitExpression(prefix)}, {EmitExpression(field)}, {suffix}, {Quote(tail.Value)})";
+        }
+        return $"unchecked(({EmitExpression(sum.Left)} + {EmitExpression(sum.Right)}))";
+    }
 
     private static string EmitStorage(IrExpression variable) => variable switch
     {
