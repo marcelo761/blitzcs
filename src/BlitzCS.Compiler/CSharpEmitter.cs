@@ -186,6 +186,9 @@ internal sealed class CSharpEmitter(bool hosted)
                     if (hosted) output.AppendLine("        global::BlitzProgram.Stop.ThrowIfCancellationRequested();");
                     EmitStatements(output, loop.Body, sourcePath, function, returnType, ref temporary);
                     output.AppendLine("        }"); break;
+                case IrSelect selection when CanSwitchOnStrings(selection):
+                    EmitStringSwitch(output, selection, sourcePath, function, returnType, ref temporary);
+                    break;
                 case IrSelect selection:
                     var selected = $"s{temporary++}";
                     output.AppendLine($"        {{ {Primitive.CSharp(selection.Value.Type)} {selected} = {EmitExpression(selection.Value)};");
@@ -211,6 +214,48 @@ internal sealed class CSharpEmitter(bool hosted)
             output.AppendLine("#line default");
         }
         return terminated;
+    }
+
+    private static bool CanSwitchOnStrings(IrSelect selection)
+    {
+        // Preserve first-match order and evaluation of computed case values.
+        if (selection.Cases.Count < 4 || selection.Value.Type != ValueType.String) return false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return selection.Cases.All(item => item.Values.All(value =>
+            value is IrString literal && seen.Add(literal.Value)));
+    }
+
+    private void EmitStringSwitch(StringBuilder output, IrSelect selection, string sourcePath,
+        bool function, ValueType returnType, ref int temporary)
+    {
+        // Let Roslyn dispatch the ordinal literals. Put the bodies outside the
+        // switch so a BASIC Exit still breaks the surrounding loop.
+        var label = $"__select{temporary++}_";
+        output.AppendLine($"        {{ switch ({EmitExpression(selection.Value)}) {{");
+        for (int i = 0; i < selection.Cases.Count; i++)
+        {
+            var item = selection.Cases[i];
+            Map(output, item.Position, sourcePath);
+            foreach (var value in item.Values)
+                output.AppendLine($"        case {EmitExpression(value)}: goto {label}{i};");
+        }
+        output.AppendLine($"        default: goto {label}default; }}");
+        bool needsEnd = false;
+        for (int i = 0; i < selection.Cases.Count; i++)
+        {
+            output.AppendLine($"        {label}{i}: {{");
+            var body = selection.Cases[i].Body;
+            if (!EmitStatements(output, body, sourcePath, function, returnType, ref temporary)
+                && body.LastOrDefault() is not IrExit)
+            {
+                output.AppendLine($"        goto {label}end;");
+                needsEnd = true;
+            }
+            output.AppendLine("        }");
+        }
+        output.AppendLine($"        {label}default: {{");
+        EmitStatements(output, selection.Default, sourcePath, function, returnType, ref temporary);
+        output.AppendLine(needsEnd ? $"        }} {label}end: ; }}" : "        } }");
     }
 
     // JSON string escaping is also valid for the C# literals used here.

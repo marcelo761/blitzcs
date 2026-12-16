@@ -48,6 +48,56 @@ public class ControlFlowTests
     [Fact]
     public void BitwiseOperandsAreEagerAndSelectValueIsEvaluatedOnce() => Assert.Equal(42, Execute("Local x=0\nx=0 And Touch()\nSelect Touch()\nCase 1,2\nReturn count*21\nEndSelect", "Global count=0\nFunction Touch()\ncount=count+1\nReturn count\nEnd Function"));
 
+    [Fact]
+    public void StringSelectEvaluatesOnceAndExitStillLeavesTheLoop()
+    {
+        const string prefix = """
+            Global calls=0
+            Function KeyName$()
+                calls=calls+1
+                Return "open"
+            End Function
+            """;
+        Assert.Equal(42, Execute("""
+            Local result=0
+            For i=1 To 2
+                Select KeyName()
+                Case "Open"
+                    Return 1
+                Case "close"
+                    Return 2
+                Case "start","open"
+                    result=41
+                    Exit
+                Case "stop"
+                    Return 3
+                Default
+                    Return 4
+                End Select
+                Return 5
+            Next
+            Return result+calls
+            """, prefix));
+    }
+
+    [Fact]
+    public void RepeatedAndComputedStringCasesKeepFirstMatchOrder()
+    {
+        Assert.Equal(42, Execute("""
+            Select "b"
+            Case "a"
+                Return 1
+            Case "b"
+                Return 42
+            Case "b"
+                Return 2
+            Case Probe()
+                Return 3
+            EndSelect
+            Return 0
+            """, "Function Probe$()\nReturn \"b\"\nEnd Function"));
+    }
+
     [Theory]
     [InlineData("Exit")]
     [InlineData("Print 1 And Not 0")]
