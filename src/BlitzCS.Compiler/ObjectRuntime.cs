@@ -149,8 +149,10 @@ internal sealed class __BlitzObjectNode
 internal sealed class __BlitzObjectList<T> where T : __BlitzObject, new()
 {
     private __BlitzObjectNode head, tail, sweep;
+    private int deletedPositions;
     private void Unlink(__BlitzObjectNode node)
     {
+        if (node.Value is null) deletedPositions--;
         if (sweep == node) sweep = node.Next;
         if (node.Previous is null) head = node.Next; else node.Previous.Next = node.Next;
         if (node.Next is null) tail = node.Previous; else node.Next.Previous = node.Previous;
@@ -158,6 +160,10 @@ internal sealed class __BlitzObjectList<T> where T : __BlitzObject, new()
     }
     // Bounded housekeeping; a GC alone need not immediately remove position records.
     private void Maintain()
+    {
+        if (deletedPositions != 0) Sweep();
+    }
+    private void Sweep()
     {
         for (var budget = 0; budget < 2; budget++)
         {
@@ -204,7 +210,12 @@ internal sealed class __BlitzObjectList<T> where T : __BlitzObject, new()
     internal T Following(T value) { Maintain(); return Find(value.Position.Next, true); }
     internal T Preceding(T value) { Maintain(); return Find(value.Position.Previous, false); }
     internal bool EachFirst(ref T value) { value = First(); return value is not null; }
-    internal bool EachNext(ref T value) { value = Following(value); return value is not null; }
+    internal bool EachNext(ref T value)
+    {
+        // All linked positions contain a live T until the first deletion.
+        value = deletedPositions == 0 ? (T)value.Position.Next?.Value : Following(value);
+        return value is not null;
+    }
     private void DeleteValue(T value)
     {
         if (value is null || !value.Alive) return;
@@ -213,6 +224,7 @@ internal sealed class __BlitzObjectList<T> where T : __BlitzObject, new()
         value.ClearFields();
         value.Position.Deleted = new System.WeakReference<__BlitzObject>(value);
         value.Position.Value = null;
+        deletedPositions++;
     }
     internal void Delete(T value) { Maintain(); DeleteValue(value); }
     internal void DeleteEach()
