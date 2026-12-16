@@ -120,9 +120,244 @@ internal sealed class CSharpEmitter(bool hosted)
         output.AppendLine("#line default");
         for (var slot = scope.ParameterCount; slot < scope.Variables.Count; slot++)
             output.AppendLine($"        {Primitive.CSharp(scope.Variables[slot])} v{slot} = {Primitive.Default(scope.Variables[slot])};");
+        if (scope.UsesUnstructuredControlFlow)
+        {
+            EmitFlatScope(output, scope, sourcePath, function);
+            return;
+        }
         var temporary = 0;
         var terminated = EmitStatements(output, scope.Statements, sourcePath, function, scope.ReturnType, ref temporary);
         if (function && !terminated) output.AppendLine($"        return {Primitive.Default(scope.ReturnType)};");
+    }
+
+    private void EmitFlatScope(StringBuilder output, IrScope scope, string sourcePath, bool function)
+    {
+        var selectTemps = new Dictionary<IrSelect, string>(ReferenceEqualityComparer.Instance);
+        var gosubCount = 0;
+        var hasGosubReturn = false;
+
+        void Scan(IReadOnlyList<IrStatement> list)
+        {
+            foreach (var stmt in list)
+            {
+                switch (stmt)
+                {
+                    case IrGosub: gosubCount++; break;
+                    case IrGosubReturn: hasGosubReturn = true; break;
+                    case IrIf conditional:
+                        Scan(conditional.Then);
+                        Scan(conditional.Else);
+                        break;
+                    case IrWhile loop: Scan(loop.Body); break;
+                    case IrRepeat loop: Scan(loop.Body); break;
+                    case IrFor loop: Scan(loop.Body); break;
+                    case IrForEach loop: Scan(loop.Body); break;
+                    case IrSelect select:
+                        var tempName = $"__s{selectTemps.Count}";
+                        selectTemps[select] = tempName;
+                        output.AppendLine($"        {Primitive.CSharp(select.Value.Type)} {tempName} = default;");
+                        foreach (var item in select.Cases) Scan(item.Body);
+                        Scan(select.Default);
+                        break;
+                }
+            }
+        }
+
+        Scan(scope.Statements);
+        if (!function && (gosubCount > 0 || hasGosubReturn))
+            output.AppendLine("        var __gosub = new global::System.Collections.Generic.Stack<int>();");
+
+        var nextBranch = 0;
+        var nextReturn = 0;
+        var breakLabels = new Stack<string>();
+        string NewLabel(string prefix) => $"__B_{prefix}_{nextBranch++}";
+
+        void EmitFlat(IReadOnlyList<IrStatement> list)
+        {
+            foreach (var statement in list)
+            {
+                Map(output, statement.Position, sourcePath);
+                switch (statement)
+                {
+                    case IrVectorAssign assign: output.AppendLine($"        {EmitVectorAccess(assign.Target)} = {EmitExpression(assign.Value)};"); break;
+                    case IrFieldAssign assign: output.AppendLine($"        {EmitField(assign.Target)} = {EmitExpression(assign.Value)};"); break;
+                    case IrDelete delete:
+                        output.AppendLine(delete.Value is null ? $"        {ObjectList(delete.ObjectType)}.DeleteEach();" : $"        {ObjectList(delete.ObjectType)}.Delete({EmitExpression(delete.Value)});"); break;
+                    case IrInsert insert: output.AppendLine($"        {ObjectList(insert.Value.Type)}.Insert({EmitExpression(insert.Value)}, {EmitExpression(insert.Anchor)}, {(insert.Before ? "true" : "false")}, {Quote(insert.Location)});"); break;
+                    case IrForEach loop:
+                    {
+                        var bodyLabel = NewLabel("each_body");
+                        var endLabel = NewLabel("each_end");
+                        output.AppendLine($"        if (!{ObjectList(loop.ObjectType)}.EachFirst(ref {EmitStorage(loop.Target)})) goto {endLabel};");
+                        output.AppendLine($"{bodyLabel}: ;");
+                        if (hosted) output.AppendLine("        global::BlitzProgram.Stop.ThrowIfCancellationRequested();");
+                        breakLabels.Push(endLabel);
+                        EmitFlat(loop.Body);
+                        breakLabels.Pop();
+                        output.AppendLine($"        if ({ObjectList(loop.ObjectType)}.EachNext(ref {EmitStorage(loop.Target)})) goto {bodyLabel};");
+                        output.AppendLine($"{endLabel}: ;");
+                        break;
+                    }
+                    case IrPrint print: output.AppendLine($"        System.Console.WriteLine({(print.Value.Type == ValueType.Float ? $"global::BB.__BlitzString({EmitExpression(print.Value)})" : EmitExpression(print.Value))});"); break;
+                    case IrDataRead read:
+                        var readMethod = read.Target.Type == ValueType.Integer ? "ReadInteger"
+                            : read.Target.Type == ValueType.Float ? "ReadFloat" : "ReadString";
+                        output.AppendLine($"        {EmitStorage(read.Target)} = global::__BlitzData.{readMethod}({Quote(read.Location)});");
+                        break;
+                    case IrDataRestore restore: output.AppendLine($"        global::__BlitzData.Restore({restore.Index});"); break;
+                    case IrArrayAssign assign: output.AppendLine($"        {EmitArrayAccess(assign.Target)} = {EmitExpression(assign.Value)};"); break;
+                    case IrDim dim:
+                        output.AppendLine($"        {dim.Array.Storage}.Reset();");
+                        output.AppendLine($"        {dim.Array.Storage}.Dimension(new int[] {{ {string.Join(", ", dim.Bounds.Select(EmitExpression))} }}, {Quote(dim.Location)});"); break;
+                    case IrAssign assign: output.AppendLine($"        {assign.Storage} = {EmitExpression(assign.Value)};"); break;
+                    case IrCallStatement call: output.AppendLine($"        {(call.Value.Type == ValueType.String ? "_ = " : "")}{EmitExpression(call.Value)};"); break;
+                    case IrReturn ret: output.AppendLine($"        return {EmitExpression(ret.Value)};"); break;
+                    case IrCSharp code:
+                        output.AppendLine("        {");
+                        Map(output, code.Position, sourcePath);
+                        output.Append(new string(' ', code.Position.Column - 1)).AppendLine(code.Code);
+                        output.AppendLine("        }");
+                        break;
+                    case IrIf conditional:
+                    {
+                        var endLabel = NewLabel("if_end");
+                        if (conditional.Else.Count == 0)
+                        {
+                            output.AppendLine($"        if ({EmitExpression(conditional.Condition)} == 0) goto {endLabel};");
+                            EmitFlat(conditional.Then);
+                            output.AppendLine($"{endLabel}: ;");
+                        }
+                        else
+                        {
+                            var elseLabel = NewLabel("if_else");
+                            output.AppendLine($"        if ({EmitExpression(conditional.Condition)} == 0) goto {elseLabel};");
+                            EmitFlat(conditional.Then);
+                            output.AppendLine($"        goto {endLabel};");
+                            output.AppendLine($"{elseLabel}: ;");
+                            EmitFlat(conditional.Else);
+                            output.AppendLine($"{endLabel}: ;");
+                        }
+                        break;
+                    }
+                    case IrWhile loop:
+                    {
+                        var headLabel = NewLabel("while_head");
+                        var endLabel = NewLabel("while_end");
+                        output.AppendLine($"{headLabel}: ;");
+                        output.AppendLine($"        if ({EmitExpression(loop.Condition)} == 0) goto {endLabel};");
+                        if (hosted) output.AppendLine("        global::BlitzProgram.Stop.ThrowIfCancellationRequested();");
+                        breakLabels.Push(endLabel);
+                        EmitFlat(loop.Body);
+                        breakLabels.Pop();
+                        output.AppendLine($"        goto {headLabel};");
+                        output.AppendLine($"{endLabel}: ;");
+                        break;
+                    }
+                    case IrRepeat loop:
+                    {
+                        var headLabel = NewLabel("rep_head");
+                        var endLabel = NewLabel("rep_end");
+                        output.AppendLine($"{headLabel}: ;");
+                        if (hosted) output.AppendLine("        global::BlitzProgram.Stop.ThrowIfCancellationRequested();");
+                        breakLabels.Push(endLabel);
+                        EmitFlat(loop.Body);
+                        breakLabels.Pop();
+                        output.AppendLine(loop.Until is null ? $"        goto {headLabel};" : $"        if ({EmitExpression(loop.Until)} == 0) goto {headLabel};");
+                        output.AppendLine($"{endLabel}: ;");
+                        break;
+                    }
+                    case IrFor loop:
+                    {
+                        var headLabel = NewLabel("for_head");
+                        var endLabel = NewLabel("for_end");
+                        var storage = EmitStorage(loop.Variable);
+                        output.AppendLine($"        {storage} = {EmitExpression(loop.From)};");
+                        output.AppendLine($"{headLabel}: ;");
+                        output.AppendLine($"        if (!({storage} {(loop.Ascending ? "<=" : ">=")} {EmitExpression(loop.To)})) goto {endLabel};");
+                        if (hosted) output.AppendLine("        global::BlitzProgram.Stop.ThrowIfCancellationRequested();");
+                        breakLabels.Push(endLabel);
+                        EmitFlat(loop.Body);
+                        breakLabels.Pop();
+                        output.AppendLine($"        {storage} = unchecked({storage} + {EmitExpression(loop.Step)});");
+                        output.AppendLine($"        goto {headLabel};");
+                        output.AppendLine($"{endLabel}: ;");
+                        break;
+                    }
+                    case IrSelect selection:
+                    {
+                        var selected = selectTemps[selection];
+                        var defLabel = NewLabel("sel_def");
+                        var endLabel = NewLabel("sel_end");
+                        output.AppendLine($"        {selected} = {EmitExpression(selection.Value)};");
+                        var caseLabels = new string[selection.Cases.Count];
+                        for (var c = 0; c < selection.Cases.Count; c++)
+                        {
+                            var item = selection.Cases[c];
+                            caseLabels[c] = NewLabel("sel_case");
+                            Map(output, item.Position, sourcePath);
+                            var matches = item.Values.Select(value => $"({EmitComparison(selected, selection.Value.Type, TokenKind.Equal, EmitExpression(value))})");
+                            output.AppendLine($"        if ({string.Join(" || ", matches)}) goto {caseLabels[c]};");
+                        }
+                        output.AppendLine($"        goto {defLabel};");
+                        for (var c = 0; c < selection.Cases.Count; c++)
+                        {
+                            output.AppendLine($"{caseLabels[c]}: ;");
+                            EmitFlat(selection.Cases[c].Body);
+                            output.AppendLine($"        goto {endLabel};");
+                        }
+                        output.AppendLine($"{defLabel}: ;");
+                        EmitFlat(selection.Default);
+                        output.AppendLine($"{endLabel}: ;");
+                        break;
+                    }
+                    case IrExit: output.AppendLine($"        goto {breakLabels.Peek()};"); break;
+                    case IrLabel label: output.AppendLine($"__L_{label.Name}: ;"); break;
+                    case IrGoto jump:
+                        if (hosted) output.AppendLine("        global::BlitzProgram.Stop.ThrowIfCancellationRequested();");
+                        output.AppendLine($"        goto __L_{jump.Label};");
+                        break;
+                    case IrGosub callSub:
+                    {
+                        var returnId = nextReturn++;
+                        if (hosted) output.AppendLine("        global::BlitzProgram.Stop.ThrowIfCancellationRequested();");
+                        output.AppendLine($"        __gosub.Push({returnId});");
+                        output.AppendLine($"        goto __L_{callSub.Label};");
+                        output.AppendLine($"__R_{returnId}: ;");
+                        break;
+                    }
+                    case IrGosubReturn:
+                        output.AppendLine(gosubCount > 0
+                            ? "        goto __gosub_return;"
+                            : "        throw new global::System.InvalidOperationException(\"Return without Gosub.\");");
+                        break;
+                    case IrEnd:
+                        if (function && hosted) output.AppendLine("        throw new global::BlitzProgram.Finished();");
+                        else if (function) output.AppendLine($"        System.Environment.Exit(0);\n        return {Primitive.Default(scope.ReturnType)};");
+                        else output.AppendLine("        return;");
+                        break;
+                }
+                output.AppendLine("#line default");
+            }
+        }
+
+        EmitFlat(scope.Statements);
+        output.AppendLine("#line default");
+        if (function)
+        {
+            output.AppendLine($"        return {Primitive.Default(scope.ReturnType)};");
+            return;
+        }
+        output.AppendLine("        return;");
+        if (gosubCount > 0)
+        {
+            output.AppendLine("__gosub_return: ;");
+            output.AppendLine("        if (__gosub.Count == 0) throw new global::System.InvalidOperationException(\"Return without Gosub.\");");
+            output.AppendLine("        switch (__gosub.Pop()) {");
+            for (var r = 0; r < gosubCount; r++)
+                output.AppendLine($"            case {r}: goto __R_{r};");
+            output.AppendLine("            default: throw new global::System.InvalidOperationException(\"Invalid Gosub return target.\");");
+            output.AppendLine("        }");
+        }
     }
 
     private bool EmitStatements(StringBuilder output, IReadOnlyList<IrStatement> statements, string sourcePath, bool function, ValueType returnType, ref int temporary)

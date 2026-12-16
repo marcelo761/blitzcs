@@ -1,0 +1,27 @@
+{
+  "description": "BlitzCS local expectations for Goto, Gosub/Return, and scoped .label control flow. Original Blitz3D V1.118 comparison requires an adapter run.",
+  "fixtures": [
+    {
+      "name": "goto-forward-backward-and-function-scope",
+      "source": "fixtures/goto_gosub/goto_flow.bb",
+      "expected_phase": "run",
+      "expected_stdout": "good\n3\n10\n"
+    },
+    {
+      "name": "gosub-and-shared-restore-label",
+      "source": "fixtures/goto_gosub/gosub_restore.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3\n10\n20\n"
+    },
+    {
+      "name": "goto-unknown-label-error",
+      "source": "fixtures/goto_gosub/invalid_unknown_label.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "gosub-in-function-error",
+      "source": "fixtures/goto_gosub/invalid_gosub_in_function.bb",
+      "expected_phase": "compile_error"
+    }
+  ]
+}

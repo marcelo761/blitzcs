@@ -99,7 +99,7 @@ public static class BasicDependencyAnalysis
                         }
                         VisitStatements(select.Default);
                         break;
-                    case DataLabel or RestoreData or CSharp or End or Exit: break;
+                    case Label or RestoreData or Goto or Gosub or CSharp or End or Exit: break;
                     default: throw new InvalidOperationException("Unknown syntax statement.");
                 }
             }

@@ -62,7 +62,11 @@ internal sealed record IrFor(IrExpression Variable, IrExpression From, IrExpress
 internal sealed record IrCase(IReadOnlyList<IrExpression> Values, IReadOnlyList<IrStatement> Body, SourcePosition Position);
 internal sealed record IrSelect(IrExpression Value, IReadOnlyList<IrCase> Cases, IReadOnlyList<IrStatement> Default, SourcePosition At) : IrStatement(At);
 internal sealed record IrExit(SourcePosition At) : IrStatement(At);
-internal sealed record IrScope(IReadOnlyList<ValueType> Variables, int ParameterCount, IReadOnlyList<IrStatement> Statements, ValueType ReturnType);
+internal sealed record IrLabel(string Name, SourcePosition At) : IrStatement(At);
+internal sealed record IrGoto(string Label, SourcePosition At) : IrStatement(At);
+internal sealed record IrGosub(string Label, SourcePosition At) : IrStatement(At);
+internal sealed record IrGosubReturn(SourcePosition At) : IrStatement(At);
+internal sealed record IrScope(IReadOnlyList<ValueType> Variables, int ParameterCount, IReadOnlyList<IrStatement> Statements, ValueType ReturnType, bool UsesUnstructuredControlFlow = false);
 internal sealed record IrFunction(string Name, ValueType ReturnType, IrScope Scope, SourcePosition Position);
 internal sealed record IrGlobal(string Name, ValueType Type);
 internal sealed record IrArray(string Name, string Storage, ValueType Type, int Rank);
@@ -80,6 +84,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
     private CSharpBridge bridge = null!;
     private readonly Dictionary<string, IrExpression> constants = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> dataLabels = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> scopeLabels = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<IrDataValue> data = [];
     private bool usesData;
     private bool bindingConstant;
@@ -190,36 +195,133 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
 
     private void CollectData(IReadOnlyList<Statement> statements)
     {
-        foreach (var statement in statements)
+        void Walk(IReadOnlyList<Statement> body)
         {
-            if (statement is DataLabel label && !dataLabels.TryAdd(Primitive.Name(label.Name), data.Count))
-                throw Error(label.Position, $"Duplicate data label '{label.Name}'.");
-            if (statement is not DataDeclaration declaration) continue;
-            foreach (var expression in declaration.Values)
+            foreach (var statement in body)
             {
-                bindingConstant = true;
-                var value = Bind(expression);
-                bindingConstant = false;
-                if (value.Type == ValueType.Integer && Constant(value) is double integer)
-                    data.Add(new(ValueType.Integer, unchecked((int)integer), 0, null));
-                else if (value.Type == ValueType.Float && Constant(value) is double floating)
-                    data.Add(new(ValueType.Float, 0, (float)floating, null));
-                else if (value.Type == ValueType.String && ConstantText(value) is string text)
-                    data.Add(new(ValueType.String, 0, 0, text));
-                else throw Error(expression.Position, "Data expression must be a constant Integer, Float or String.");
+                switch (statement)
+                {
+                    case Label label:
+                        if (!dataLabels.TryAdd(Primitive.Name(label.Name), data.Count))
+                            throw Error(label.Position, $"Duplicate label '{label.Name}'.");
+                        break;
+                    case DataDeclaration declaration:
+                        foreach (var expression in declaration.Values)
+                        {
+                            bindingConstant = true;
+                            var value = Bind(expression);
+                            bindingConstant = false;
+                            if (value.Type == ValueType.Integer && Constant(value) is double integer)
+                                data.Add(new(ValueType.Integer, unchecked((int)integer), 0, null));
+                            else if (value.Type == ValueType.Float && Constant(value) is double floating)
+                                data.Add(new(ValueType.Float, 0, (float)floating, null));
+                            else if (value.Type == ValueType.String && ConstantText(value) is string text)
+                                data.Add(new(ValueType.String, 0, 0, text));
+                            else throw Error(expression.Position, "Data expression must be a constant Integer, Float or String.");
+                        }
+                        break;
+                    case If conditional:
+                        Walk(conditional.Then);
+                        Walk(conditional.Else);
+                        break;
+                    case While loop:
+                        Walk(loop.Body);
+                        break;
+                    case Repeat loop:
+                        Walk(loop.Body);
+                        break;
+                    case For loop:
+                        Walk(loop.Body);
+                        break;
+                    case ForEach loop:
+                        Walk(loop.Body);
+                        break;
+                    case Select selection:
+                        foreach (var item in selection.Cases)
+                            Walk(item.Body);
+                        Walk(selection.Default);
+                        break;
+                }
             }
         }
+        Walk(statements);
         bindingConstant = false;
+    }
+
+    private HashSet<string> CollectScopeLabels(IReadOnlyList<Statement> statements, bool checkDuplicates)
+    {
+        var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Walk(IReadOnlyList<Statement> body)
+        {
+            foreach (var statement in body)
+            {
+                switch (statement)
+                {
+                    case Label label:
+                        var key = Primitive.Name(label.Name).ToLowerInvariant();
+                        if (!labels.Add(key) && checkDuplicates)
+                            throw Error(label.Position, $"Duplicate label '{label.Name}'.");
+                        break;
+                    case If conditional:
+                        Walk(conditional.Then);
+                        Walk(conditional.Else);
+                        break;
+                    case While loop:
+                        Walk(loop.Body);
+                        break;
+                    case Repeat loop:
+                        Walk(loop.Body);
+                        break;
+                    case For loop:
+                        Walk(loop.Body);
+                        break;
+                    case ForEach loop:
+                        Walk(loop.Body);
+                        break;
+                    case Select selection:
+                        foreach (var item in selection.Cases)
+                            Walk(item.Body);
+                        Walk(selection.Default);
+                        break;
+                }
+            }
+        }
+        Walk(statements);
+        return labels;
+    }
+
+    private static bool ContainsUnstructuredControlFlow(IReadOnlyList<IrStatement> statements)
+    {
+        foreach (var statement in statements)
+        {
+            switch (statement)
+            {
+                case IrGoto or IrGosub or IrGosubReturn:
+                    return true;
+                case IrIf conditional when ContainsUnstructuredControlFlow(conditional.Then) || ContainsUnstructuredControlFlow(conditional.Else):
+                case IrWhile whileLoop when ContainsUnstructuredControlFlow(whileLoop.Body):
+                case IrRepeat repeatLoop when ContainsUnstructuredControlFlow(repeatLoop.Body):
+                case IrFor forLoop when ContainsUnstructuredControlFlow(forLoop.Body):
+                case IrForEach forEachLoop when ContainsUnstructuredControlFlow(forEachLoop.Body):
+                    return true;
+                case IrSelect select:
+                    if (select.Cases.Any(c => ContainsUnstructuredControlFlow(c.Body)) || ContainsUnstructuredControlFlow(select.Default))
+                        return true;
+                    break;
+            }
+        }
+        return false;
     }
 
     private IrScope BindScope(IReadOnlyList<Statement> statements, IReadOnlyList<string> parameters, ValueType returnType, bool isMain = false, SourcePosition? declaration = null)
     {
         locals = new(StringComparer.OrdinalIgnoreCase);
+        scopeLabels = CollectScopeLabels(statements, checkDuplicates: !isMain);
         foreach (var name in parameters)
             if (!locals.TryAdd(Primitive.Name(name), (locals.Count, DeclaredType(name, declaration ?? statements.FirstOrDefault()?.Position ?? new(1, 1)))))
                 throw Error(declaration ?? statements.FirstOrDefault()?.Position ?? new(1, 1), $"Duplicate parameter '{name}'.");
         var output = BindStatements(statements, returnType, isMain, 0);
-        return new(locals.Values.Select(v => v.Type).ToArray(), parameters.Count, output, returnType);
+        return new(locals.Values.Select(v => v.Type).ToArray(), parameters.Count, output, returnType, ContainsUnstructuredControlFlow(output));
     }
 
     private IReadOnlyList<IrStatement> BindStatements(IReadOnlyList<Statement> statements, ValueType returnType, bool isMain, int loopDepth)
@@ -233,7 +335,26 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                     var printed = Bind(print.Value);
                     if (printed.Type.IsObject || printed.Type.IsVector) throw Error(print.Position, "Cannot print an object reference; use its fields.");
                     output.Add(new IrPrint(printed, print.Position)); break;
-                case DataDeclaration or DataLabel: usesData = true; break;
+                case DataDeclaration: usesData = true; break;
+                case Label label:
+                    output.Add(new IrLabel(Primitive.Name(label.Name).ToLowerInvariant(), label.Position)); break;
+                case Goto jump:
+                {
+                    var targetLabel = Primitive.Name(jump.Label).ToLowerInvariant();
+                    if (!scopeLabels.Contains(targetLabel))
+                        throw Error(jump.Position, $"Unknown label '{jump.Label}'.");
+                    output.Add(new IrGoto(targetLabel, jump.Position));
+                    break;
+                }
+                case Gosub callSub:
+                {
+                    if (!isMain) throw Error(callSub.Position, "Gosub can only appear in the main program.");
+                    var targetLabel = Primitive.Name(callSub.Label).ToLowerInvariant();
+                    if (!scopeLabels.Contains(targetLabel))
+                        throw Error(callSub.Position, $"Unknown label '{callSub.Label}'.");
+                    output.Add(new IrGosub(targetLabel, callSub.Position));
+                    break;
+                }
                 case ReadData read:
                     usesData = true;
                     foreach (var targetSyntax in read.Targets)
@@ -316,7 +437,10 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                     }
                     if (initializer is not null) output.Add(new IrAssign(target, initializer, declaration.Position));
                     break;
-                case Return ret: output.Add(new IrReturn(ret.Value is null ? Default(returnType) : Convert(Bind(ret.Value), returnType, ret.Position), ret.Position)); break;
+                case Return ret:
+                    if (isMain) output.Add(new IrGosubReturn(ret.Position));
+                    else output.Add(new IrReturn(ret.Value is null ? Default(returnType) : Convert(Bind(ret.Value), returnType, ret.Position), ret.Position));
+                    break;
                 case CSharp { IsModule: false } code: output.Add(new IrCSharp(code.Code, code.Position)); break;
                 case CallStatement call: output.Add(new IrCallStatement((IrCall)Bind(call.Value, allowVoid: true), call.Position)); break;
                 case End end: output.Add(new IrEnd(end.Position)); break;

@@ -29,7 +29,7 @@ Primitive conversions, typed interop and overload selection follow the bounded
 contract in [typed-interop.md](typed-interop.md), grounded in original-source
 inspection and local execution tests. The original x87/CRT edge behavior has not
 been validated differentially. Empty-argument `Print`, binary/hexadecimal literals,
-Goto/Gosub and Data/Read/Restore remain unsupported. Nominal Type/Field objects,
+Goto/Gosub and Data/Read/Restore remained unsupported in that initial baseline (subsequently, `Data`/`Read`/`Restore` were implemented in Milestone 10, binary literals in Milestone 11, and scoped `.label`/`Goto`/`Gosub`/`Return` on 2026-12-16). Nominal Type/Field objects,
 New/Delete, ordered lists, Insert and For Each are implemented; see
 [legacy-objects.md](legacy-objects.md) for managed position lifetimes and unsupported handles.
 Arrays use intentional per-axis safety checks stronger than original debug/release

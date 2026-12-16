@@ -30,9 +30,11 @@ internal sealed record Dim(string Name, IReadOnlyList<Expression> Bounds, Source
 internal sealed record Assignment(string Name, Expression Value, SourcePosition At) : Statement(At);
 internal sealed record ConstantDeclaration(string Name, Expression Value, SourcePosition At) : Statement(At);
 internal sealed record DataDeclaration(IReadOnlyList<Expression> Values, SourcePosition At) : Statement(At);
-internal sealed record DataLabel(string Name, SourcePosition At) : Statement(At);
+internal sealed record Label(string Name, SourcePosition At) : Statement(At);
 internal sealed record ReadData(IReadOnlyList<Expression> Targets, SourcePosition At) : Statement(At);
 internal sealed record RestoreData(string? Label, SourcePosition At) : Statement(At);
+internal sealed record Goto(string Label, SourcePosition At) : Statement(At);
+internal sealed record Gosub(string Label, SourcePosition At) : Statement(At);
 internal sealed record Declaration(string Name, Expression? Value, bool IsGlobal, SourcePosition At, Expression? Bound = null) : Statement(At);
 internal sealed record Function(string Name, IReadOnlyList<string> Parameters, IReadOnlyList<Expression?> Defaults, IReadOnlyList<Statement> Body, SourcePosition At) : Statement(At);
 internal sealed record Return(Expression? Value, SourcePosition At) : Statement(At);
@@ -247,10 +249,9 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
             else if (Current.Kind == TokenKind.Dot)
             {
                 var dot = Take();
-                if (!topLevel) throw Error(dot, "Data labels can only appear in the main program.");
                 var name = ParseName();
-                if (Primitive.Tagged(name.Text)) throw Error(name, "Data label cannot have a suffix.");
-                statements.Add(new DataLabel(name.Text, dot.Position));
+                if (Primitive.Tagged(name.Text)) throw Error(name, "Label cannot have a suffix.");
+                statements.Add(new Label(name.Text, dot.Position));
             }
             else
             {
@@ -336,10 +337,33 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
                             throw Error(Current, "Restore accepts only a data label.");
                         statements.Add(new RestoreData(label, first.Position)); break;
                     case "end": statements.Add(new End(first.Position)); break;
-                    case "return":
-                        if (!inFunction) throw Error(first, "Return requires a Function.");
-                        statements.Add(new Return(Current.Kind is TokenKind.Separator or TokenKind.Eof || Keyword is "else" or "elseif" ? null : ParseExpression(), first.Position));
+                    case "goto":
+                    {
+                        var target = ParseName();
+                        if (Primitive.Tagged(target.Text)) throw Error(target, "Goto label cannot have a suffix.");
+                        statements.Add(new Goto(target.Text, first.Position));
                         break;
+                    }
+                    case "gosub":
+                    {
+                        if (inFunction) throw Error(first, "Gosub can only appear in the main program.");
+                        var target = ParseName();
+                        if (Primitive.Tagged(target.Text)) throw Error(target, "Gosub label cannot have a suffix.");
+                        statements.Add(new Gosub(target.Text, first.Position));
+                        break;
+                    }
+                    case "return":
+                    {
+                        var hasValue = !(Current.Kind is TokenKind.Separator or TokenKind.Eof || Keyword is "else" or "elseif" or "endif");
+                        if (!inFunction)
+                        {
+                            if (hasValue) throw Error(first, "Main program cannot return a value.");
+                            statements.Add(new Return(null, first.Position));
+                            break;
+                        }
+                        statements.Add(new Return(hasValue ? ParseExpression() : null, first.Position));
+                        break;
+                    }
                     case "exit": statements.Add(new Exit(first.Position)); break;
                     case "if": statements.Add(ParseIf(inFunction, first)); break;
                     case "while":
