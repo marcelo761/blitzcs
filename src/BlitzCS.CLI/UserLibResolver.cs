@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Reflection.PortableExecutable;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using BlitzCS.BinaryCompiler;
 using BlitzCS.BinaryCompiler.Runtime;
@@ -19,25 +21,142 @@ internal sealed record UserLibFunctionDeclaration(
     int Line,
     IReadOnlyList<bool>? PointerParameters = null,
     bool IsWin32SystemDll = false,
-    string? Win32SystemDllName = null);
+    string? Win32SystemDllName = null,
+    IReadOnlyList<object>? Defaults = null,
+    bool LibraryExists = true,
+    bool IsAutoDiscovered = false);
 
 internal static partial class UserLibResolver
 {
+    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+
     private static readonly HashSet<string> Win32SystemDllNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "user32.dll", "kernel32.dll", "gdi32.dll", "advapi32.dll", "winmm.dll", "ole32.dll", "wsock32.dll", "ws2_32.dll"
+        "user32.dll", "kernel32.dll", "gdi32.dll", "advapi32.dll", "winmm.dll", "ole32.dll", "wsock32.dll", "ws2_32.dll",
+        "shell32.dll", "comdlg32.dll", "version.dll", "oleaut32.dll", "shlwapi.dll", "imm32.dll", "ntdll.dll"
     };
 
     [GeneratedRegex(@"^\.lib\s+""([^""]*)""\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LibDirectiveRegex();
 
-    [GeneratedRegex(@"^([A-Za-z_][A-Za-z0-9_]*)([%#$]?)\s*\(([^)]*)\)\s*(?::\s*""([^""]+)"")?\s*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([A-Za-z_][A-Za-z0-9_]*)([%#$]?)\s*\((.*)\)\s*(?::\s*""([^""]+)"")?\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex FunctionDeclRegex();
 
-    [GeneratedRegex(@"^\s*([A-Za-z_][A-Za-z0-9_]*)([%#$*]?)\s*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*([A-Za-z_][A-Za-z0-9_]*)([%#$]?)(\*?)(?:\s*=\s*(.+?))?\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex ParameterDeclRegex();
 
-    internal static IReadOnlyList<UserLibFunctionDeclaration> ParseDeclsFile(string declsPath, string fallbackLibraryDirectory)
+    internal static IReadOnlyList<string> DiscoverDeclsFiles(string sourcePath, IEnumerable<string>? excludedPaths = null)
+    {
+        var programDirectory = Path.GetDirectoryName(Path.GetFullPath(sourcePath))!;
+        var excluded = new HashSet<string>(
+            (excludedPaths ?? []).Select(Path.GetFullPath),
+            PathComparer);
+        var seen = new HashSet<string>(excluded, PathComparer);
+        var discovered = new List<string>();
+
+        var directories = new[]
+        {
+            programDirectory,
+            Path.Combine(programDirectory, "userlibs"),
+            Path.Combine(AppContext.BaseDirectory, "userlibs")
+        };
+
+        foreach (var directory in directories)
+        {
+            if (!Directory.Exists(directory))
+                continue;
+
+            var files = Directory.EnumerateFiles(directory, "*.decls", SearchOption.TopDirectoryOnly)
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(path => path, StringComparer.Ordinal);
+            foreach (var file in files)
+            {
+                var fullPath = Path.GetFullPath(file);
+                if (seen.Add(fullPath))
+                    discovered.Add(fullPath);
+            }
+        }
+
+        return discovered;
+    }
+
+    internal static string? InspectUserLibTarget(
+        IReadOnlyList<string> declsPaths,
+        string programDirectory,
+        string? requestedTarget,
+        TextWriter noticeOutput)
+    {
+        if (declsPaths.Count == 0)
+            return requestedTarget;
+
+        var existingLibraries = new HashSet<string>(PathComparer);
+        foreach (var declsPath in declsPaths)
+        {
+            foreach (var decl in ParseDeclsFile(declsPath, programDirectory, programDirectory, isAutoDiscovered: true))
+            {
+                if (!decl.IsWin32SystemDll && decl.LibraryExists)
+                    existingLibraries.Add(decl.LibraryPath);
+            }
+        }
+
+        if (existingLibraries.Count == 0)
+            return requestedTarget;
+
+        var x86 = new List<string>();
+        var x64 = new List<string>();
+        var other = new List<(string FileName, string Description)>();
+
+        foreach (var libraryPath in existingLibraries.OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+        {
+            var inspected = TargetCapabilities.InspectBinary(libraryPath);
+            var fileName = Path.GetFileName(libraryPath);
+            switch (inspected.Format)
+            {
+                case BinaryModuleFormat.Pe32X86:
+                    x86.Add(fileName);
+                    break;
+                case BinaryModuleFormat.Pe32PlusX64:
+                    x64.Add(fileName);
+                    break;
+                default:
+                    other.Add((fileName, inspected.Description));
+                    break;
+            }
+        }
+
+        if (x86.Count > 0 && x64.Count > 0)
+        {
+            throw new ArgumentException(
+                $"Conflicting userlib architectures: cannot combine 32-bit PE32 x86 ({string.Join(", ", x86)}) with 64-bit PE32+ x64 ({string.Join(", ", x64)}). All native userlib DLLs must target the same architecture.");
+        }
+
+        CompilationTarget? explicitTarget = requestedTarget is null ? null : TargetCapabilities.ParseTarget(requestedTarget);
+        if (other.Count > 0 && (explicitTarget is null || explicitTarget.Value.IsWindows()))
+        {
+            var (fileName, description) = other[0];
+            throw new ArgumentException($"Userlib '{fileName}' has unsupported native format '{description}' for Windows.");
+        }
+
+        if (requestedTarget is not null)
+            return requestedTarget;
+
+        if (x86.Count > 0)
+        {
+            noticeOutput.WriteLine(
+                $"info: auto-selected target Win32 (windows-x86) because all native userlib DLLs are 32-bit PE32 x86 ({string.Join(", ", x86)}).");
+            return CompilationTarget.Win32.CanonicalName();
+        }
+
+        return null;
+    }
+
+    internal static IReadOnlyList<UserLibFunctionDeclaration> ParseDeclsFile(
+        string declsPath,
+        string fallbackLibraryDirectory,
+        string? programDirectory = null,
+        bool isAutoDiscovered = false)
     {
         declsPath = Path.GetFullPath(declsPath);
         if (!File.Exists(declsPath))
@@ -49,6 +168,7 @@ internal static partial class UserLibResolver
         var ignoreCurrentLib = false;
         var currentIsWin32Sys = false;
         string? currentWin32SysName = null;
+        var currentLibraryExists = false;
 
         var lines = File.ReadAllLines(declsPath, Encoding.Latin1);
         for (var i = 0; i < lines.Length; i++)
@@ -67,35 +187,54 @@ internal static partial class UserLibResolver
                     currentLibraryPath = null;
                     currentIsWin32Sys = false;
                     currentWin32SysName = null;
+                    currentLibraryExists = false;
                     continue;
                 }
 
                 ignoreCurrentLib = false;
-                var candidateInDeclsDir = Path.GetFullPath(libName, declsDirectory);
-                var candidateInCatalogDir = Path.GetFullPath(libName, fallbackLibraryDirectory);
+                var normalizedLib = libName.Replace('\\', Path.DirectorySeparatorChar);
+                var hasDirectory = libName.Contains('/') || libName.Contains('\\');
+                var libFileName = Path.GetFileName(normalizedLib);
+                var candidateInDeclsDir = Path.GetFullPath(normalizedLib, declsDirectory);
+                var candidateInProgramDir = programDirectory is not null
+                    ? Path.GetFullPath(normalizedLib, programDirectory)
+                    : null;
+                var candidateInCatalogDir = Path.GetFullPath(normalizedLib, fallbackLibraryDirectory);
+
                 if (File.Exists(candidateInDeclsDir))
                 {
                     currentLibraryPath = candidateInDeclsDir;
                     currentIsWin32Sys = false;
                     currentWin32SysName = null;
+                    currentLibraryExists = true;
+                }
+                else if (candidateInProgramDir is not null && File.Exists(candidateInProgramDir))
+                {
+                    currentLibraryPath = candidateInProgramDir;
+                    currentIsWin32Sys = false;
+                    currentWin32SysName = null;
+                    currentLibraryExists = true;
                 }
                 else if (File.Exists(candidateInCatalogDir))
                 {
                     currentLibraryPath = candidateInCatalogDir;
                     currentIsWin32Sys = false;
                     currentWin32SysName = null;
+                    currentLibraryExists = true;
                 }
-                else if (Win32SystemDllNames.Contains(libName))
+                else if (!hasDirectory && Win32SystemDllNames.Contains(libFileName))
                 {
                     currentLibraryPath = libName;
                     currentIsWin32Sys = true;
                     currentWin32SysName = libName;
+                    currentLibraryExists = true;
                 }
                 else
                 {
-                    currentLibraryPath = candidateInCatalogDir;
+                    currentLibraryPath = isAutoDiscovered ? candidateInDeclsDir : candidateInCatalogDir;
                     currentIsWin32Sys = false;
                     currentWin32SysName = null;
+                    currentLibraryExists = false;
                 }
                 continue;
             }
@@ -126,24 +265,42 @@ internal static partial class UserLibResolver
 
             var paramTypes = new List<ExternalValueType>();
             var pointerFlags = new List<bool>();
+            var defaultValues = new List<object>();
+            var hasOptional = false;
             if (!string.IsNullOrWhiteSpace(rawParams))
             {
-                foreach (var part in rawParams.Split(','))
+                foreach (var part in SplitParameters(rawParams))
                 {
                     var paramMatch = ParameterDeclRegex().Match(part);
                     if (!paramMatch.Success)
                         throw new ArgumentException($"{declsPath}({i + 1}): unsupported parameter '{part.Trim()}' in '{basicName}'.");
 
                     var paramTag = paramMatch.Groups[2].Value;
-                    var isPointer = paramTag == "*";
-                    pointerFlags.Add(isPointer);
-                    paramTypes.Add(paramTag switch
+                    var isPointer = paramMatch.Groups[3].Value == "*";
+                    var paramType = paramTag switch
                     {
-                        "%" or "" or "*" => ExternalValueType.Integer,
+                        "%" or "" => ExternalValueType.Integer,
                         "#" => ExternalValueType.Float,
                         "$" => ExternalValueType.String,
                         _ => throw new ArgumentException($"{declsPath}({i + 1}): unsupported parameter tag '{paramTag}' in '{basicName}'.")
-                    });
+                    };
+                    if (isPointer)
+                        paramType = ExternalValueType.Integer;
+
+                    if (paramMatch.Groups[4].Success)
+                    {
+                        if (isPointer)
+                            throw new ArgumentException($"{declsPath}({i + 1}): pointer parameters cannot declare defaults on '{basicName}'.");
+                        hasOptional = true;
+                        defaultValues.Add(ParseDefaultValue(paramMatch.Groups[4].Value, paramType, declsPath, i + 1));
+                    }
+                    else if (hasOptional)
+                    {
+                        throw new ArgumentException($"{declsPath}({i + 1}): optional parameters must be trailing on '{basicName}'.");
+                    }
+
+                    pointerFlags.Add(isPointer);
+                    paramTypes.Add(paramType);
                 }
             }
 
@@ -157,7 +314,10 @@ internal static partial class UserLibResolver
                 i + 1,
                 PointerParameters: pointerFlags.Any(p => p) ? pointerFlags : null,
                 IsWin32SystemDll: currentIsWin32Sys,
-                Win32SystemDllName: currentWin32SysName));
+                Win32SystemDllName: currentWin32SysName,
+                Defaults: defaultValues.Count > 0 ? defaultValues : null,
+                LibraryExists: currentLibraryExists,
+                IsAutoDiscovered: isAutoDiscovered));
         }
 
         return results;
@@ -213,12 +373,23 @@ internal static partial class UserLibResolver
             source.AppendLine($"    private static readonly global::BlitzCS.BinaryCompiler.Runtime.NativeBlitzCommandLibrary NativeLibrary = global::BlitzCS.BinaryCompiler.Runtime.NativeBlitzCommandLibrary.For(typeof(DirectUserLibs).Assembly, \"{Escape(Path.GetFileName(nativeRuntimeFileName))}\", \"{Escape(nativeRuntimeSha256!)}\");");
         }
 
+        var exportCache = new Dictionary<string, IReadOnlyList<string>?>(PathComparer);
         for (var i = 0; i < declarations.Count; i++)
         {
             var decl = declarations[i];
             var dllName = Escape(Path.GetFileName(decl.LibraryPath));
-            var entryPoint = Escape(decl.ExportName);
-            var convention = decl.ExportName.StartsWith('_') && decl.ExportName.Contains('@')
+            IReadOnlyList<string>? exports = null;
+            if (!decl.IsWin32SystemDll && decl.LibraryExists)
+            {
+                if (!exportCache.TryGetValue(decl.LibraryPath, out exports))
+                {
+                    exports = TryReadPeExportNames(decl.LibraryPath);
+                    exportCache[decl.LibraryPath] = exports;
+                }
+            }
+            var (resolvedEntry, exactSpelling) = ResolvePeExportName(decl.ExportName, exports);
+            var entryPoint = Escape(resolvedEntry);
+            var convention = resolvedEntry.StartsWith('_') && resolvedEntry.Contains('@')
                 ? "CallingConvention.StdCall"
                 : "CallingConvention.Winapi";
             var returnType = CsType(decl.ReturnType);
@@ -228,7 +399,7 @@ internal static partial class UserLibResolver
                     : $"{CsType(t)} a{idx}"));
             var argList = string.Join(", ", decl.ParameterTypes.Select((_, idx) => $"a{idx}"));
 
-            source.AppendLine($"    [DllImport(\"{dllName}\", EntryPoint = \"{entryPoint}\", CallingConvention = {convention}, ExactSpelling = false, CharSet = CharSet.Ansi)]");
+            source.AppendLine($"    [DllImport(\"{dllName}\", EntryPoint = \"{entryPoint}\", CallingConvention = {convention}, ExactSpelling = {(exactSpelling ? "true" : "false")}, CharSet = CharSet.Ansi)]");
             if (decl.ReturnType == ExternalValueType.String)
                 source.AppendLine("    [return: MarshalAs(UnmanagedType.LPStr)]");
             source.AppendLine($"    private static extern {returnType} PInvoke_{i}({paramList});");
@@ -268,6 +439,123 @@ internal static partial class UserLibResolver
 
         source.AppendLine("}");
         return source.ToString();
+    }
+
+    private static (string EntryPoint, bool ExactSpelling) ResolvePeExportName(
+        string requested,
+        IReadOnlyList<string>? exports)
+    {
+        if (exports is null || exports.Count == 0)
+            return (requested, false);
+
+        if (exports.Any(name => string.Equals(name, requested, StringComparison.Ordinal)))
+            return (requested, true);
+
+        var decorated = exports.Where(name =>
+            string.Equals(name, "_" + requested, StringComparison.Ordinal)
+            || name.StartsWith("_" + requested + "@", StringComparison.Ordinal)
+            || name.StartsWith(requested + "@", StringComparison.Ordinal)).ToArray();
+
+        if (decorated.Length == 1)
+            return (decorated[0], true);
+
+        return (requested, false);
+    }
+
+    internal static IReadOnlyList<string>? TryReadPeExportNames(string libraryPath)
+    {
+        try
+        {
+            var bytes = File.ReadAllBytes(libraryPath);
+            using var stream = new MemoryStream(bytes, writable: false);
+            using var pe = new PEReader(stream);
+            var exportDirectory = pe.PEHeaders.PEHeader?.ExportTableDirectory ?? default;
+            if (exportDirectory.RelativeVirtualAddress == 0 || exportDirectory.Size < 40)
+                return null;
+            if (!TryRvaToFileOffset(pe.PEHeaders, exportDirectory.RelativeVirtualAddress, out var exportOffset)
+                || exportOffset + 40 > bytes.Length)
+                return null;
+
+            var numberOfNames = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(exportOffset + 24, 4));
+            var namesTableRva = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(exportOffset + 32, 4));
+            if (numberOfNames <= 0 || namesTableRva == 0
+                || !TryRvaToFileOffset(pe.PEHeaders, namesTableRva, out var namesTableOffset)
+                || namesTableOffset + (long)numberOfNames * 4 > bytes.Length)
+                return null;
+
+            var names = new List<string>(numberOfNames);
+            for (var i = 0; i < numberOfNames; i++)
+            {
+                var nameRva = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(namesTableOffset + i * 4, 4));
+                if (!TryRvaToFileOffset(pe.PEHeaders, nameRva, out var nameOffset))
+                    continue;
+                var end = nameOffset;
+                while (end < bytes.Length && bytes[end] != 0)
+                    end++;
+                if (end > nameOffset)
+                    names.Add(Encoding.ASCII.GetString(bytes, nameOffset, end - nameOffset));
+            }
+            return names;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or BadImageFormatException)
+        {
+            return null;
+        }
+    }
+
+    private static bool TryRvaToFileOffset(PEHeaders headers, int rva, out int offset)
+    {
+        foreach (var section in headers.SectionHeaders)
+        {
+            var size = Math.Max(section.VirtualSize, section.SizeOfRawData);
+            if (rva >= section.VirtualAddress && rva < section.VirtualAddress + size)
+            {
+                offset = section.PointerToRawData + (rva - section.VirtualAddress);
+                return offset >= 0;
+            }
+        }
+        offset = 0;
+        return false;
+    }
+
+    private static IEnumerable<string> SplitParameters(string rawParams)
+    {
+        var start = 0;
+        var inQuotes = false;
+        for (var i = 0; i < rawParams.Length; i++)
+        {
+            if (rawParams[i] == '"')
+            {
+                inQuotes = !inQuotes;
+            }
+            else if (rawParams[i] == ',' && !inQuotes)
+            {
+                yield return rawParams[start..i];
+                start = i + 1;
+            }
+        }
+        yield return rawParams[start..];
+    }
+
+    private static object ParseDefaultValue(string raw, ExternalValueType type, string declsPath, int line)
+    {
+        var trimmed = raw.Trim();
+        switch (type)
+        {
+            case ExternalValueType.Integer:
+                if (int.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var intValue))
+                    return intValue;
+                break;
+            case ExternalValueType.Float:
+                if (float.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var floatValue) && float.IsFinite(floatValue))
+                    return floatValue;
+                break;
+            case ExternalValueType.String:
+                if (trimmed.Length >= 2 && trimmed[0] == '"' && trimmed[^1] == '"')
+                    return trimmed[1..^1].Replace("\"\"", "\"");
+                break;
+        }
+        throw new ArgumentException($"{declsPath}({line}): unsupported {type} default '{trimmed}'.");
     }
 
     private static string StripComment(string line)

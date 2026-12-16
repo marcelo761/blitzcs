@@ -78,14 +78,19 @@ public static class CliApplication
                 output.WriteLine("Syntax validated; semantics, external binding and assembly emission were not checked.");
                 return 0;
             }
+            var programDirectory = Path.GetDirectoryName(sourcePath)!;
+            var excludedDecls = ExternalCatalog.CollectReferencedDeclsPaths(externalPaths);
+            var autoDecls = UserLibResolver.DiscoverDeclsFiles(sourcePath, excludedDecls);
+            target = UserLibResolver.InspectUserLibTarget(autoDecls, programDirectory, target, dependencyAudit ? error : output);
+
             // Look only beside this CLI installation. Explicit catalogs always win.
             if (externalPaths.Count == 0 && (packageBuild || semanticsOnly || dependencyAudit)
                 && RuntimeCatalogSelector.FindBundled(AppContext.BaseDirectory, target) is { } bundled)
                 externalPaths.Add(bundled);
             if (semanticsOnly || dependencyAudit)
             {
-                using var semanticCatalog = externalPaths.Count > 0
-                    ? ExternalCatalog.LoadMany(externalPaths, target)
+                using var semanticCatalog = externalPaths.Count > 0 || autoDecls.Count > 0
+                    ? ExternalCatalog.LoadMany(externalPaths, target, autoUserLibDecls: autoDecls, programDirectory: programDirectory)
                     : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
                 if (dependencyAudit || tracePath is not null)
                 {
@@ -102,8 +107,8 @@ public static class CliApplication
             {
                 // Application and translated native code must always agree about the runtime target.
                 var applicationTarget = target is null ? CompilationTarget.Win64 : TargetCapabilities.ParseTarget(target);
-                using var packageCatalog = externalPaths.Count > 0
-                    ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: true)
+                using var packageCatalog = externalPaths.Count > 0 || autoDecls.Count > 0
+                    ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: true, autoUserLibDecls: autoDecls, programDirectory: programDirectory)
                     : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
                 if (tracePath is not null) _ = DependencyResolutionReport.Create(File.ReadAllText(sourcePath),sourcePath,packageCatalog,tracePath,assets);
                 var code = BasicCompiler.Compile(File.ReadAllText(sourcePath), sourcePath, packageCatalog.Functions, out var inputs);
@@ -121,8 +126,8 @@ public static class CliApplication
             if (packageOutput is not null || assets is not null || graphical)
                 throw new ArgumentException("--assets and --gui require an application package build.");
             var outputPath = Path.GetFullPath(args[3]);
-            using var catalog = externalPaths.Count > 0
-                ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: false)
+            using var catalog = externalPaths.Count > 0 || autoDecls.Count > 0
+                ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: false, autoUserLibDecls: autoDecls, programDirectory: programDirectory)
                 : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
             if (tracePath is not null) _ = DependencyResolutionReport.Create(File.ReadAllText(sourcePath),sourcePath,catalog,tracePath);
             if (target is not null)
@@ -226,14 +231,21 @@ public static class CliApplication
             if (!fullPath.EndsWith(".bb", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Input must have the .bb or .dll extension.");
 
-            using var catalog = externalPaths.Count > 0
-                ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: false)
+            var programDirectory = Path.GetDirectoryName(fullPath)!;
+            var excludedDecls = ExternalCatalog.CollectReferencedDeclsPaths(externalPaths);
+            var autoDecls = UserLibResolver.DiscoverDeclsFiles(fullPath, excludedDecls);
+            target = UserLibResolver.InspectUserLibTarget(autoDecls, programDirectory, target, error);
+
+            using var catalog = externalPaths.Count > 0 || autoDecls.Count > 0
+                ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: false, autoUserLibDecls: autoDecls, programDirectory: programDirectory)
                 : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
             if (target is not null)
             {
                 var explicitTarget = TargetCapabilities.ParseTarget(target);
                 foreach (var native in catalog.NativeLibraries.Except(catalog.BinaryLibraries ?? []))
                     TargetCapabilities.ValidateNativeLibrary(native, explicitTarget);
+                if (!explicitTarget.Is64Bit() && Environment.Is64BitProcess && catalog.NativeLibraries.Count > 0)
+                    throw new InvalidOperationException("Cannot execute a 32-bit native userlib in-memory inside the 64-bit CLI host; run 'blitzcs build <source.bb>' to build a 32-bit package.");
             }
             return InMemoryProgramRunner.RunSource(fullPath, catalog, combinedArgs, error);
         }

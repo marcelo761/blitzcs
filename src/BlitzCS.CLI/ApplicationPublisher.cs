@@ -117,7 +117,7 @@ internal static class ApplicationPublisher
                 throw new InvalidOperationException($".NET SDK publishing failed ({process.ExitCode}). Install the .NET 10 SDK and restore access to the target runtime packs.{Environment.NewLine}{stdout.Result}{stderr.Result}");
             File.Copy(assemblyPath, Path.Combine(package, name + ".dll"), overwrite: true);
             File.Copy(Path.ChangeExtension(assemblyPath, ".pdb"), Path.Combine(package, name + ".pdb"), overwrite: true);
-            if (windows) PrecompileGameAssembly(Path.Combine(package, name + ".dll"), package, workspace, error);
+            if (windows) PrecompileGameAssembly(Path.Combine(package, name + ".dll"), package, workspace, target, error);
             if (assets is not null)
             {
                 var packagedNames = new HashSet<string>(Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
@@ -168,7 +168,7 @@ internal static class ApplicationPublisher
     /// Roslyn assembly is copied over it. Skipped when the crossgen2 pack is not
     /// in the local NuGet cache; failures keep the IL-only assembly.
     /// </summary>
-    internal static void PrecompileGameAssembly(string assembly, string package, string workspace, TextWriter error)
+    internal static void PrecompileGameAssembly(string assembly, string package, string workspace, CompilationTarget target, TextWriter error)
     {
         try
         {
@@ -185,7 +185,7 @@ internal static class ApplicationPublisher
             var output = Path.Combine(workspace, "r2r-" + Path.GetFileName(assembly));
             var start = new ProcessStartInfo(tool) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
             foreach (var arg in new[] { assembly, "-o", output, "-r", Path.Combine(package, "*.dll"),
-                         "--targetos", "windows", "--targetarch", "x64", "-O" })
+                         "--targetos", "windows", "--targetarch", target.Is64Bit() ? "x64" : "x86", "-O" })
                 start.ArgumentList.Add(arg);
             using var process = Process.Start(start)!;
             var stdout = process.StandardOutput.ReadToEndAsync();

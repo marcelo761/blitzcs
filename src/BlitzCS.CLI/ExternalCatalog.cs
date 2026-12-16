@@ -18,7 +18,75 @@ internal static class ExternalCatalog
     internal static ExternalCatalogResult Load(string catalogPath, string? target = null, bool isPackageBuild = false) =>
         LoadMany([catalogPath], target, isPackageBuild);
 
-    internal static ExternalCatalogResult LoadMany(IEnumerable<string> paths, string? target = null, bool isPackageBuild = false)
+    internal static IReadOnlyList<string> CollectReferencedDeclsPaths(IEnumerable<string> paths)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var visited = new HashSet<string>(comparer);
+        var decls = new List<string>();
+        foreach (var raw in paths)
+            Visit(Path.GetFullPath(raw));
+        return decls;
+
+        void Visit(string fullPath)
+        {
+            if (!visited.Add(fullPath) || !File.Exists(fullPath))
+                return;
+            if (Path.GetExtension(fullPath).Equals(".decls", StringComparison.OrdinalIgnoreCase))
+            {
+                decls.Add(fullPath);
+                return;
+            }
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(fullPath));
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object || root.TryGetProperty("runtimeTargets", out _))
+                    return;
+                var dir = Path.GetDirectoryName(fullPath)!;
+                if (root.TryGetProperty("profiles", out var profiles) && profiles.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var p in profiles.EnumerateArray())
+                        if (p.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(p.GetString()))
+                            Visit(ExternalCatalogDocument.ResolvePath(p.GetString()!, dir));
+                }
+                if (root.TryGetProperty("declarations", out var declarations) && declarations.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var d in declarations.EnumerateArray())
+                    {
+                        if (d.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(d.GetString()))
+                            continue;
+                        var resolved = ExternalCatalogDocument.ResolvePath(d.GetString()!, dir);
+                        if (Directory.Exists(resolved))
+                        {
+                            foreach (var file in Directory.EnumerateFiles(resolved, "*", SearchOption.AllDirectories))
+                                if (Path.GetExtension(file).Equals(".decls", StringComparison.OrdinalIgnoreCase))
+                                    Visit(file);
+                        }
+                        else if (Path.GetExtension(resolved).Equals(".decls", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Visit(resolved);
+                        }
+                    }
+                }
+                if (root.TryGetProperty("userlibs", out var userlibs) && userlibs.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var u in userlibs.EnumerateArray())
+                        if (u.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(u.GetString()))
+                            Visit(Path.GetFullPath(u.GetString()!, dir));
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+            {
+            }
+        }
+    }
+
+    internal static ExternalCatalogResult LoadMany(
+        IEnumerable<string> paths,
+        string? target = null,
+        bool isPackageBuild = false,
+        IReadOnlyList<string>? autoUserLibDecls = null,
+        string? programDirectory = null)
     {
         // A runtimeTargets manifest selects one concrete catalog per requested target before profiles are composed;
         // historical .decls inputs are not manifests and are read directly by the document composer.
@@ -26,11 +94,13 @@ internal static class ExternalCatalog
             ? new RuntimeCatalogSelection(Path.GetFullPath(path), [Path.GetFullPath(path)])
             : RuntimeCatalogSelector.Resolve(path, target)).ToArray();
         var catalogPaths = selections.Select(selection => selection.CatalogPath).ToArray();
-        var catalogPath = catalogPaths[0];
         var document = ExternalCatalogDocument.ReadMany(catalogPaths);
         var root = document.Root;
-        var inputPaths = selections.SelectMany(selection => selection.CatalogInputs).Concat(document.InputPaths)
-            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToArray();
+        var catalogDirectory = catalogPaths.Length > 0
+            ? Path.GetDirectoryName(catalogPaths[0])!
+            : (programDirectory ?? Environment.CurrentDirectory);
+        var inputPathList = selections.SelectMany(selection => selection.CatalogInputs).Concat(document.InputPaths)
+            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToList();
         var functions = new List<ExternalFunction>();
         var signatures = new List<ExternalFunctionSignature>();
         var resolutions = new List<ExternalResolution>();
@@ -39,7 +109,7 @@ internal static class ExternalCatalog
             && libraries.ValueKind != JsonValueKind.Null
             ? libraries.EnumerateArray().Select(item => Path.GetFullPath(
                 item.GetString() ?? throw new ArgumentException("External catalog 'nativeLibraries' entries cannot be null."),
-                Path.GetDirectoryName(catalogPath)!)).ToArray()
+                catalogDirectory)).ToArray()
             : [];
         var binaryProfile = root.TryGetProperty("binaryProfile", out var profile) && profile.ValueKind == JsonValueKind.String
             ? profile.GetString() : null;
@@ -52,19 +122,25 @@ internal static class ExternalCatalog
             ? b3dElement.GetString() : null;
         if (blitz3dRuntime is not null)
         {
-            blitz3dRuntime = Path.GetFullPath(blitz3dRuntime, Path.GetDirectoryName(catalogPath)!);
+            blitz3dRuntime = Path.GetFullPath(blitz3dRuntime, catalogDirectory);
             if (!File.Exists(blitz3dRuntime))
                 throw new FileNotFoundException($"Blitz3D runtime library '{blitz3dRuntime}' does not exist.", blitz3dRuntime);
         }
         string Read(JsonElement item, string key) => item.GetProperty(key).GetString()
             ?? throw new ArgumentException($"External catalog '{key}' cannot be null.");
-        var catalogDirectory = Path.GetDirectoryName(catalogPath)!;
         var explicitNames = new HashSet<string>(
             items.Select(item => Read(item, "name")),
             StringComparer.OrdinalIgnoreCase);
-        var userLibDecls = ReadUserLibDeclarations(root, catalogDirectory, explicitNames);
+        var userLibDecls = ReadUserLibDeclarations(root, catalogDirectory, explicitNames, inputPathList, autoUserLibDecls, programDirectory);
+        var inputPaths = inputPathList
+            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToArray();
         var directUserLibDecls = new List<UserLibFunctionDeclaration>();
         var bcsbreUserLibDecls = new List<UserLibFunctionDeclaration>();
+        var unboundAutoUserLibDecls = new List<(UserLibFunctionDeclaration Decl, string Reason)>();
+        var binaryItems = items.Where(item => item.TryGetProperty("binary", out var binary) && binary.ValueKind != JsonValueKind.Null).ToArray();
+        var hasExplicitBinaryLibraries = root.TryGetProperty("binaryLibraries", out var binLibsElement)
+            && binLibsElement.ValueKind == JsonValueKind.Array && binLibsElement.GetArrayLength() > 0;
+        var hasLegacyBinaryContext = blitz3dRuntime is not null || binaryItems.Length > 0 || hasExplicitBinaryLibraries;
         var compilationTarget = BinaryTranslationStep.ResolveCompilationTarget(binaryTarget, target);
         var nativeRuntimeCommands = blitz3dRuntime is not null && compilationTarget == CompilationTarget.Win32;
         string? nativeRuntimeSha256 = null;
@@ -87,15 +163,32 @@ internal static class ExternalCatalog
         {
             if (group.First().IsWin32SystemDll)
             {
-                if (compilationTarget == CompilationTarget.Win32)
+                if (compilationTarget == CompilationTarget.Win32 || (!hasLegacyBinaryContext && compilationTarget.IsWindows()))
                 {
                     directUserLibDecls.AddRange(group);
                 }
-                else
+                else if (hasLegacyBinaryContext)
                 {
                     bcsbreUserLibDecls.AddRange(group);
                 }
+                else
+                {
+                    foreach (var decl in group)
+                        unboundAutoUserLibDecls.Add((decl, $"Win32 system DLL '{group.Key}' is only available on Windows targets."));
+                }
                 continue;
+            }
+
+            if (!group.First().LibraryExists)
+            {
+                if (group.All(d => d.IsAutoDiscovered))
+                {
+                    foreach (var decl in group)
+                        unboundAutoUserLibDecls.Add((decl,
+                            $"Userlib library '{Path.GetFileName(group.Key)}' declared by '{Path.GetFileName(decl.SourceDeclsPath)}' was not found next to the .decls file or in the program directory."));
+                    continue;
+                }
+                throw new FileNotFoundException($"Userlib library '{Path.GetFileName(group.Key)}' does not exist.", group.Key);
             }
 
             var resolution = TargetCapabilities.ResolveDependency(group.Key, compilationTarget);
@@ -105,12 +198,16 @@ internal static class ExternalCatalog
                     nativeLibraries = [.. nativeLibraries, group.Key];
                 directUserLibDecls.AddRange(group);
             }
-            else
+            else if (hasLegacyBinaryContext)
             {
                 bcsbreUserLibDecls.AddRange(group);
             }
+            else
+            {
+                throw new ArgumentException(
+                    $"Userlib '{Path.GetFileName(group.Key)}' is a 32-bit PE32 x86 DLL, which conflicts with target '{compilationTarget.CanonicalName()}' ({compilationTarget.RuntimeIdentifier()}). Use '--target windows-x86' (or omit '--target' to select Win32 automatically).");
+            }
         }
-        var binaryItems = items.Where(item => item.TryGetProperty("binary", out var binary) && binary.ValueKind != JsonValueKind.Null).ToArray();
         var specs = ReadLibrarySpecs(root, binaryItems, bcsbreUserLibDecls, directUserLibDecls, catalogDirectory, compilationTarget, isPackageBuild,
             nativeRuntimeCommands ? null : blitz3dRuntime, nativeRuntimeCommands ? blitz3dRuntime : null);
         var binaryLibraries = specs.Select(spec => spec.Path).ToArray();
@@ -305,9 +402,56 @@ internal static class ExternalCatalog
                 var methodName = BinaryBindingGenerator.MethodName(decl.BasicName);
                 var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static, decl.ParameterTypes.Select(ToSystemType).ToArray())
                     ?? throw new ArgumentException($"External method '{type.FullName}.{methodName}' with the declared signature does not exist.");
-                signatures.Add(new ExternalFunctionSignature(decl.BasicName, decl.ReturnType, decl.ParameterTypes, null, decl.PointerParameters));
+                var signature = new ExternalFunctionSignature(decl.BasicName, decl.ReturnType, decl.ParameterTypes, decl.Defaults, decl.PointerParameters);
+                signatures.Add(signature);
                 functions.Add(new ExternalFunction(decl.BasicName, method, false, null, directUserLibAssembly!));
+                var minArgs = signature.ParameterTypes.Count - signature.DefaultValues.Count;
+                resolutions.Add(new ExternalResolution(
+                    decl.BasicName,
+                    decl.ReturnType.ToString(),
+                    decl.ParameterTypes.Select(p => p.ToString()).ToArray(),
+                    minArgs,
+                    [decl.SourceDeclsPath],
+                    decl.LibraryPath,
+                    decl.LibraryPath,
+                    decl.ExportName,
+                    "native",
+                    method.Name,
+                    null,
+                    null,
+                    null,
+                    UsableExecutableBinding: true,
+                    Status: "bound",
+                    Reason: null,
+                    LegacyDeclaration: null));
             }
+        }
+        foreach (var (decl, reason) in unboundAutoUserLibDecls)
+        {
+            var signature = new ExternalFunctionSignature(decl.BasicName, decl.ReturnType, decl.ParameterTypes, decl.Defaults, decl.PointerParameters)
+            {
+                BindingFailure = reason
+            };
+            signatures.Add(signature);
+            var minArgs = signature.ParameterTypes.Count - signature.DefaultValues.Count;
+            resolutions.Add(new ExternalResolution(
+                decl.BasicName,
+                decl.ReturnType.ToString(),
+                decl.ParameterTypes.Select(p => p.ToString()).ToArray(),
+                minArgs,
+                [decl.SourceDeclsPath],
+                decl.LibraryPath,
+                decl.LibraryPath,
+                decl.ExportName,
+                "native",
+                null,
+                null,
+                null,
+                null,
+                UsableExecutableBinding: false,
+                Status: "provider_missing",
+                Reason: reason,
+                LegacyDeclaration: null));
         }
         return new(ExternalFunctionRegistry.FromDeclarations(signatures, functions), nativeLibraries.Concat(binaryLibraries).ToArray(), binaryLibraries, binaryProfile, binaryBindings, staging, specs, binaryTarget, inputPaths, resolutions.AsReadOnly());
         }
@@ -359,31 +503,61 @@ internal static class ExternalCatalog
     private static IReadOnlyList<UserLibFunctionDeclaration> ReadUserLibDeclarations(
         JsonElement root,
         string catalogDirectory,
-        HashSet<string> explicitNames)
+        HashSet<string> explicitNames,
+        List<string> inputPathList,
+        IReadOnlyList<string>? autoUserLibDecls,
+        string? programDirectory)
     {
-        if (!root.TryGetProperty("userlibs", out var userlibsElement) || userlibsElement.ValueKind == JsonValueKind.Null)
-            return [];
-        if (userlibsElement.ValueKind != JsonValueKind.Array)
-            throw new ArgumentException("External catalog 'userlibs' must be an array of .decls file paths.");
-
         var declarations = new List<UserLibFunctionDeclaration>();
         var seen = new HashSet<string>(explicitNames, StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in userlibsElement.EnumerateArray())
+        var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var seenDeclsPaths = new HashSet<string>(
+            inputPathList.Where(p => Path.GetExtension(p).Equals(".decls", StringComparison.OrdinalIgnoreCase)),
+            pathComparer);
+
+        if (root.TryGetProperty("userlibs", out var userlibsElement) && userlibsElement.ValueKind != JsonValueKind.Null)
         {
-            // ExternalCatalogDocument records each entry with the directory of the catalog that declared it.
-            var declaringDirectory = entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("catalogDirectory", out var declaredIn)
-                ? declaredIn.GetString()! : catalogDirectory;
-            var pathElement = entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("path", out var composedPath) ? composedPath : entry;
-            if (pathElement.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(pathElement.GetString()))
-                throw new ArgumentException("External catalog 'userlibs' entries must be non-empty .decls file path strings.");
-            var declsPath = Path.GetFullPath(pathElement.GetString()!, declaringDirectory);
-            foreach (var decl in UserLibResolver.ParseDeclsFile(declsPath, declaringDirectory))
+            if (userlibsElement.ValueKind != JsonValueKind.Array)
+                throw new ArgumentException("External catalog 'userlibs' must be an array of .decls file paths.");
+
+            foreach (var entry in userlibsElement.EnumerateArray())
             {
-                if (explicitNames.Contains(decl.BasicName))
+                // ExternalCatalogDocument records each entry with the directory of the catalog that declared it.
+                var declaringDirectory = entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("catalogDirectory", out var declaredIn)
+                    ? declaredIn.GetString()! : catalogDirectory;
+                var pathElement = entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("path", out var composedPath) ? composedPath : entry;
+                if (pathElement.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(pathElement.GetString()))
+                    throw new ArgumentException("External catalog 'userlibs' entries must be non-empty .decls file path strings.");
+                var declsPath = Path.GetFullPath(pathElement.GetString()!, declaringDirectory);
+                seenDeclsPaths.Add(declsPath);
+                inputPathList.Add(declsPath);
+                foreach (var decl in UserLibResolver.ParseDeclsFile(declsPath, declaringDirectory, programDirectory, isAutoDiscovered: false))
+                {
+                    if (explicitNames.Contains(decl.BasicName))
+                        continue;
+                    if (!seen.Add(decl.BasicName))
+                        throw new ArgumentException($"Userlib function '{decl.BasicName}' in '{Path.GetFileName(declsPath)}' is declared more than once.");
+                    declarations.Add(decl);
+                }
+            }
+        }
+
+        if (autoUserLibDecls is not null)
+        {
+            foreach (var rawPath in autoUserLibDecls)
+            {
+                var declsPath = Path.GetFullPath(rawPath);
+                if (!seenDeclsPaths.Add(declsPath))
                     continue;
-                if (!seen.Add(decl.BasicName))
-                    throw new ArgumentException($"Userlib function '{decl.BasicName}' in '{Path.GetFileName(declsPath)}' is declared more than once.");
-                declarations.Add(decl);
+                inputPathList.Add(declsPath);
+                foreach (var decl in UserLibResolver.ParseDeclsFile(declsPath, programDirectory ?? catalogDirectory, programDirectory, isAutoDiscovered: true))
+                {
+                    if (explicitNames.Contains(decl.BasicName))
+                        continue;
+                    if (!seen.Add(decl.BasicName))
+                        throw new ArgumentException($"Userlib function '{decl.BasicName}' in '{Path.GetFileName(declsPath)}' is declared more than once.");
+                    declarations.Add(decl);
+                }
             }
         }
         return declarations;
