@@ -55,6 +55,7 @@ public static partial class LegacyGraphics
         Movies.Clear();
         imageFilter = null;
         Locate(0, 0);
+        ResetGammaState();
         BlitzMovie_Close();
         ClosePlaneGpuMeshes();
         if (_renderer is null) return;
