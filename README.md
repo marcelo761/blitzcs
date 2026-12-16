@@ -133,7 +133,7 @@ The [multifile example](samples/Hybrid/MultiFile/main.bb) demonstrates the same 
 - `If`, `ElseIf`, `While`, `For`, `Repeat`, `Select`, nested control flow and `Exit`.
 - `Dim` arrays with inclusive upper bounds and multiple dimensions; fixed vectors, including fields.
 - `Type`, `Field`, `New`, `Delete`, ordered object lists, `For Each`, navigation and managed object handles.
-- `Data`, `Read`, `Restore`, labels, `Goto` and `Gosub` within the implemented legacy control-flow contract.
+- `Data`, `Read`, `Restore` and data labels within the implemented legacy data contract (`Goto` and `Gosub` are not yet implemented).
 - Multifile compilation into one assembly, preserving original `.bb` locations in diagnostics.
 - Managed lifetime handling for deleted objects and explicit native resource ownership.
 
