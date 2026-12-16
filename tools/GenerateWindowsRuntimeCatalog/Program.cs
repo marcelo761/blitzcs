@@ -149,11 +149,24 @@ foreach (var (target, rid) in targets)
 #endif
     foreach (var path in native)
         if (!File.Exists(path)) throw new FileNotFoundException($"Install native dependencies for {target} before generating its runtime catalog.", path);
-    JsonObject MakeCatalog(IEnumerable<JsonObject> bindings) => new()
+    static string RelativeToOutput(string baseDir, string path) =>
+        Path.GetRelativePath(baseDir, Path.GetFullPath(path)).Replace('\\', '/');
+
+    JsonObject MakeCatalog(IEnumerable<JsonObject> bindings)
     {
-        ["functions"] = new JsonArray(bindings.Select(f => (JsonNode)f.DeepClone()).ToArray()),
-        ["nativeLibraries"] = new JsonArray(native.Select(path => (JsonNode)JsonValue.Create(path)!).ToArray())
-    };
+        var list = new JsonArray();
+        foreach (var f in bindings)
+        {
+            var copy = f.DeepClone().AsObject();
+            copy["assembly"] = RelativeToOutput(output, copy["assembly"]!.GetValue<string>());
+            list.Add(copy);
+        }
+        return new()
+        {
+            ["functions"] = list,
+            ["nativeLibraries"] = new JsonArray(native.Select(path => (JsonNode)JsonValue.Create(RelativeToOutput(output, path))!).ToArray())
+        };
+    }
     File.WriteAllText(Path.Combine(output, target + ".json"), MakeCatalog(functions.Values).ToJsonString(jsonOptions) + "\n");
     File.WriteAllText(Path.Combine(output, target + ".scpcb.json"), MakeCatalog(scpFunctions).ToJsonString(jsonOptions) + "\n");
 }
