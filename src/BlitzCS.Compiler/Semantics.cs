@@ -33,6 +33,13 @@ internal sealed record IrDataRestore(int Index, SourcePosition At) : IrStatement
 internal sealed record IrDataValue(ValueType Type, int Integer, float Float, string? Text);
 internal sealed record IrConvert(IrExpression Value, ValueType Target) : IrExpression(Target);
 internal sealed record IrCall(string Name, IReadOnlyList<IrExpression> Arguments, bool IsCSharp, ValueType Result) : IrExpression(Result);
+internal sealed record IrNativeFollowupCall(
+    string FollowupTarget,
+    IReadOnlyList<IrExpression> Arguments,
+    ValueType Result,
+    string BasicTargetFunctionName,
+    IReadOnlyList<ValueType> BasicTargetParameterTypes,
+    ValueType BasicTargetReturnType) : IrExpression(Result);
 internal sealed record IrUnary(TokenKind Operator, IrExpression Operand) : IrExpression(Operand.Type);
 internal static class Operators
 {
@@ -54,6 +61,7 @@ internal sealed record IrAssign(string Storage, IrExpression Value, SourcePositi
 internal sealed record IrReturn(IrExpression Value, SourcePosition At) : IrStatement(At);
 internal sealed record IrCSharp(string Code, SourcePosition At) : IrStatement(At);
 internal sealed record IrCallStatement(IrCall Value, SourcePosition At) : IrStatement(At);
+internal sealed record IrNativeFollowupStatement(IrNativeFollowupCall Value, SourcePosition At) : IrStatement(At);
 internal sealed record IrEnd(SourcePosition At) : IrStatement(At);
 internal sealed record IrIf(IrExpression Condition, IReadOnlyList<IrStatement> Then, IReadOnlyList<IrStatement> Else, SourcePosition At) : IrStatement(At);
 internal sealed record IrWhile(IrExpression Condition, IReadOnlyList<IrStatement> Body, SourcePosition At) : IrStatement(At);
@@ -327,8 +335,14 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
     private IReadOnlyList<IrStatement> BindStatements(IReadOnlyList<Statement> statements, ValueType returnType, bool isMain, int loopDepth)
     {
         var output = new List<IrStatement>();
-        foreach (var statement in statements)
+        for (var i = 0; i < statements.Count; i++)
         {
+            var statement = statements[i];
+            if (TryBindNativeFollowup(statements, i, returnType, isMain, output))
+            {
+                i += 2;
+                continue;
+            }
             switch (statement)
             {
                 case Print print:
@@ -480,6 +494,129 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
             }
         }
         return output;
+    }
+
+    private bool TryBindNativeFollowup(
+        IReadOnlyList<Statement> statements,
+        int index,
+        ValueType scopeReturnType,
+        bool isMain,
+        List<IrStatement> output)
+    {
+        if (index + 3 >= statements.Count)
+            return false;
+        if (statements[index + 1] is not Goto jump
+            || statements[index + 2] is not CallStatement { Value: Call targetCall }
+            || statements[index + 3] is not Label nextLabel
+            || !string.Equals(Primitive.Name(jump.Label), Primitive.Name(nextLabel.Name), StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!functions.TryGetValue(Primitive.Name(targetCall.Name), out var targetFunction))
+            return false;
+
+        var targetParamTypes = new List<ValueType>(targetFunction.Parameters.Count);
+        foreach (var param in targetFunction.Parameters)
+        {
+            var paramType = DeclaredType(param, targetFunction.Position);
+            if (paramType != ValueType.Integer && paramType != ValueType.Float)
+                return false;
+            targetParamTypes.Add(paramType);
+        }
+        var targetReturnType = DeclaredType(targetFunction.Name, targetFunction.Position);
+        if (targetReturnType != ValueType.Integer && targetReturnType != ValueType.Float)
+            return false;
+
+        var first = statements[index];
+        Call? rawCall = first switch
+        {
+            Assignment { Value: Call c } => c,
+            Declaration { Value: Call c } => c,
+            ArrayAssignment { Value: Call c } => c,
+            FieldAssignment { Value: Call c } => c,
+            VectorAssignment { Value: Call c } => c,
+            CallStatement { Value: Call c } => c,
+            _ => null
+        };
+        if (rawCall is null)
+            return false;
+
+        var allowVoid = first is CallStatement;
+        if (functions.ContainsKey(Primitive.Name(rawCall.Name))
+            || externals is null
+            || !externals.TryGetBinding(rawCall.Name, out var extBinding)
+            || extBinding.NativeFollowupTarget is null)
+            return false;
+
+        // Bind both calls cleanly so arity/type errors remain accurate even on the skipped follow-up call.
+        var boundCall = (IrCall)Bind(rawCall, allowVoid);
+        _ = Bind(targetCall, allowVoid: true);
+        var followupExpr = new IrNativeFollowupCall(
+            extBinding.NativeFollowupTarget,
+            boundCall.Arguments,
+            boundCall.Result,
+            Primitive.Name(targetFunction.Name),
+            targetParamTypes,
+            targetReturnType);
+
+        switch (first)
+        {
+            case Assignment assign:
+            {
+                var storage = Slot(assign.Name, assign.Position);
+                output.Add(new IrAssign(storage.Storage, Convert(followupExpr, storage.Type, assign.Position), assign.Position));
+                return true;
+            }
+            case Declaration declaration:
+            {
+                var type = DeclaredType(declaration.Name, declaration.Position);
+                if (declaration.Bound is not null) type = VectorType(type, declaration.Bound);
+                var key = Primitive.Name(declaration.Name);
+                if ((declaration.IsGlobal || isMain) && constants.ContainsKey(key)) throw Error(declaration.Position, $"Duplicate identifier '{key}'.");
+                if (declaration.IsGlobal && externals?.Contains(key) == true) throw Error(declaration.Position, $"Global '{key}' conflicts with a registered external function.");
+                var converted = Convert(followupExpr, type, declaration.Position);
+                if (isMain && arrays.ContainsKey(key)) throw Error(declaration.Position, $"'{key}' is already an array.");
+                string target;
+                if (declaration.IsGlobal)
+                {
+                    if (locals.ContainsKey(key) || !globals.TryAdd(key, type))
+                        throw Error(declaration.Position, $"Duplicate variable '{key}'.");
+                    if (functions.ContainsKey(key))
+                        throw Error(declaration.Position, $"Global '{key}' conflicts with a function in the C# bridge.");
+                    target = $"global::BB.@{key}";
+                }
+                else
+                {
+                    if (isMain && globals.ContainsKey(key) || !locals.TryAdd(key, (locals.Count, type)))
+                        throw Error(declaration.Position, $"Duplicate local '{key}'.");
+                    target = $"v{locals[key].Slot}";
+                }
+                output.Add(new IrAssign(target, converted, declaration.Position));
+                return true;
+            }
+            case ArrayAssignment assign:
+            {
+                var arrayTarget = BindArray(assign.Target);
+                output.Add(new IrArrayAssign(arrayTarget, Convert(followupExpr, arrayTarget.Type, assign.Position), assign.Position));
+                return true;
+            }
+            case FieldAssignment assign:
+            {
+                var field = BindField(assign.Target);
+                output.Add(new IrFieldAssign(field, Convert(followupExpr, field.Type, assign.Position), assign.Position));
+                return true;
+            }
+            case VectorAssignment assign:
+            {
+                var vector = BindVector(assign.Target);
+                output.Add(new IrVectorAssign(vector, Convert(followupExpr, vector.Type, assign.Position), assign.Position));
+                return true;
+            }
+            case CallStatement callStmt:
+                output.Add(new IrNativeFollowupStatement(followupExpr, callStmt.Position));
+                return true;
+            default:
+                _ = scopeReturnType;
+                return false;
+        }
     }
 
     private string Location(SourcePosition at) => $"{at.File ?? sourcePath}({at.Line},{at.Column})";

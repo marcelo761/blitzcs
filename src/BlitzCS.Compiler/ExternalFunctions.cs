@@ -108,6 +108,7 @@ public sealed class ExternalFunction
     public string AssemblyPath { get; }
     public IReadOnlyList<int> ObjectAdapterParameters { get; }
     internal string Target { get; }
+    public string? NativeFollowupTarget { get; }
     internal ValueType Result { get; }
     internal IReadOnlyList<(ValueType Type, IrExpression? Default)> Parameters { get; }
     public ExternalFunctionSignature Signature { get; }
@@ -125,7 +126,7 @@ public sealed class ExternalFunction
         : this(name, method, discardIntegerReturn, objectAdapterParameters, null) { }
 
     /// <summary>Registers an external method with an optional explicit assembly file path (for assemblies loaded from memory).</summary>
-    public ExternalFunction(string name, MethodInfo method, bool discardIntegerReturn, IEnumerable<int>? objectAdapterParameters, string? assemblyPath)
+    public ExternalFunction(string name, MethodInfo method, bool discardIntegerReturn, IEnumerable<int>? objectAdapterParameters, string? assemblyPath, string? nativeFollowupTarget = null)
     {
         ArgumentNullException.ThrowIfNull(method);
         ValidateName(name);
@@ -179,6 +180,7 @@ public sealed class ExternalFunction
         AssemblyPath = resolvedAssemblyPath;
         Parameters = parameters.AsReadOnly();
         Target = string.Join(".", owner.FullName.Replace('+', '.').Split('.').Select(Escape)) + "." + Escape(method.Name);
+        NativeFollowupTarget = nativeFollowupTarget;
         Signature = new(Name, ToExternal(Result), externalTypes);
     }
 

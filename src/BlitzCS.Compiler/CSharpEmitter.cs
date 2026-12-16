@@ -6,6 +6,10 @@ namespace BlitzCS.Compiler;
 
 internal sealed class CSharpEmitter(bool hosted)
 {
+    private sealed record NativeCallbackEntry(int Id, string FunctionName, IReadOnlyList<ValueType> ParameterTypes, ValueType ReturnType);
+    private readonly List<NativeCallbackEntry> nativeCallbacks = [];
+    private readonly Dictionary<string, NativeCallbackEntry> nativeCallbacksByFunction = new(StringComparer.OrdinalIgnoreCase);
+
     internal static string Emit(IrProgram program, string sourcePath, bool hosted = false) =>
         new CSharpEmitter(hosted).EmitProgram(program, sourcePath);
 
@@ -105,7 +109,23 @@ internal sealed class CSharpEmitter(bool hosted)
         output.AppendLine("#line default");
         output.AppendLine("        } catch (global::System.OperationCanceledException closed) when (closed.Data[\"Blitz3DCS.WindowClosed\"] is true) { }");
         if (hosted) output.AppendLine("        catch (Finished) { }");
-        return output.AppendLine("    }\n}").ToString();
+        output.AppendLine("    }\n}");
+        if (nativeCallbacks.Count > 0)
+        {
+            output.AppendLine("internal static class __BlitzNativeCallbacks\n{");
+            foreach (var cb in nativeCallbacks)
+            {
+                var returnCs = cb.ReturnType == ValueType.Void ? "void" : Primitive.CSharp(cb.ReturnType);
+                var paramDecls = string.Join(", ", cb.ParameterTypes.Select((t, idx) => $"{Primitive.CSharp(t)} p{idx}"));
+                var argForward = string.Join(", ", cb.ParameterTypes.Select((_, idx) => $"p{idx}"));
+                output.AppendLine("    [global::System.Runtime.InteropServices.UnmanagedFunctionPointer(global::System.Runtime.InteropServices.CallingConvention.StdCall)]");
+                output.AppendLine($"    private delegate {returnCs} Callback{cb.Id}({paramDecls});");
+                output.AppendLine($"    private static readonly Callback{cb.Id} KeepAlive{cb.Id} = static ({paramDecls}) => global::BB.@{cb.FunctionName}({argForward});");
+                output.AppendLine($"    internal static readonly global::System.IntPtr Ptr{cb.Id} = global::System.Runtime.InteropServices.Marshal.GetFunctionPointerForDelegate(KeepAlive{cb.Id});");
+            }
+            output.AppendLine("}");
+        }
+        return output.ToString();
     }
 
     private static void Map(StringBuilder output, SourcePosition position, string sourcePath) =>
@@ -211,6 +231,7 @@ internal sealed class CSharpEmitter(bool hosted)
                         output.AppendLine($"        {dim.Array.Storage}.Dimension(new int[] {{ {string.Join(", ", dim.Bounds.Select(EmitExpression))} }}, {Quote(dim.Location)});"); break;
                     case IrAssign assign: output.AppendLine($"        {assign.Storage} = {EmitExpression(assign.Value)};"); break;
                     case IrCallStatement call: output.AppendLine($"        {(call.Value.Type == ValueType.String ? "_ = " : "")}{EmitExpression(call.Value)};"); break;
+                    case IrNativeFollowupStatement followup: output.AppendLine($"        {(followup.Value.Type == ValueType.String ? "_ = " : "")}{EmitNativeFollowupCall(followup.Value)};"); break;
                     case IrReturn ret: output.AppendLine($"        return {EmitExpression(ret.Value)};"); break;
                     case IrCSharp code:
                         output.AppendLine("        {");
@@ -393,6 +414,7 @@ internal sealed class CSharpEmitter(bool hosted)
                     output.AppendLine($"        {dim.Array.Storage}.Dimension(new int[] {{ {string.Join(", ", dim.Bounds.Select(EmitExpression))} }}, {Quote(dim.Location)});"); break;
                 case IrAssign assign: output.AppendLine($"        {assign.Storage} = {EmitExpression(assign.Value)};"); break;
                 case IrCallStatement call: output.AppendLine($"        {(call.Value.Type == ValueType.String ? "_ = " : "")}{EmitExpression(call.Value)};"); break;
+                case IrNativeFollowupStatement followup: output.AppendLine($"        {(followup.Value.Type == ValueType.String ? "_ = " : "")}{EmitNativeFollowupCall(followup.Value)};"); break;
                 case IrReturn ret: output.AppendLine($"        return {EmitExpression(ret.Value)};"); terminated = true; break;
                 case IrCSharp code:
                     output.AppendLine("        {");
@@ -454,7 +476,7 @@ internal sealed class CSharpEmitter(bool hosted)
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     });
 
-    private static string EmitExpression(IrExpression expression) => expression switch
+    private string EmitExpression(IrExpression expression) => expression switch
     {
         IrObjectOperation operation => EmitObject(operation),
         IrVectorAccess access => access.Type == ValueType.String ? $"({EmitVectorAccess(access)} ?? \"\")" : EmitVectorAccess(access),
@@ -466,6 +488,7 @@ internal sealed class CSharpEmitter(bool hosted)
         IrArrayAccess access => access.Type == ValueType.String ? $"({EmitArrayAccess(access)} ?? \"\")" : EmitArrayAccess(access),
         IrVariable variable => variable.Type == ValueType.String ? $"({variable.Storage} ?? \"\")" : variable.Storage,
         IrCall call => EmitCall(call),
+        IrNativeFollowupCall followup => EmitNativeFollowupCall(followup),
         IrFieldImage { Value: null } => "default(global::System.Span<byte>)",
         IrFieldImage image => $"global::__BlitzFieldImage.Lend({EmitExpression(image.Value)}, {(image.Direction == ExternalValueType.PointerIn ? 0 : image.Direction == ExternalValueType.PointerOut ? 1 : 2)}, {Quote(image.Location)})",
         IrUnary { Operator: TokenKind.Abs } unary => $"global::BB.__BlitzAbs({EmitExpression(unary.Operand)})",
@@ -479,7 +502,29 @@ internal sealed class CSharpEmitter(bool hosted)
         _ => throw new InvalidOperationException("Unknown IR expression.")
     };
 
-    private static string EmitStorage(IrExpression variable) => variable switch
+    private string EmitNativeFollowupCall(IrNativeFollowupCall followup)
+    {
+        if (!nativeCallbacksByFunction.TryGetValue(followup.BasicTargetFunctionName, out var entry))
+        {
+            entry = new NativeCallbackEntry(
+                nativeCallbacks.Count,
+                followup.BasicTargetFunctionName,
+                followup.BasicTargetParameterTypes,
+                followup.BasicTargetReturnType);
+            nativeCallbacks.Add(entry);
+            nativeCallbacksByFunction.Add(followup.BasicTargetFunctionName, entry);
+        }
+        var args = new List<string>(followup.Arguments.Count + 1)
+        {
+            $"global::__BlitzNativeCallbacks.Ptr{entry.Id}"
+        };
+        args.AddRange(followup.Arguments.Select(EmitExpression));
+        var invocation = $"global::{followup.FollowupTarget}({string.Join(", ", args)})";
+        if (followup.Type == ValueType.String) return $"({invocation} ?? \"\")";
+        return followup.Type == ValueType.Integer ? $"global::BB.__BlitzInteger({invocation})" : invocation;
+    }
+
+    private string EmitStorage(IrExpression variable) => variable switch
     {
         IrVariable scalar => scalar.Storage,
         IrArrayAccess access => EmitArrayAccess(access),
@@ -489,8 +534,8 @@ internal sealed class CSharpEmitter(bool hosted)
     };
 
     private static string ObjectList(ValueType type) => $"global::__BlitzObjects.@{type.Name}";
-    private static string EmitField(IrField field) => $"global::__BlitzObject.Require({EmitExpression(field.Owner)}, {Quote(field.Location)}).@{field.Name}";
-    private static string EmitObject(IrObjectOperation operation) => operation.Operation switch
+    private string EmitField(IrField field) => $"global::__BlitzObject.Require({EmitExpression(field.Owner)}, {Quote(field.Location)}).@{field.Name}";
+    private string EmitObject(IrObjectOperation operation) => operation.Operation switch
     {
         "null" => "null",
         "handle" => $"global::__BlitzHandles.ToHandle({EmitExpression(operation.Value!)}, {Quote(operation.Location)})",
@@ -504,10 +549,10 @@ internal sealed class CSharpEmitter(bool hosted)
         _ => throw new InvalidOperationException("Unknown object operation.")
     };
 
-    private static string EmitVectorAccess(IrVectorAccess access) =>
+    private string EmitVectorAccess(IrVectorAccess access) =>
         $"{EmitExpression(access.Owner)}.Element({EmitExpression(access.Index)}, {Quote(access.Location)})";
 
-    private static string EmitArrayAccess(IrArrayAccess access)
+    private string EmitArrayAccess(IrArrayAccess access)
     {
         var indices = string.Join(", ", access.Indices.Select(EmitExpression));
         return access.Indices.Count switch
@@ -517,7 +562,7 @@ internal sealed class CSharpEmitter(bool hosted)
         };
     }
 
-    private static string EmitCall(IrCall call)
+    private string EmitCall(IrCall call)
     {
         var target = call.IsCSharp ? $"global::{call.Name}" : $"global::BB.@{call.Name}";
         var arguments = call.Arguments.Select(EmitExpression).ToArray();
@@ -535,7 +580,7 @@ internal sealed class CSharpEmitter(bool hosted)
         return call.IsCSharp && call.Type == ValueType.Integer ? $"global::BB.__BlitzInteger({invocation})" : invocation;
     }
 
-    private static string EmitConversion(IrConvert conversion)
+    private string EmitConversion(IrConvert conversion)
     {
         var value = EmitExpression(conversion.Value);
         if (conversion.Target == ValueType.Float && conversion.Value.Type == ValueType.Integer) return $"((float){value})";

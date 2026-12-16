@@ -405,7 +405,12 @@ internal static class ExternalCatalog
                     ?? throw new ArgumentException($"External method '{type.FullName}.{methodName}' with the declared signature does not exist.");
                 var signature = new ExternalFunctionSignature(decl.BasicName, decl.ReturnType, decl.ParameterTypes, decl.Defaults, decl.PointerParameters);
                 signatures.Add(signature);
-                functions.Add(new ExternalFunction(decl.BasicName, method, false, null, directUserLibAssembly!));
+                Type[] followupParamTypes = [typeof(nint), .. decl.ParameterTypes.Select(ToSystemType)];
+                var followupMethod = type.GetMethod(methodName + "__Followup", BindingFlags.Public | BindingFlags.Static, followupParamTypes);
+                var followupTarget = followupMethod is not null
+                    ? $"{type.FullName}.{followupMethod.Name}"
+                    : null;
+                functions.Add(new ExternalFunction(decl.BasicName, method, false, null, directUserLibAssembly!, followupTarget));
                 var minArgs = signature.ParameterTypes.Count - signature.DefaultValues.Count;
                 resolutions.Add(new ExternalResolution(
                     decl.BasicName,

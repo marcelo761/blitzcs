@@ -370,6 +370,8 @@ internal static partial class UserLibResolver
 
         var emitManagedLeaseHelper = marshalManagedPointers && nativeRuntimeFileName is null
             && declarations.Any(d => d.PointerParameters?.Any(p => p) == true);
+        var emitManagedFollowupHelper = marshalManagedPointers && nativeRuntimeFileName is null
+            && declarations.Any(IsEligibleForFollowup);
 
         var source = new StringBuilder();
         source.AppendLine("using System;");
@@ -445,6 +447,116 @@ internal static partial class UserLibResolver
                 }
             """);
         }
+        if (emitManagedFollowupHelper)
+        {
+            source.AppendLine("""
+                [DllImport("kernel32.dll")]
+                private static extern nint VirtualAlloc(nint lpAddress, nuint dwSize, uint flAllocationType, uint flProtect);
+                [DllImport("kernel32.dll")]
+                private static extern nint GetCurrentProcess();
+                [DllImport("kernel32.dll")]
+                private static extern int FlushInstructionCache(nint hProcess, nint lpBaseAddress, nuint dwSize);
+
+                private static readonly ConcurrentDictionary<string, nint> LoadedFollowupLibraries = new(StringComparer.OrdinalIgnoreCase);
+                private static readonly ConcurrentDictionary<(int DeclIndex, nint NativeFn, nint TargetThunk), Delegate> FollowupTrampolineCache = new();
+                private static readonly object FollowupAllocGate = new();
+                private static nint followupPage;
+                private static int followupOffset;
+                private const int FollowupPageSize = 4096;
+
+                private static bool TryResolveNativeExport(string dllName, string entryPoint, out nint exportPtr)
+                {
+                    exportPtr = 0;
+                    if (nint.Size != 4 || !OperatingSystem.IsWindows())
+                        return false;
+                    var handle = LoadedFollowupLibraries.GetOrAdd(dllName, static name =>
+                        NativeLibrary.TryLoad(name, typeof(DirectUserLibs).Assembly,
+                            DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.SafeDirectories,
+                            out var loaded) ? loaded : 0);
+                    if (handle == 0)
+                        return false;
+                    return NativeLibrary.TryGetExport(handle, entryPoint, out exportPtr)
+                        || NativeLibrary.TryGetExport(handle, entryPoint + "A", out exportPtr);
+                }
+
+                private static nint AllocateTrampolineX86(nint nativeFn, nint targetThunk, int argCount)
+                {
+                    var pushBytes = 0;
+                    for (var idx = argCount - 1; idx >= 0; idx--)
+                        pushBytes += (8 + idx * 4) <= 127 ? 3 : 6;
+                    var totalSize = 3 + pushBytes + 15 + 3 + (argCount == 0 ? 1 : 3);
+                    var alignedSize = (totalSize + 15) & ~15;
+
+                    nint stubAddr;
+                    lock (FollowupAllocGate)
+                    {
+                        if (followupPage == 0 || followupOffset + alignedSize > FollowupPageSize)
+                        {
+                            var allocSize = (nuint)Math.Max(FollowupPageSize, alignedSize);
+                            followupPage = VirtualAlloc(0, allocSize, 0x3000, 0x40);
+                            if (followupPage == 0)
+                                throw new InvalidOperationException("Failed to allocate executable page for native userlib call-site trampoline.");
+                            followupOffset = 0;
+                        }
+                        stubAddr = followupPage + followupOffset;
+                        followupOffset += alignedSize;
+                    }
+
+                    var code = new byte[totalSize];
+                    var pos = 0;
+                    code[pos++] = 0x55; // push ebp
+                    code[pos++] = 0x89; code[pos++] = 0xE5; // mov ebp, esp
+                    for (var idx = argCount - 1; idx >= 0; idx--)
+                    {
+                        var disp = 8 + idx * 4;
+                        if (disp <= 127)
+                        {
+                            code[pos++] = 0xFF; code[pos++] = 0x75; code[pos++] = (byte)disp;
+                        }
+                        else
+                        {
+                            code[pos++] = 0xFF; code[pos++] = 0xB5;
+                            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(code.AsSpan(pos, 4), disp);
+                            pos += 4;
+                        }
+                    }
+
+                    // call nativeFn
+                    code[pos++] = 0xE8;
+                    var nativeNextIp = stubAddr + pos + 4;
+                    System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(code.AsSpan(pos, 4), unchecked((int)(nativeFn - nativeNextIp)));
+                    pos += 4;
+
+                    // jmp +5 over the follow-up call
+                    code[pos++] = 0xE9;
+                    System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(code.AsSpan(pos, 4), 5);
+                    pos += 4;
+
+                    // call targetThunk (never directly executed because jmp +5 skips it)
+                    code[pos++] = 0xE8;
+                    var targetNextIp = stubAddr + pos + 4;
+                    System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(code.AsSpan(pos, 4), unchecked((int)(targetThunk - targetNextIp)));
+                    pos += 4;
+
+                    code[pos++] = 0x89; code[pos++] = 0xEC; // mov esp, ebp
+                    code[pos++] = 0x5D; // pop ebp
+                    if (argCount == 0)
+                    {
+                        code[pos++] = 0xC3; // ret
+                    }
+                    else
+                    {
+                        code[pos++] = 0xC2; // ret imm16
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(code.AsSpan(pos, 2), (ushort)(argCount * 4));
+                        pos += 2;
+                    }
+
+                    Marshal.Copy(code, 0, stubAddr, totalSize);
+                    _ = FlushInstructionCache(GetCurrentProcess(), stubAddr, (nuint)totalSize);
+                    return stubAddr;
+                }
+            """);
+        }
 
         var exportCache = new Dictionary<string, IReadOnlyList<string>?>(PathComparer);
         for (var i = 0; i < declarations.Count; i++)
@@ -490,10 +602,8 @@ internal static partial class UserLibResolver
             if (pointers.Length == 0)
             {
                 source.AppendLine($"    public static {returnType} {wrapperName}({wrapperParams}) => PInvoke_{i}({argList});");
-                continue;
             }
-
-            if (nativeRuntimeFileName is not null)
+            else if (nativeRuntimeFileName is not null)
             {
                 var pinvokeArgs = string.Join(", ", decl.ParameterTypes.Select((_, idx) => pointerSet.Contains(idx)
                     ? $"unchecked((int)p{idx}.Address)"
@@ -516,61 +626,105 @@ internal static partial class UserLibResolver
                     source.AppendLine("        return result;");
                 }
                 source.AppendLine("    }");
-                continue;
-            }
-
-            var managedPinvokeArgs = string.Join(", ", decl.ParameterTypes.Select((_, idx) => pointerSet.Contains(idx)
-                ? $"ptr{idx}"
-                : $"a{idx}"));
-            source.AppendLine($"    public static {returnType} {wrapperName}({wrapperParams})");
-            source.AppendLine("    {");
-            for (var pi = 0; pi < pointers.Length; pi++)
-            {
-                var pIdx = pointers[pi];
-                var matchExpr = new StringBuilder();
-                var addrExpr = new StringBuilder($"p{pIdx}.Address");
-                for (var prev = pi - 1; prev >= 0; prev--)
-                {
-                    var prevIdx = pointers[prev];
-                    if (matchExpr.Length > 0) matchExpr.Append(" || ");
-                    matchExpr.Append($"a{pIdx} == a{prevIdx}");
-                }
-                if (matchExpr.Length == 0)
-                {
-                    source.AppendLine($"        using var p{pIdx} = ManagedPointerLease.Acquire(a{pIdx});");
-                    source.AppendLine($"        var ptr{pIdx} = p{pIdx}.Address;");
-                }
-                else
-                {
-                    source.AppendLine($"        var dup{pIdx} = a{pIdx} != 0 && ({matchExpr});");
-                    source.AppendLine($"        using var p{pIdx} = dup{pIdx} ? default : ManagedPointerLease.Acquire(a{pIdx});");
-                    var fallbackAddr = $"p{pIdx}.Address";
-                    for (var prev = pi - 1; prev >= 0; prev--)
-                    {
-                        var prevIdx = pointers[prev];
-                        fallbackAddr = $"a{pIdx} == a{prevIdx} ? ptr{prevIdx} : ({fallbackAddr})";
-                    }
-                    source.AppendLine($"        var ptr{pIdx} = a{pIdx} != 0 ? ({fallbackAddr}) : p{pIdx}.Address;");
-                }
-            }
-            if (decl.ReturnType == ExternalValueType.Void)
-            {
-                source.AppendLine($"        PInvoke_{i}({managedPinvokeArgs});");
-                foreach (var pointer in pointers)
-                    source.AppendLine($"        p{pointer}.Complete();");
             }
             else
             {
-                source.AppendLine($"        var result = PInvoke_{i}({managedPinvokeArgs});");
-                foreach (var pointer in pointers)
-                    source.AppendLine($"        p{pointer}.Complete();");
-                source.AppendLine("        return result;");
+                var managedPinvokeArgs = string.Join(", ", decl.ParameterTypes.Select((_, idx) => pointerSet.Contains(idx)
+                    ? $"ptr{idx}"
+                    : $"a{idx}"));
+                source.AppendLine($"    public static {returnType} {wrapperName}({wrapperParams})");
+                source.AppendLine("    {");
+                AppendManagedPointerLeaseBlock(source, pointers, $"PInvoke_{i}({managedPinvokeArgs})", decl.ReturnType);
+                source.AppendLine("    }");
             }
-            source.AppendLine("    }");
+
+            if (useManagedPointerMarshaling && IsEligibleForFollowup(decl))
+            {
+                source.AppendLine("    [UnmanagedFunctionPointer(CallingConvention.StdCall)]");
+                source.AppendLine($"    private delegate {returnType} FollowupDelegate_{i}({paramList});");
+                var followupParams = wrapperParams.Length == 0 ? "nint __targetThunk" : $"nint __targetThunk, {wrapperParams}";
+                source.AppendLine($"    public static {returnType} {wrapperName}__Followup({followupParams})");
+                source.AppendLine("    {");
+                source.AppendLine($"        if (TryResolveNativeExport(\"{dllName}\", \"{entryPoint}\", out var __nativeFn))");
+                source.AppendLine("        {");
+                source.AppendLine($"            var __del = (FollowupDelegate_{i})FollowupTrampolineCache.GetOrAdd(({i}, __nativeFn, __targetThunk), static key => Marshal.GetDelegateForFunctionPointer<FollowupDelegate_{i}>(AllocateTrampolineX86(key.NativeFn, key.TargetThunk, {decl.ParameterTypes.Count})));");
+                if (pointers.Length == 0)
+                {
+                    source.AppendLine(decl.ReturnType == ExternalValueType.Void
+                        ? $"            __del({argList}); return;"
+                        : $"            return __del({argList});");
+                }
+                else
+                {
+                    var delArgs = string.Join(", ", decl.ParameterTypes.Select((_, idx) => pointerSet.Contains(idx) ? $"ptr{idx}" : $"a{idx}"));
+                    AppendManagedPointerLeaseBlock(source, pointers, $"__del({delArgs})", decl.ReturnType, "            ");
+                    if (decl.ReturnType == ExternalValueType.Void)
+                        source.AppendLine("            return;");
+                }
+                source.AppendLine("        }");
+                source.AppendLine(decl.ReturnType == ExternalValueType.Void
+                    ? $"        {wrapperName}({argList});"
+                    : $"        return {wrapperName}({argList});");
+                source.AppendLine("    }");
+            }
         }
 
         source.AppendLine("}");
         return source.ToString();
+    }
+
+    private static bool IsEligibleForFollowup(UserLibFunctionDeclaration decl) =>
+        decl.ReturnType is ExternalValueType.Void or ExternalValueType.Integer or ExternalValueType.Float
+        && decl.ParameterTypes.All(p => p is ExternalValueType.Integer or ExternalValueType.Float);
+
+    private static void AppendManagedPointerLeaseBlock(
+        StringBuilder source,
+        int[] pointers,
+        string invocation,
+        ExternalValueType returnType,
+        string indent = "        ")
+    {
+        for (var pi = 0; pi < pointers.Length; pi++)
+        {
+            var pIdx = pointers[pi];
+            var matchExpr = new StringBuilder();
+            for (var prev = pi - 1; prev >= 0; prev--)
+            {
+                var prevIdx = pointers[prev];
+                if (matchExpr.Length > 0) matchExpr.Append(" || ");
+                matchExpr.Append($"a{pIdx} == a{prevIdx}");
+            }
+            if (matchExpr.Length == 0)
+            {
+                source.AppendLine($"{indent}using var p{pIdx} = ManagedPointerLease.Acquire(a{pIdx});");
+                source.AppendLine($"{indent}var ptr{pIdx} = p{pIdx}.Address;");
+            }
+            else
+            {
+                source.AppendLine($"{indent}var dup{pIdx} = a{pIdx} != 0 && ({matchExpr});");
+                source.AppendLine($"{indent}using var p{pIdx} = dup{pIdx} ? default : ManagedPointerLease.Acquire(a{pIdx});");
+                var fallbackAddr = $"p{pIdx}.Address";
+                for (var prev = pi - 1; prev >= 0; prev--)
+                {
+                    var prevIdx = pointers[prev];
+                    fallbackAddr = $"a{pIdx} == a{prevIdx} ? ptr{prevIdx} : ({fallbackAddr})";
+                }
+                source.AppendLine($"{indent}var ptr{pIdx} = a{pIdx} != 0 ? ({fallbackAddr}) : p{pIdx}.Address;");
+            }
+        }
+        if (returnType == ExternalValueType.Void)
+        {
+            source.AppendLine($"{indent}{invocation};");
+            foreach (var pointer in pointers)
+                source.AppendLine($"{indent}p{pointer}.Complete();");
+        }
+        else
+        {
+            source.AppendLine($"{indent}var result = {invocation};");
+            foreach (var pointer in pointers)
+                source.AppendLine($"{indent}p{pointer}.Complete();");
+            source.AppendLine($"{indent}return result;");
+        }
     }
 
     private static (string EntryPoint, bool ExactSpelling) ResolvePeExportName(

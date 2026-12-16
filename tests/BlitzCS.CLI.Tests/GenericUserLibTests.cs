@@ -334,6 +334,65 @@ public sealed class GenericUserLibTests : IDisposable
         Assert.Equal("13\n13\n42\n14\n14\n45\n", run.Output.Replace("\r\n", "\n", StringComparison.Ordinal));
     }
 
+    [WindowsOnlyFact]
+    public async Task GenericX86CallSiteTrampolineEnablesReturnAddressScanningUserlibWithoutWhitelist()
+    {
+        WriteBytes("scanner32.dll", NativePeFixtureBuilder.BuildX86ScannerDll("scanner32.dll"));
+        WriteFile("scanner32.decls", ".lib \"scanner32.dll\"\nScanNextCall%()\nInvokeWithInt%(fn%, arg%)\nAddPair%(a%, b%)\n");
+        var main = WriteFile("Main.bb", """
+            Function Compute%(x% = 0)
+                Return x * 3 + 7
+            End Function
+
+            fp% = ScanNextCall()
+            Goto skip1
+            Compute()
+            .skip1
+            Print InvokeWithInt(fp, 15)
+            """);
+
+        var build = await RunCliOutOfProcess(directory, "build", main);
+        Assert.True(build.ExitCode == 0, $"build failed:{Environment.NewLine}{build.Error}{Environment.NewLine}{build.Output}");
+        Assert.Contains("Win32", build.Output);
+
+        var packageDir = Path.Combine(directory, "dist", "Main");
+        var exePath = Path.Combine(packageDir, "Main.exe");
+        var run = await RunExecutable(exePath, packageDir);
+        Assert.True(run.ExitCode == 0, $"Main.exe failed ({run.ExitCode}):{Environment.NewLine}{run.Error}");
+        Assert.Equal("52\n", run.Output.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    [WindowsOnlyFact]
+    public async Task GenericX86CallSiteTrampolinePreservesNormalReturnValueAndSkipsSkippedCall()
+    {
+        WriteBytes("scanner32.dll", NativePeFixtureBuilder.BuildX86ScannerDll("scanner32.dll"));
+        WriteFile("scanner32.decls", ".lib \"scanner32.dll\"\nScanNextCall%()\nInvokeWithInt%(fn%, arg%)\nAddPair%(a%, b%)\n");
+        var main = WriteFile("Main.bb", """
+            Global RanSkipped% = 0
+
+            Function ShouldNotRun%()
+                RanSkipped = 1
+                Return 999
+            End Function
+
+            sum% = AddPair(19, 23)
+            Goto skip1
+            ShouldNotRun()
+            .skip1
+            Print sum
+            Print RanSkipped
+            """);
+
+        var build = await RunCliOutOfProcess(directory, "build", main);
+        Assert.True(build.ExitCode == 0, $"build failed:{Environment.NewLine}{build.Error}{Environment.NewLine}{build.Output}");
+
+        var packageDir = Path.Combine(directory, "dist", "Main");
+        var exePath = Path.Combine(packageDir, "Main.exe");
+        var run = await RunExecutable(exePath, packageDir);
+        Assert.True(run.ExitCode == 0, $"Main.exe failed ({run.ExitCode}):{Environment.NewLine}{run.Error}");
+        Assert.Equal("42\n0\n", run.Output.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(directory, recursive: true); } catch { }
@@ -371,6 +430,37 @@ public sealed class GenericUserLibTests : IDisposable
             mutatePair.CopyTo(code, 0x40);
 
             return BuildPe(is64Bit: false, dllName, code, [("AddInts", 0x10u), ("MutatePair", 0x40u), ("_MulAdd@12", 0x20u)]);
+        }
+
+        public static byte[] BuildX86ScannerDll(string dllName)
+        {
+            var code = new byte[0x80];
+            // 0x00: DllMain (stdcall, 3 args -> ret 12): mov eax, 1; ret 12
+            byte[] dllMain = [0xB8, 0x01, 0x00, 0x00, 0x00, 0xC2, 0x0C, 0x00];
+            // 0x10: ScanNextCall (stdcall, 0 args): inspect caller [esp] for JMP rel32 (E9) + CALL rel32 (E8) -> target addr
+            byte[] scanNextCall =
+            [
+                0x8B, 0x04, 0x24,       // mov eax, [esp]
+                0x80, 0x38, 0xE9,       // cmp byte ptr [eax], 0xE9
+                0x75, 0x0E,             // jne fail
+                0x80, 0x78, 0x05, 0xE8, // cmp byte ptr [eax+5], 0xE8
+                0x75, 0x08,             // jne fail
+                0x8B, 0x50, 0x06,       // mov edx, [eax+6]
+                0x8D, 0x44, 0x10, 0x0A, // lea eax, [eax+edx+10]
+                0xC3,                   // ret
+                0x31, 0xC0,             // xor eax, eax
+                0xC3                    // ret
+            ];
+            // 0x30: InvokeWithInt (stdcall, 2 args fn, arg -> ret 8): push arg; call fn; ret 8
+            byte[] invokeWithInt = [0xFF, 0x74, 0x24, 0x08, 0xFF, 0x54, 0x24, 0x08, 0xC2, 0x08, 0x00];
+            // 0x40: AddPair (stdcall, 2 args -> ret 8): mov eax, [esp+4]; add eax, [esp+8]; ret 8
+            byte[] addPair = [0x8B, 0x44, 0x24, 0x04, 0x03, 0x44, 0x24, 0x08, 0xC2, 0x08, 0x00];
+            dllMain.CopyTo(code, 0x00);
+            scanNextCall.CopyTo(code, 0x10);
+            invokeWithInt.CopyTo(code, 0x30);
+            addPair.CopyTo(code, 0x40);
+
+            return BuildPe(is64Bit: false, dllName, code, [("AddPair", 0x40u), ("InvokeWithInt", 0x30u), ("ScanNextCall", 0x10u)]);
         }
 
         public static byte[] BuildX64MathDll(string dllName, bool includeMulAdd = true)
