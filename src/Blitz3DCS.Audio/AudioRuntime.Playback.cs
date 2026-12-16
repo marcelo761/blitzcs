@@ -228,12 +228,18 @@ public sealed partial class AudioRuntime
         Volatile.Write(ref _snapshot, new ChannelSnapshot(_mixer is not null, new HashSet<int>(_channels.Keys)));
     private int FailUnlocked(int code, string message) { Volatile.Write(ref _errorCode, code); LastError = message; return 0; }
     private int SuccessUnlocked() { Volatile.Write(ref _errorCode, 0); LastError = null; return 1; }
-    public int SetVolume(int channel, int volume) => Control(channel, mixer => mixer.SetVolume(Slot(channel), volume is >= 0 and <= 255 ? volume : 0));
+    public int SetVolume(int channel, int volume) => Control(channel, volume is >= 0 and <= 255 ? volume : 0,
+        static (mixer, slot, value) => mixer.SetVolume(slot, value));
     public int SetPan(int channel, int pan) => pan is < 0 or > 255 ? InvalidParameter("Pan must be between 0 and 255.")
-        : Control(channel, mixer => mixer.SetPan(Slot(channel), pan));
+        : Control(channel, pan, static (mixer, slot, value) => mixer.SetPan(slot, value));
     public int SetFrequency(int channel, int frequency) => frequency <= 0 ? InvalidParameter("Frequency must be positive.")
-        : Control(channel, mixer => mixer.SetFrequency(Slot(channel), frequency));
-    public int SetPaused(int channel, int paused) => Control(channel, mixer => { mixer.SetPaused(Slot(channel), paused != 0); _paused[channel] = paused != 0; });
+        : Control(channel, frequency, static (mixer, slot, value) => mixer.SetFrequency(slot, value));
+    public int SetPaused(int channel, int paused) => Control(channel, (States: _paused, Token: channel, Paused: paused != 0),
+        static (mixer, slot, update) =>
+        {
+            mixer.SetPaused(slot, update.Paused);
+            update.States[update.Token] = update.Paused;
+        });
     public int GetVolume(int channel) => Query(channel, mixer => mixer.GetVolume(Slot(channel)));
     public int GetPan(int channel) => Query(channel, mixer => mixer.GetPan(Slot(channel)));
     public int GetFrequency(int channel) => Query(channel, mixer => mixer.GetFrequency(Slot(channel)));
@@ -241,15 +247,21 @@ public sealed partial class AudioRuntime
     private readonly Dictionary<int, bool> _paused = [];
     private int Slot(int token) => _channels[token];
     private int InvalidParameter(string message) { lock (_gate) return Fail(14, message); }
-    private int Control(int channel, Action<AudioMixer> action)
+    private int Control<T>(int channel, T value, Action<AudioMixer, int, T> apply)
     {
         lock (_gate)
         {
-            PruneChannels();
             if (channel == -3) return Fail(18, "FSOUND_ALL controls are not implemented.");
             if (_mixer is null) return Fail(2, "Audio is not initialized.");
-            if (!_channels.ContainsKey(channel)) return Fail(14, "Invalid or stopped channel.");
-            try { action(_mixer); return Success(); }
+            // Render and stop already prune under this gate. Check just the requested
+            // slot here, including when a previous render exited exceptionally.
+            if (!_channels.TryGetValue(channel, out var slot)) return Fail(14, "Invalid or stopped channel.");
+            if (!_mixer.IsPlaying(slot))
+            {
+                PruneChannels();
+                return Fail(14, "Invalid or stopped channel.");
+            }
+            try { apply(_mixer, slot, value); return Success(); }
             catch (ArgumentException error) { return Fail(14, error.Message); }
         }
     }
@@ -261,9 +273,9 @@ public sealed partial class AudioRuntime
             return _mixer is null ? Fail(2, "Audio is not initialized.") : _channels.ContainsKey(channel) ? Success(action(_mixer)) : Fail(14, "Invalid or stopped channel.");
         }
     }
-    public int SetPosition(int channel, int frame) => Control(channel, mixer => mixer.SetPosition(Slot(channel), frame));
+    public int SetPosition(int channel, int frame) => Control(channel, frame, static (mixer, slot, value) => mixer.SetPosition(slot, value));
     public int GetPosition(int channel) => Query(channel, mixer => mixer.GetPosition(Slot(channel)));
-    public int SetLoop(int channel, bool loop) => Control(channel, mixer => mixer.SetLoop(Slot(channel), loop));
+    public int SetLoop(int channel, bool loop) => Control(channel, loop, static (mixer, slot, value) => mixer.SetLoop(slot, value));
     public int SampleLoop(int handle, bool loop) => EditSample(handle, asset => asset.Loop = loop);
     public int SampleVolume(int handle, float volume) => EditSample(handle, asset => asset.Volume = (int)(Math.Clamp(volume, 0, 1) * 255));
     public int SamplePan(int handle, float pan) => EditSample(handle, asset => asset.Pan = (int)((Math.Clamp(pan, -1, 1) + 1) * 127.5f));

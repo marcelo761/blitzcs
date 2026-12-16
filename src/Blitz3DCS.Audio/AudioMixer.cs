@@ -169,7 +169,11 @@ public sealed partial class AudioMixer
 
     public void Stop(int channel)
     {
-        ForChannels(channel, static state => { state.Audio = null; state.Stream = null; });
+        foreach (var state in Channels(channel))
+        {
+            state.Audio = null;
+            state.Stream = null;
+        }
     }
 
     public void StopByAsset(DecodedAudio audio)
@@ -200,34 +204,49 @@ public sealed partial class AudioMixer
         return position >= int.MaxValue ? int.MaxValue : checked((int)position);
     }
 
-    public void SetVolume(int channel, int volume) => ForChannels(channel, state => state.Volume = ClampByte(volume));
-    public void SetPan(int channel, int pan) => ForChannels(channel, state =>
+    public void SetVolume(int channel, int volume)
     {
-        if (state.Emitter.HasValue) throw new ArgumentException("Manual pan is only supported for 2D channels.", nameof(channel));
-        state.Pan = ClampByte(pan);
-    });
-    public void SetPaused(int channel, bool paused) => ForChannels(channel, state => state.Paused = paused);
-    public void SetLoop(int channel, bool loop) => ForChannels(channel, state => state.Loop = loop);
+        foreach (var state in Channels(channel)) state.Volume = ClampByte(volume);
+    }
+
+    public void SetPan(int channel, int pan)
+    {
+        foreach (var state in Channels(channel))
+        {
+            if (state.Emitter.HasValue) throw new ArgumentException("Manual pan is only supported for 2D channels.", nameof(channel));
+            state.Pan = ClampByte(pan);
+        }
+    }
+
+    public void SetPaused(int channel, bool paused)
+    {
+        foreach (var state in Channels(channel)) state.Paused = paused;
+    }
+
+    public void SetLoop(int channel, bool loop)
+    {
+        foreach (var state in Channels(channel)) state.Loop = loop;
+    }
 
     public void SetFrequency(int channel, int frequency)
     {
         if (frequency < 0) throw new ArgumentOutOfRangeException(nameof(frequency));
-        ForChannels(channel, state => state.Frequency = frequency);
+        foreach (var state in Channels(channel)) state.Frequency = frequency;
     }
 
     public void SetPosition(int channel, int frame)
     {
-        ForChannels(channel, state =>
+        foreach (var state in Channels(channel))
         {
             var totalFrames = state.Stream?.FrameCount ?? (state.Audio is { } audio ? audio.Samples.Length / audio.Channels : 0);
             if (frame < 0 || frame >= totalFrames) throw new ArgumentOutOfRangeException(nameof(frame));
             state.Position = frame;
-        });
+        }
     }
 
     public void SetLoopPoints(int channel, int startFrame, int endFrame)
     {
-        ForChannels(channel, state =>
+        foreach (var state in Channels(channel))
         {
             if (state.Stream is not null) throw new ArgumentException("Custom loop points are not supported for buffered streams.", nameof(channel));
             var audio = state.Audio ?? throw new InvalidOperationException("Cannot set loop points on a channel that is not playing.");
@@ -236,7 +255,7 @@ public sealed partial class AudioMixer
                 throw new ArgumentOutOfRangeException(nameof(endFrame), "Loop points must describe a nonempty range inside the sound.");
             state.LoopStart = startFrame;
             state.LoopEnd = endFrame;
-        });
+        }
     }
 
     private int FindFreeChannel()
@@ -330,15 +349,8 @@ public sealed partial class AudioMixer
         return index;
     }
 
-    private void ForChannels(int index, Action<Channel> action)
-    {
-        if (index == -2)
-        {
-            foreach (var channel in _channels) action(channel);
-            return;
-        }
-        action(_channels[ValidateChannel(index)]);
-    }
+    private ReadOnlySpan<Channel> Channels(int index) =>
+        index == -2 ? _channels : _channels.AsSpan(ValidateChannel(index), 1);
 
     private static int ClampByte(int value) => Math.Clamp(value, 0, 255);
 
