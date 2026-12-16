@@ -7,8 +7,9 @@ public sealed partial class SceneGraph
     {
         ArgumentNullException.ThrowIfNull(destination);
         destination.Clear();
-        foreach (var node in _nodes.Values)
-            if (node.Parent is null) Visit(node, destination);
+        // The maintained roots have the original dictionary slot order.
+        // Skip whole hidden subtrees without first scanning every node.
+        foreach (var root in _roots) Visit(root, destination);
 
         static void Visit(Node node, List<int> destination)
         {
@@ -19,9 +20,8 @@ public sealed partial class SceneGraph
     }
 
     /// <summary>
-    /// Same sequence as <see cref="CopyVisibleEntityIds"/> (the maintained root list is slot-ordered, i.e. the
-    /// dictionary's iteration order) but also yields each node's world transform, without the root scan over every
-    /// node and without a per-entity id lookup.
+    /// Same sequence as <see cref="CopyVisibleEntityIds"/>, also yielding each node's world
+    /// transform without a per-entity ID lookup.
     /// </summary>
     public void CopyVisibleEntityWorlds(List<int> ids, List<SceneTransform> worlds)
     {
