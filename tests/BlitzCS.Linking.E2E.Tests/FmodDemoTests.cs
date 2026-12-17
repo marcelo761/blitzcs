@@ -270,11 +270,13 @@ public sealed class FmodDemoTests : E2EBase
 
         var package = Path.Combine(Root, "dist", "Main");
         Assert.True(File.Exists(Path.Combine(package, "Main.exe")));
-        Assert.Equal(File.ReadAllBytes(dll), File.ReadAllBytes(Path.Combine(package, "fmod.dll")));
-        Assert.Equal(BinaryTargets.WindowsX64, new ArtifactSerializer().Deserialize(File.ReadAllBytes(Path.Combine(package, "fmod.dll.bcx"))).TargetOs);
-        foreach (var required in new[] { "fmod.dll.derived", "fmod.dll.lineage.json", "tone.wav", "BlitzCS.BinaryBindings.dll", "BlitzCS.BinaryCompiler.dll",
+        var runtime = Path.Combine(package, "runtime");
+        Assert.True(File.Exists(Path.Combine(package, "tone.wav")));
+        Assert.Equal(File.ReadAllBytes(dll), File.ReadAllBytes(Path.Combine(runtime, "fmod.dll")));
+        Assert.Equal(BinaryTargets.WindowsX64, new ArtifactSerializer().Deserialize(File.ReadAllBytes(Path.Combine(runtime, "fmod.dll.bcx"))).TargetOs);
+        foreach (var required in new[] { "fmod.dll.derived", "fmod.dll.lineage.json", "BlitzCS.BinaryBindings.dll", "BlitzCS.BinaryCompiler.dll",
                      "BlitzCS.BinaryCompiler.Runtime.dll", "BlitzCS.BinaryCompiler.Win32.dll", "Iced.dll", "coreclr.dll" })
-            Assert.True(File.Exists(Path.Combine(package, required)), $"the package lacks {required}");
+            Assert.True(File.Exists(Path.Combine(runtime, required)), $"the package lacks {required}");
 
         var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? Path.Combine(package, "Main.exe") : "wine")
         {

@@ -42,11 +42,12 @@ public sealed class WindowsPackageTests
                 Assert.Equal(Machine.Amd64, pe.PEHeaders.CoffHeader.Machine);
                 Assert.Equal(PEMagic.PE32Plus, pe.PEHeaders.PEHeader!.Magic);
             }
-            Assert.True(File.Exists(Path.Combine(package, "coreclr.dll")));
-            Assert.Equal(library, File.ReadAllBytes(Path.Combine(package, "sum.dll")));
-            var artifact = new ArtifactSerializer().Deserialize(File.ReadAllBytes(Path.Combine(package, "sum.dll.bcx")));
+            var runtime = Path.Combine(package, "runtime");
+            Assert.True(File.Exists(Path.Combine(runtime, "coreclr.dll")));
+            Assert.Equal(library, File.ReadAllBytes(Path.Combine(runtime, "sum.dll")));
+            var artifact = new ArtifactSerializer().Deserialize(File.ReadAllBytes(Path.Combine(runtime, "sum.dll.bcx")));
             Assert.Equal(BinaryTargets.WindowsX64, artifact.TargetOs);
-            Assert.True(File.Exists(Path.Combine(package, "BlitzCS.BinaryCompiler.Runtime.dll")));
+            Assert.True(File.Exists(Path.Combine(runtime, "BlitzCS.BinaryCompiler.Runtime.dll")));
             if (OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("BLITZCS_TEST_WINE") == "1")
             {
                 var launch = new ProcessStartInfo(OperatingSystem.IsWindows() ? executable : "wine")

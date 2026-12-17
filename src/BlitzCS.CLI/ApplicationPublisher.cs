@@ -17,6 +17,7 @@ internal static class ApplicationPublisher
         TextWriter error, string? assets, bool graphical)
     {
         var windows = target.IsWindows();
+        const string runtimeDirectory = "runtime";
         var externalFiles = catalog.Functions.ReferencePaths.Concat(catalog.NativeLibraries).Distinct().ToArray();
         if (windows && externalFiles.GroupBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
             throw new ArgumentException("Windows dependencies must have distinct filenames regardless of case.");
@@ -26,11 +27,19 @@ internal static class ApplicationPublisher
         }
         var destinationPath = DotNetEmitter.CanonicalPath(destination);
         const string ownershipFile = ".blitzcs-package";
+        const string ownershipStamp = "BlitzCS application package v1\n";
+        var existingRuntime = new DirectoryInfo(Path.Combine(destinationPath, runtimeDirectory));
+        bool HasOwnershipMarker(string directory)
+        {
+            var marker = Path.Combine(directory, ownershipFile);
+            return File.Exists(marker) && File.ReadAllText(marker) == ownershipStamp;
+        }
+
         if (File.Exists(destinationPath)) throw new ArgumentException("Package destination must be a directory.");
         var replacing = Directory.Exists(destinationPath);
         if (replacing && (new DirectoryInfo(destinationPath).LinkTarget is not null ||
-            !File.Exists(Path.Combine(destinationPath, ownershipFile)) ||
-            File.ReadAllText(Path.Combine(destinationPath, ownershipFile)) != "BlitzCS application package v1\n"))
+            (!HasOwnershipMarker(destinationPath) &&
+             !(existingRuntime.Exists && existingRuntime.LinkTarget is null && HasOwnershipMarker(existingRuntime.FullName)))))
             throw new ArgumentException($"Package destination '{destinationPath}' already exists and is not a BlitzCS package.");
         foreach (var input in inputs.Concat(catalog.Functions.ReferencePaths).Concat(catalog.NativeLibraries))
             if (DotNetEmitter.CanonicalPath(input).StartsWith(destinationPath + Path.DirectorySeparatorChar,
@@ -54,11 +63,14 @@ internal static class ApplicationPublisher
             var assemblyPath = Path.Combine(stage, name + ".dll");
             var binaries = BinaryTranslationStep.Prepare(catalog, assemblyPath, error, target.CanonicalName(), isPackageBuild: true);
             binaries.ValidateInputs(inputs.Concat(catalog.Functions.ReferencePaths).Concat(catalog.NativeLibraries));
-            const string startup = """
+            var applicationDirectory = windows
+                ? "System.IO.Path.GetDirectoryName(System.Environment.ProcessPath) ?? System.AppContext.BaseDirectory"
+                : "System.AppContext.BaseDirectory";
+            var startup = $$"""
                 internal static class BlitzStartup
                 {
                     [System.Runtime.CompilerServices.ModuleInitializer]
-                    internal static void Initialize() => System.IO.Directory.SetCurrentDirectory(System.AppContext.BaseDirectory);
+                    internal static void Initialize() => System.IO.Directory.SetCurrentDirectory({{applicationDirectory}});
                 }
                 """;
             DotNetEmitter.Emit(generated + Environment.NewLine + startup, assemblyPath, "BlitzProgram", catalog.Functions.ReferencePaths,
@@ -91,8 +103,24 @@ internal static class ApplicationPublisher
                         new XElement("CopyToPublishDirectory", "Always")));
             }
             var projectPath = Path.Combine(stage, "Application.csproj");
-            new XDocument(new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"), properties, items)).Save(projectPath);
             var package = Path.Combine(workspace, "package");
+            var publishedRuntime = windows ? Path.Combine(package, runtimeDirectory) : package;
+            var project = new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"), properties, items);
+            if (windows)
+            {
+                // The SDK's default host points to a sibling DLL. Generate the public host
+                // with explicit relative paths to the app and its private .NET runtime.
+                project.Add(new XElement("Target",
+                    new XAttribute("Name", "CreateBlitzPackageAppHost"),
+                    new XAttribute("AfterTargets", "Publish"),
+                    new XElement("CreateAppHost",
+                        new XAttribute("AppHostSourcePath", "$(AppHostSourcePath)"),
+                        new XAttribute("AppHostDestinationPath", Path.Combine(package, name + ".exe")),
+                        new XAttribute("AppBinaryName", runtimeDirectory + "/" + name + ".dll"),
+                        new XAttribute("IntermediateAssembly", "@(IntermediateAssembly->'%(FullPath)')"),
+                        new XAttribute("WindowsGraphicalUserInterface", graphical ? "true" : "false"))));
+            }
+            new XDocument(project).Save(projectPath);
             var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
             {
                 WorkingDirectory = workspace,
@@ -101,7 +129,7 @@ internal static class ApplicationPublisher
                 UseShellExecute = false
             };
             foreach (var arg in new[] { "publish", projectPath, "-c", "Release", "-r",
-                         target.RuntimeIdentifier(), "--self-contained", "true", "-o", package, "--nologo" })
+                         target.RuntimeIdentifier(), "--self-contained", "true", "-o", publishedRuntime, "--nologo" })
                 start.ArgumentList.Add(arg);
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the .NET SDK publisher.");
             var stdout = process.StandardOutput.ReadToEndAsync();
@@ -115,9 +143,13 @@ internal static class ApplicationPublisher
             Task.WaitAll(stdout, stderr);
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($".NET SDK publishing failed ({process.ExitCode}). Install the .NET 10 SDK and restore access to the target runtime packs.{Environment.NewLine}{stdout.Result}{stderr.Result}");
-            File.Copy(assemblyPath, Path.Combine(package, name + ".dll"), overwrite: true);
-            File.Copy(Path.ChangeExtension(assemblyPath, ".pdb"), Path.Combine(package, name + ".pdb"), overwrite: true);
-            if (windows) PrecompileGameAssembly(Path.Combine(package, name + ".dll"), package, workspace, target, error);
+            File.Copy(assemblyPath, Path.Combine(publishedRuntime, name + ".dll"), overwrite: true);
+            File.Copy(Path.ChangeExtension(assemblyPath, ".pdb"), Path.Combine(publishedRuntime, name + ".pdb"), overwrite: true);
+            if (windows)
+            {
+                File.Delete(Path.Combine(publishedRuntime, name + ".exe"));
+                PrecompileGameAssembly(Path.Combine(publishedRuntime, name + ".dll"), publishedRuntime, workspace, target, error);
+            }
             if (assets is not null)
             {
                 var packagedNames = new HashSet<string>(Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
@@ -127,13 +159,17 @@ internal static class ApplicationPublisher
                 if (!Directory.Exists(root)) throw new DirectoryNotFoundException($"Asset directory '{root}' does not exist.");
                 foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
                 {
-                    var assetTarget = Path.Combine(package, Path.GetRelativePath(root, file));
-                    if (!packagedNames.Add(Path.GetRelativePath(root, file))) throw new ArgumentException($"Asset '{Path.GetRelativePath(root, file)}' conflicts with a published dependency.");
+                    var relativePath = Path.GetRelativePath(root, file);
+                    if (windows && (relativePath.Equals(runtimeDirectory, StringComparison.OrdinalIgnoreCase) ||
+                                    relativePath.StartsWith(runtimeDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                        throw new ArgumentException($"Asset '{relativePath}' conflicts with the published runtime directory.");
+                    var assetTarget = Path.Combine(package, relativePath);
+                    if (!packagedNames.Add(relativePath)) throw new ArgumentException($"Asset '{relativePath}' conflicts with a published dependency.");
                     Directory.CreateDirectory(Path.GetDirectoryName(assetTarget)!);
                     File.Copy(file, assetTarget);
                 }
             }
-            File.WriteAllText(Path.Combine(package, ownershipFile), "BlitzCS application package v1\n");
+            File.WriteAllText(Path.Combine(publishedRuntime, ownershipFile), ownershipStamp);
             Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
             var stagedDestination = destinationPath + ".blitzcs-" + Guid.NewGuid().ToString("N");
             try

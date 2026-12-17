@@ -25,18 +25,21 @@ public sealed class ApplicationPackageTests
         var executable = Path.Combine(package, "hello.exe");
         Assert.True(File.Exists(executable), $"Expected package executable at {executable}");
         AssertPeX64Executable(executable, 3);
+        var runtime = Path.Combine(package, "runtime");
+        Assert.Equal(new[] { executable }, Directory.GetFiles(package));
+        Assert.False(File.Exists(Path.Combine(runtime, "hello.exe")));
         var crossgenPacks = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages",
             "microsoft.netcore.app.crossgen2.linux-x64");
         if (OperatingSystem.IsLinux() && Directory.Exists(crossgenPacks))
         {
-            using var game = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(Path.Combine(package, "hello.dll")));
+            using var game = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(Path.Combine(runtime, "hello.dll")));
             Assert.NotNull(game.PEHeaders.CorHeader);
             Assert.NotEqual(0, game.PEHeaders.CorHeader!.ManagedNativeHeaderDirectory.Size);
         }
-        Assert.True(File.Exists(Path.Combine(package, "coreclr.dll")), "Self-contained package must include coreclr.dll.");
-        Assert.True(File.Exists(Path.Combine(package, "hostfxr.dll")), "Self-contained package must include hostfxr.dll.");
+        Assert.True(File.Exists(Path.Combine(runtime, "coreclr.dll")), "Self-contained package must include coreclr.dll.");
+        Assert.True(File.Exists(Path.Combine(runtime, "hostfxr.dll")), "Self-contained package must include hostfxr.dll.");
 
-        using var runtimeConfig = JsonDocument.Parse(File.ReadAllText(Path.Combine(package, "hello.runtimeconfig.json")));
+        using var runtimeConfig = JsonDocument.Parse(File.ReadAllText(Path.Combine(runtime, "hello.runtimeconfig.json")));
         var options = runtimeConfig.RootElement.GetProperty("runtimeOptions");
         Assert.True(options.TryGetProperty("includedFrameworks", out _), "Self-contained runtimeconfig must list included frameworks.");
         Assert.False(options.TryGetProperty("framework", out _), "Self-contained runtimeconfig must not require an installed shared framework.");
@@ -82,8 +85,8 @@ public sealed class ApplicationPackageTests
         }
     }
 
-    [WinePackageFact]
-    public async Task DefaultAndAssetPackagesRunConsoleFilesAndWindowsNativeAbiUnderWine()
+    [WindowsExecutionFact]
+    public async Task DefaultAndAssetPackagesRunConsoleFilesAndWindowsNativeAbi()
     {
         using var fixture = new PackageFixture();
         var defaultSource = Path.Combine(fixture.WorkingDirectory, "default.bb");
@@ -93,7 +96,7 @@ public sealed class ApplicationPackageTests
         var defaultBuild = await fixture.RunCli("build", defaultSource);
         Assert.Equal(0, defaultBuild.ExitCode);
         var defaultExe = Path.Combine(fixture.WorkingDirectory, "dist", "default", "default.exe");
-        var defaultRun = await fixture.RunWine(defaultExe, "");
+        var defaultRun = await fixture.RunWindowsExecutable(defaultExe, "");
         Assert.Equal(0, defaultRun.ExitCode);
         Assert.Equal("42\n", NormalizeLineEndings(defaultRun.StandardOutput));
         var originalExecutable = await File.ReadAllBytesAsync(defaultExe);
@@ -129,7 +132,7 @@ public sealed class ApplicationPackageTests
 
         var package = Path.Combine(fixture.WorkingDirectory, "dist", "probe");
         Assert.Equal("asset-value", await File.ReadAllTextAsync(Path.Combine(package, "data", "asset.txt")));
-        var run = await fixture.RunWine(Path.Combine(package, "probe.exe"), "console-input");
+        var run = await fixture.RunWindowsExecutable(Path.Combine(package, "probe.exe"), "console-input");
         Assert.Equal(0, run.ExitCode);
         Assert.DoesNotContain("Unhandled Exception", run.StandardError, StringComparison.OrdinalIgnoreCase);
         var output = Assert.Single(run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries)).TrimEnd('\r');
@@ -160,8 +163,8 @@ public sealed class ApplicationPackageTests
         var managedBuild = await fixture.RunCli("build", managedSource, "--externals", catalog, "--assets", assets);
         Assert.Equal(0, managedBuild.ExitCode);
         var managedPackage = Path.Combine(fixture.WorkingDirectory, "dist", "managed");
-        Assert.True(File.Exists(Path.Combine(managedPackage, "Blitz3DCS.Runtime.dll")), "The catalog's managed dependency must be included in the package.");
-        var managedRun = await fixture.RunWine(Path.Combine(managedPackage, "managed.exe"), "");
+        Assert.True(File.Exists(Path.Combine(managedPackage, "runtime", "Blitz3DCS.Runtime.dll")), "The catalog's managed dependency must be included in the package.");
+        var managedRun = await fixture.RunWindowsExecutable(Path.Combine(managedPackage, "managed.exe"), "");
         Assert.Equal(0, managedRun.ExitCode);
         Assert.Equal("11\n", NormalizeLineEndings(managedRun.StandardOutput));
     }
@@ -231,16 +234,16 @@ public sealed class ApplicationPackageTests
             return new ProcessResult(process.ExitCode, await stdout, await stderr);
         }
 
-        public async Task<ProcessResult> RunWine(string executable, string standardInput)
+        public async Task<ProcessResult> RunWindowsExecutable(string executable, string standardInput)
         {
-            var start = new ProcessStartInfo("wine")
+            var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? executable : "wine")
             {
                 WorkingDirectory = WorkingDirectory,
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
-            start.ArgumentList.Add(executable);
+            if (!OperatingSystem.IsWindows()) start.ArgumentList.Add(executable);
             using var process = Process.Start(start)!;
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
@@ -278,13 +281,13 @@ public sealed class ApplicationPackageTests
         }
     }
 
-    private sealed class WinePackageFactAttribute : FactAttribute
+    private sealed class WindowsExecutionFactAttribute : FactAttribute
     {
-        public WinePackageFactAttribute()
+        public WindowsExecutionFactAttribute()
         {
             if (Environment.GetEnvironmentVariable(PublishOptIn) != "1" ||
-                Environment.GetEnvironmentVariable("BLITZCS_TEST_WINE") != "1")
-                Skip = $"Run scripts/wine/verify-application-package.sh to execute package runtime coverage under Wine.";
+                (!OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("BLITZCS_TEST_WINE") != "1"))
+                Skip = $"Set {PublishOptIn}=1 on Windows or run scripts/wine/verify-application-package.sh.";
         }
     }
 }

@@ -213,7 +213,7 @@ public sealed class GenericUserLibTests : IDisposable
 
         var packageDir = Path.Combine(directory, "dist", "Main");
         var exePath = Path.Combine(packageDir, "Main.exe");
-        var copiedDll = Path.Combine(packageDir, "mymath64.dll");
+        var copiedDll = Path.Combine(packageDir, "runtime", "mymath64.dll");
         Assert.True(File.Exists(exePath), $"Expected packaged executable at {exePath}");
         Assert.True(File.Exists(copiedDll), $"Expected packaged native DLL at {copiedDll}");
         Assert.Equal(BinaryModuleFormat.Pe32PlusX64, TargetCapabilities.InspectBinary(exePath).Format);
@@ -237,7 +237,7 @@ public sealed class GenericUserLibTests : IDisposable
 
         var packageDir = Path.Combine(directory, "dist", "Main");
         var exePath = Path.Combine(packageDir, "Main.exe");
-        var copiedDll = Path.Combine(packageDir, "mymath32.dll");
+        var copiedDll = Path.Combine(packageDir, "runtime", "mymath32.dll");
         Assert.True(File.Exists(exePath), $"Expected packaged executable at {exePath}");
         Assert.True(File.Exists(copiedDll), $"Expected packaged native DLL at {copiedDll}");
         Assert.Equal(BinaryModuleFormat.Pe32X86, TargetCapabilities.InspectBinary(exePath).Format);
