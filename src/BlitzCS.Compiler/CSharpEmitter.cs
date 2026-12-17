@@ -443,6 +443,9 @@ internal sealed class CSharpEmitter(bool hosted)
                     if (hosted) output.AppendLine("        global::BlitzProgram.Stop.ThrowIfCancellationRequested();");
                     EmitStatements(output, loop.Body, sourcePath, function, returnType, ref temporary);
                     output.AppendLine("        }"); break;
+                case IrSelect selection when CanSwitchOnStrings(selection):
+                    EmitStringSwitch(output, selection, sourcePath, function, returnType, ref temporary);
+                    break;
                 case IrSelect selection:
                     var selected = $"s{temporary++}";
                     output.AppendLine($"        {{ {Primitive.CSharp(selection.Value.Type)} {selected} = {EmitExpression(selection.Value)};");
@@ -470,6 +473,48 @@ internal sealed class CSharpEmitter(bool hosted)
         return terminated;
     }
 
+    private static bool CanSwitchOnStrings(IrSelect selection)
+    {
+        // Preserve first-match order and evaluation of computed case values.
+        if (selection.Cases.Count < 4 || selection.Value.Type != ValueType.String) return false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return selection.Cases.All(item => item.Values.All(value =>
+            value is IrString literal && seen.Add(literal.Value)));
+    }
+
+    private void EmitStringSwitch(StringBuilder output, IrSelect selection, string sourcePath,
+        bool function, ValueType returnType, ref int temporary)
+    {
+        // Let Roslyn dispatch the ordinal literals. Put the bodies outside the
+        // switch so a BASIC Exit still breaks the surrounding loop.
+        var label = $"__select{temporary++}_";
+        output.AppendLine($"        {{ switch ({EmitExpression(selection.Value)}) {{");
+        for (int i = 0; i < selection.Cases.Count; i++)
+        {
+            var item = selection.Cases[i];
+            Map(output, item.Position, sourcePath);
+            foreach (var value in item.Values)
+                output.AppendLine($"        case {EmitExpression(value)}: goto {label}{i};");
+        }
+        output.AppendLine($"        default: goto {label}default; }}");
+        bool needsEnd = false;
+        for (int i = 0; i < selection.Cases.Count; i++)
+        {
+            output.AppendLine($"        {label}{i}: {{");
+            var body = selection.Cases[i].Body;
+            if (!EmitStatements(output, body, sourcePath, function, returnType, ref temporary)
+                && body.LastOrDefault() is not IrExit)
+            {
+                output.AppendLine($"        goto {label}end;");
+                needsEnd = true;
+            }
+            output.AppendLine("        }");
+        }
+        output.AppendLine($"        {label}default: {{");
+        EmitStatements(output, selection.Default, sourcePath, function, returnType, ref temporary);
+        output.AppendLine(needsEnd ? $"        }} {label}end: ; }}" : "        } }");
+    }
+
     // JSON string escaping is also valid for the C# literals used here.
     private static string Quote(string value) => JsonSerializer.Serialize(value, new JsonSerializerOptions
     {
@@ -494,6 +539,7 @@ internal sealed class CSharpEmitter(bool hosted)
         IrUnary { Operator: TokenKind.Abs } unary => $"global::BB.__BlitzAbs({EmitExpression(unary.Operand)})",
         IrUnary { Operator: TokenKind.Sgn } unary => $"global::BB.__BlitzSgn({EmitExpression(unary.Operand)})",
         IrUnary unary => $"unchecked(({Operator(unary.Operator)}{EmitExpression(unary.Operand)}))",
+        IrBinary { Operator: TokenKind.Plus } sum when sum.Type == ValueType.String => EmitStringSum(sum),
         IrBinary binary when Operators.IsRelation(binary.Operator) => $"({EmitComparison(EmitExpression(binary.Left), binary.Left.Type, binary.Operator, EmitExpression(binary.Right))} ? 1 : 0)",
         IrBinary binary when binary.Operator == TokenKind.Power => $"((float)System.Math.Pow({EmitExpression(binary.Left)}, {EmitExpression(binary.Right)}))",
         IrBinary binary when binary.Operator == TokenKind.Shr => $"unchecked((int)((uint){EmitExpression(binary.Left)} >> {EmitExpression(binary.Right)}))",
@@ -522,6 +568,27 @@ internal sealed class CSharpEmitter(bool hosted)
         var invocation = $"global::{followup.FollowupTarget}({string.Join(", ", args)})";
         if (followup.Type == ValueType.String) return $"({invocation} ?? \"\")";
         return followup.Type == ValueType.Integer ? $"global::BB.__BlitzInteger({invocation})" : invocation;
+    }
+
+    private string EmitStringSum(IrBinary sum)
+    {
+        // Keep argument evaluation eager and in source order, including calls
+        // that produce the delimiters around an object field.
+        if (sum.Right is IrString tail && sum.Left is IrBinary { Operator: TokenKind.Plus } pair)
+        {
+            var prefix = pair.Left;
+            var field = pair.Right;
+            var suffix = "\"\"";
+            if (prefix is IrBinary { Operator: TokenKind.Plus, Right: IrField } inner && pair.Right.Type == ValueType.String)
+            {
+                prefix = inner.Left;
+                field = inner.Right;
+                suffix = EmitExpression(pair.Right);
+            }
+            if (prefix.Type == ValueType.String && field is IrField && field.Type == ValueType.String)
+                return $"global::__BlitzObject.FormatField({EmitExpression(prefix)}, {EmitExpression(field)}, {suffix}, {Quote(tail.Value)})";
+        }
+        return $"unchecked(({EmitExpression(sum.Left)} + {EmitExpression(sum.Right)}))";
     }
 
     private string EmitStorage(IrExpression variable) => variable switch

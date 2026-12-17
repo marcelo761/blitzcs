@@ -25,8 +25,8 @@ public sealed partial class AudioRuntime
     }
 
     /// <summary>Attaches a spatial emitter to a managed channel token.</summary>
-    public int SetChannel3D(int channel, AudioEmitterState emitter) => Control(channel, mixer => mixer.SetChannel3D(Slot(channel), emitter));
+    public int SetChannel3D(int channel, AudioEmitterState emitter) => Control(channel, emitter, static (mixer, slot, value) => mixer.SetChannel3D(slot, value));
 
     /// <summary>Returns a spatial channel to ordinary 2D pan and stereo behavior.</summary>
-    public int SetChannel2D(int channel) => Control(channel, mixer => mixer.SetChannel2D(Slot(channel)));
+    public int SetChannel2D(int channel) => Control(channel, 0, static (mixer, slot, _) => mixer.SetChannel2D(slot));
 }

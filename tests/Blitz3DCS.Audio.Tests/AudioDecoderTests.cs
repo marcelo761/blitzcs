@@ -6,6 +6,24 @@ namespace Blitz3DCS.Audio.Tests;
 public sealed class AudioDecoderTests
 {
     [Fact]
+    public void Nonfinite_samples_are_rejected_in_every_lane_and_in_the_tail()
+    {
+        var samples = new float[2 * System.Numerics.Vector<float>.Count + 1];
+        Array.Fill(samples, float.MaxValue);
+        _ = new DecodedAudio(samples, 44100, 1);
+        for (int index = 0; index < samples.Length; index++)
+        {
+            foreach (var invalid in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+            {
+                samples[index] = invalid;
+                Assert.Throws<ArgumentException>(() => new DecodedAudio(samples, 44100, 1));
+            }
+            samples[index] = -float.MaxValue;
+        }
+        _ = new DecodedAudio(samples, 44100, 1);
+    }
+
+    [Fact]
     public void Decodes_generated_vorbis_fixture_to_finite_mono_samples()
     {
         var decoded = AudioDecoder.Decode(Path.Combine(AppContext.BaseDirectory, "Fixtures", "generated-tone.ogg"));

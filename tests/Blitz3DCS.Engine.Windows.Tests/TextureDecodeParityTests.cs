@@ -59,6 +59,31 @@ public sealed class TextureDecodeParityTests
     }
 
     [Fact]
+    public void Releasing_a_large_decode_cache_preserves_borrowed_buffers_and_resets_accounting()
+    {
+        var key = Guid.NewGuid().ToString("N");
+        for (int i = 0; i < 3; i++)
+        {
+            var pixels = new byte[2048 * 2048 * 4];
+            pixels[0] = (byte)(i + 1);
+            TextureDecodeCache.Add(key, i, pixels.Length, false, 2048, 2048, pixels);
+        }
+        const int length = 2048 * 2048 * 4;
+        Assert.True(TextureDecodeCache.TryGet(key, 2, length, false, out _, out _, out var borrowed));
+
+        Assert.True(TextureDecodeCache.ReleaseLargeCache());
+        Assert.Equal(3, borrowed[0]);
+        Assert.False(TextureDecodeCache.TryGet(key, 2, length, false, out _, out _, out _));
+        Assert.False(TextureDecodeCache.ReleaseLargeCache());
+
+        var small = new byte[16];
+        TextureDecodeCache.Add(key, 3, small.Length, false, 2, 2, small);
+        Assert.False(TextureDecodeCache.ReleaseLargeCache());
+        Assert.True(TextureDecodeCache.TryGet(key, 3, small.Length, false, out _, out _, out var fresh));
+        Assert.Same(small, fresh);
+    }
+
+    [Fact]
     public void Rewritten_file_is_not_served_from_the_cache()
     {
         var path = Path.Combine(Path.GetTempPath(), $"blitzcs-texparity-{Guid.NewGuid():N}.dds");

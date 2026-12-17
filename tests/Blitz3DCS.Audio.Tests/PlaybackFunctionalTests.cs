@@ -9,6 +9,32 @@ namespace Blitz3DCS.Audio.Tests;
 public sealed class PlaybackFunctionalTests
 {
     [Fact]
+    public void Controls_never_change_a_reused_slot_through_a_finished_handle()
+    {
+        var path = WriteWave([8192, 16384], channels: 1, sampleRate: 8000);
+        try
+        {
+            using var runtime = InitializedRuntime(outputRate: 8000, channels: 1);
+            var sound = runtime.SampleLoad(path);
+            var first = runtime.PlaySample(sound);
+            Assert.True(first > 0);
+            runtime.Render(new float[8]);
+            Assert.Equal(0, runtime.SetPan(first, 100));
+            Assert.Equal(14, runtime.GetError());
+
+            var second = runtime.PlaySample(sound);
+            Assert.True(second > first);
+            Assert.Equal(1, runtime.SetVolume(second, 101));
+            Assert.Equal(1, runtime.SetPan(second, 200));
+            Assert.Equal(0, runtime.SetVolume(first, 7));
+            Assert.Equal(0, runtime.SetPan(first, 4));
+            Assert.Equal(101, runtime.GetVolume(second));
+            Assert.Equal(200, runtime.GetPan(second));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Sample_playback_renders_pcm_and_applies_pause_pan_volume_and_frequency_controls()
     {
         var path = WriteWave([16384, 8192, 0, -8192], channels: 1, sampleRate: 8000);

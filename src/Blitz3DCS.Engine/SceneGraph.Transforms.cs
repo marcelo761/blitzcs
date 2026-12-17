@@ -6,8 +6,8 @@ public sealed partial class SceneGraph
     public void HideEntity(int entity)
     {
         var node = GetNode(entity);
+        if (node.Enabled) _structureVersion++;
         node.Enabled = false;
-        _structureVersion++;
         node.Visible = false;
         ResetCollisionState(entity);
     }
@@ -16,9 +16,9 @@ public sealed partial class SceneGraph
     public void ShowEntity(int entity)
     {
         var node = GetNode(entity);
+        if (!node.Enabled) _structureVersion++;
         node.Visible = true;
         node.Enabled = true;
-        _structureVersion++;
         ResetCollisionState(entity);
     }
 

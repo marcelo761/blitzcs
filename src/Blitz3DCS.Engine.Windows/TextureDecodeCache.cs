@@ -17,6 +17,18 @@ internal static class TextureDecodeCache
     private static readonly LinkedList<Entry> Lru = new();
     private static long _bytes;
 
+    internal static bool ReleaseLargeCache()
+    {
+        lock (Gate)
+        {
+            if (_bytes < MaxBytes / 2) return false;
+            Map.Clear();
+            Lru.Clear();
+            _bytes = 0;
+            return true;
+        }
+    }
+
     internal static bool TryGet(string fullPath, long ticks, long length, bool masked,
         out int width, out int height, out byte[] pixels)
     {

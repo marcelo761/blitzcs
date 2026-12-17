@@ -48,6 +48,56 @@ public class ControlFlowTests
     [Fact]
     public void BitwiseOperandsAreEagerAndSelectValueIsEvaluatedOnce() => Assert.Equal(42, Execute("Local x=0\nx=0 And Touch()\nSelect Touch()\nCase 1,2\nReturn count*21\nEndSelect", "Global count=0\nFunction Touch()\ncount=count+1\nReturn count\nEnd Function"));
 
+    [Fact]
+    public void StringSelectEvaluatesOnceAndExitStillLeavesTheLoop()
+    {
+        const string prefix = """
+            Global calls=0
+            Function KeyName$()
+                calls=calls+1
+                Return "open"
+            End Function
+            """;
+        Assert.Equal(42, Execute("""
+            Local result=0
+            For i=1 To 2
+                Select KeyName()
+                Case "Open"
+                    Return 1
+                Case "close"
+                    Return 2
+                Case "start","open"
+                    result=41
+                    Exit
+                Case "stop"
+                    Return 3
+                Default
+                    Return 4
+                End Select
+                Return 5
+            Next
+            Return result+calls
+            """, prefix));
+    }
+
+    [Fact]
+    public void RepeatedAndComputedStringCasesKeepFirstMatchOrder()
+    {
+        Assert.Equal(42, Execute("""
+            Select "b"
+            Case "a"
+                Return 1
+            Case "b"
+                Return 42
+            Case "b"
+                Return 2
+            Case Probe()
+                Return 3
+            EndSelect
+            Return 0
+            """, "Function Probe$()\nReturn \"b\"\nEnd Function"));
+    }
+
     [Theory]
     [InlineData("Exit")]
     [InlineData("Print 1 And Not 0")]
@@ -63,6 +113,36 @@ public class ControlFlowTests
     [InlineData("While 1\nFunction G()\nEnd Function\nWend")]
     [InlineData("If 1 Then\n<?cs module public static class X {} ?>\nEndIf")]
     public void MalformedOrInvalidControlsProduceBasicDiagnostic(string source) => Assert.Throws<BasicDiagnosticException>(() => BasicCompiler.Compile(source, "invalid.bb"));
+
+    [Fact]
+    public void FormattingAFieldReevaluatesDelimitersAndObservesNewValues()
+    {
+        const string prefix = """
+            Type Entry
+                Field label$
+            End Type
+            Global calls
+            Function Mark$()
+                calls = calls + 1
+                If calls = 5 Then Return "<"
+                Return "#"
+            End Function
+            """;
+        const string body = """
+            Local row.Entry = New Entry
+            row\label = "x"
+            For k = 1 To 4
+                If k = 4 Then row\label = "y"
+                Local label$ = Mark() + row\label + Mark() + " label"
+                If k < 3 And label <> "#x# label" Then Return 1
+                If k = 3 And label <> "<x# label" Then Return 2
+                If k = 4 And label <> "#y# label" Then Return 3
+            Next
+            If "[" + row\label + "]" <> "[y]" Then Return 4
+            Return calls
+            """;
+        Assert.Equal(8, Execute(body, prefix));
+    }
 
     private static int Execute(string body, string prefix = "")
     {

@@ -7,6 +7,30 @@ internal static class ObjectRuntime
     internal const string Source = """
 internal abstract class __BlitzObject
 {
+    // Bounded reuse for repeated labels such as "[" + entry\label + "]".
+    // Only immutable strings are held, never BASIC objects or their handles.
+    [global::System.ThreadStatic]
+    private static (string Prefix, string Value, string Suffix, string Tail, string Result)[] labels;
+
+    internal static string FormatField(string prefix, string value, string suffix, string tail)
+    {
+        if ((long)prefix.Length + value.Length + suffix.Length + tail.Length > 256)
+            return string.Concat(prefix, value, suffix, tail);
+        var entries = labels ??= new (string, string, string, string, string)[512];
+        int start = global::System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
+        for (int probe = 0; ; probe++)
+        {
+            ref var entry = ref entries[(start + probe) & (entries.Length - 1)];
+            if (object.ReferenceEquals(entry.Value, value) && object.ReferenceEquals(entry.Prefix, prefix)
+                && object.ReferenceEquals(entry.Suffix, suffix) && object.ReferenceEquals(entry.Tail, tail))
+                return entry.Result;
+            if (entry.Value is not null && probe < 3) continue;
+            string result = string.Concat(prefix, value, suffix, tail);
+            entry = (prefix, value, suffix, tail, result);
+            return result;
+        }
+    }
+
     internal bool Alive = true;
     internal int HandleId;
     internal __BlitzObjectNode Position;
@@ -125,8 +149,10 @@ internal sealed class __BlitzObjectNode
 internal sealed class __BlitzObjectList<T> where T : __BlitzObject, new()
 {
     private __BlitzObjectNode head, tail, sweep;
+    private int deletedPositions;
     private void Unlink(__BlitzObjectNode node)
     {
+        if (node.Value is null) deletedPositions--;
         if (sweep == node) sweep = node.Next;
         if (node.Previous is null) head = node.Next; else node.Previous.Next = node.Next;
         if (node.Next is null) tail = node.Previous; else node.Next.Previous = node.Previous;
@@ -134,6 +160,10 @@ internal sealed class __BlitzObjectList<T> where T : __BlitzObject, new()
     }
     // Bounded housekeeping; a GC alone need not immediately remove position records.
     private void Maintain()
+    {
+        if (deletedPositions != 0) Sweep();
+    }
+    private void Sweep()
     {
         for (var budget = 0; budget < 2; budget++)
         {
@@ -180,7 +210,12 @@ internal sealed class __BlitzObjectList<T> where T : __BlitzObject, new()
     internal T Following(T value) { Maintain(); return Find(value.Position.Next, true); }
     internal T Preceding(T value) { Maintain(); return Find(value.Position.Previous, false); }
     internal bool EachFirst(ref T value) { value = First(); return value is not null; }
-    internal bool EachNext(ref T value) { value = Following(value); return value is not null; }
+    internal bool EachNext(ref T value)
+    {
+        // All linked positions contain a live T until the first deletion.
+        value = deletedPositions == 0 ? (T)value.Position.Next?.Value : Following(value);
+        return value is not null;
+    }
     private void DeleteValue(T value)
     {
         if (value is null || !value.Alive) return;
@@ -189,6 +224,7 @@ internal sealed class __BlitzObjectList<T> where T : __BlitzObject, new()
         value.ClearFields();
         value.Position.Deleted = new System.WeakReference<__BlitzObject>(value);
         value.Position.Value = null;
+        deletedPositions++;
     }
     internal void Delete(T value) { Maintain(); DeleteValue(value); }
     internal void DeleteEach()
