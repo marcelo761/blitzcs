@@ -407,7 +407,7 @@ public sealed class GenericUserLibTests : IDisposable
         }
     }
 
-    private static class NativePeFixtureBuilder
+    internal static class NativePeFixtureBuilder
     {
         private const uint TextRva = 0x1000;
         private const uint EdataRva = 0x2000;

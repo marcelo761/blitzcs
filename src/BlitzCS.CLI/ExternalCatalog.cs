@@ -179,6 +179,14 @@ internal static class ExternalCatalog
                 continue;
             }
 
+            if (group.First().IsReplacedByRuntime)
+            {
+                foreach (var decl in group)
+                    unboundAutoUserLibDecls.Add((decl,
+                        $"BlitzCS replaces '{Path.GetFileName(group.Key)}' with runtime commands, and its command '{decl.BasicName}' is not implemented."));
+                continue;
+            }
+
             if (!group.First().LibraryExists)
             {
                 if (group.All(d => d.IsAutoDiscovered))
@@ -302,7 +310,9 @@ internal static class ExternalCatalog
                     ?? throw new ArgumentException($"External method '{type.FullName}.{methodName}' with the declared signature does not exist.");
                 var discard = method.ReturnType == typeof(int) && item.TryGetProperty("returnType",out var requestedResult) && requestedResult.GetString() == "Void"
                     && (item.TryGetProperty("legacyDeclaration",out _) || item.TryGetProperty("selectionRole",out var role) && role.GetString() == "fallback");
-                function = new ExternalFunction(Read(item, "name"), method, discard, objectAdapterParameters, assemblyPath);
+                var followup = type.GetMethod(methodName + "__Followup", BindingFlags.Public | BindingFlags.Static, [typeof(nint), .. methodParameterTypes]);
+                function = new ExternalFunction(Read(item, "name"), method, discard, objectAdapterParameters, assemblyPath,
+                    followup is null ? null : $"{type.FullName}.{followup.Name}");
             }
             var returnType = item.TryGetProperty("returnType", out var returnTypeElement)
                 ? returnTypeElement.GetString() switch

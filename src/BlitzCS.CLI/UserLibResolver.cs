@@ -24,13 +24,23 @@ internal sealed record UserLibFunctionDeclaration(
     string? Win32SystemDllName = null,
     IReadOnlyList<object>? Defaults = null,
     bool LibraryExists = true,
-    bool IsAutoDiscovered = false);
+    bool IsAutoDiscovered = false,
+    bool IsReplacedByRuntime = false);
 
 internal static partial class UserLibResolver
 {
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal;
+
+    /// <summary>
+    /// Userlibs whose commands the BlitzCS runtime implements (FastText, FastExt, FastPointer). Their DLLs
+    /// are never loaded, packaged or used to pick x86, and a declared command the runtime lacks is an error.
+    /// </summary>
+    internal static readonly HashSet<string> RuntimeReplacedLibraries = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "FastText.dll", "FastExt.dll", "FastPointer.dll"
+    };
 
     private static readonly HashSet<string> Win32SystemDllNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -169,6 +179,7 @@ internal static partial class UserLibResolver
         var currentIsWin32Sys = false;
         string? currentWin32SysName = null;
         var currentLibraryExists = false;
+        var currentReplaced = false;
 
         var lines = File.ReadAllLines(declsPath, Encoding.Latin1);
         for (var i = 0; i < lines.Length; i++)
@@ -192,6 +203,7 @@ internal static partial class UserLibResolver
                 }
 
                 ignoreCurrentLib = false;
+                currentReplaced = false;
                 var normalizedLib = libName.Replace('\\', Path.DirectorySeparatorChar);
                 var hasDirectory = libName.Contains('/') || libName.Contains('\\');
                 var libFileName = Path.GetFileName(normalizedLib);
@@ -201,7 +213,15 @@ internal static partial class UserLibResolver
                     : null;
                 var candidateInCatalogDir = Path.GetFullPath(normalizedLib, fallbackLibraryDirectory);
 
-                if (File.Exists(candidateInDeclsDir))
+                if (!hasDirectory && RuntimeReplacedLibraries.Contains(libFileName))
+                {
+                    currentLibraryPath = candidateInDeclsDir;
+                    currentIsWin32Sys = false;
+                    currentWin32SysName = null;
+                    currentLibraryExists = false;
+                    currentReplaced = true;
+                }
+                else if (File.Exists(candidateInDeclsDir))
                 {
                     currentLibraryPath = candidateInDeclsDir;
                     currentIsWin32Sys = false;
@@ -317,7 +337,8 @@ internal static partial class UserLibResolver
                 Win32SystemDllName: currentWin32SysName,
                 Defaults: defaultValues.Count > 0 ? defaultValues : null,
                 LibraryExists: currentLibraryExists,
-                IsAutoDiscovered: isAutoDiscovered));
+                IsAutoDiscovered: isAutoDiscovered,
+                IsReplacedByRuntime: currentReplaced));
         }
 
         return results;
