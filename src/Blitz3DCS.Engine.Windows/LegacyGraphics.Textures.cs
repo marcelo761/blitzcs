@@ -6,7 +6,8 @@ namespace Blitz3DCS.Engine.Windows;
 public static partial class LegacyGraphics
 {
     private const int BackBufferHandle = 1;
-    private const int FirstTextureBufferHandle = -1;
+    // -1 is never a buffer: FastExt's SetBuffer_(-1) means "return the current buffer".
+    private const int FirstTextureBufferHandle = -2;
     private const int SupportedTextureFlags = 1 | 2 | 4 | 8 | 16 | 32 | 256;
     private static readonly Dictionary<int, TextureRep> Textures = [];
     private static readonly Dictionary<int, BufferTextureState> TextureBuffers = [];

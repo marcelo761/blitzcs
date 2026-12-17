@@ -503,6 +503,7 @@ public static partial class LegacyGraphics
         ClearSceneDraws();
         RenderTraversal.Clear();
         _trianglesRendered = 0;
+        ResetFastLibs();
         EndGraphics();
         CloseSprites();
         CloseDrawing();
@@ -581,6 +582,7 @@ public static partial class LegacyGraphics
 
     private static void CheckThreadIfStarted()
     {
+        if (OnFastPointerThread()) return;
         if (_threadId != 0 && Environment.CurrentManagedThreadId != _threadId)
             throw new InvalidOperationException("Graphics commands must stay on the display's creating thread.");
     }

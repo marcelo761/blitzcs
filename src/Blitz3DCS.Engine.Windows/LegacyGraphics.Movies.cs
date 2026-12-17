@@ -31,7 +31,7 @@ public static partial class LegacyGraphics
     {
         CheckThreadIfStarted();
         if (string.IsNullOrWhiteSpace(file)) return 0;
-        try { return Movies.Open(new MoviePlayback(OpenVideo(file), MovieClock100ns)); }
+        try { var playback = new MoviePlayback(OpenVideo(file), MovieClock100ns); lock (Movies) return Movies.Open(playback); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or COMException
             or System.ComponentModel.Win32Exception or PlatformNotSupportedException)
         { return 0; }
@@ -58,12 +58,15 @@ public static partial class LegacyGraphics
         }
     }
 
-    public static int MovieWidth(int movie) => Movies.Width(movie);
-    public static int MovieHeight(int movie) => Movies.Height(movie);
-    public static int MoviePlaying(int movie) => Movies.Playing(movie);
-    public static int DrawMovie(int movie, int x = 0, int y = 0, int width = -1, int height = -1) =>
-        Movies.Draw(movie, x, y, width, height);
-    public static void CloseMovie(int movie) => Movies.Close(movie);
+    // A FastPointer thread may draw a movie while the main loop polls MoviePlaying or closes it.
+    public static int MovieWidth(int movie) { lock (Movies) return Movies.Width(movie); }
+    public static int MovieHeight(int movie) { lock (Movies) return Movies.Height(movie); }
+    public static int MoviePlaying(int movie) { lock (Movies) return Movies.Playing(movie); }
+    public static int DrawMovie(int movie, int x = 0, int y = 0, int width = -1, int height = -1)
+    {
+        lock (Movies) return Movies.Draw(movie, x, y, width, height);
+    }
+    public static void CloseMovie(int movie) { lock (Movies) Movies.Close(movie); }
 
     public static int BlitzMovie_Open(string file)
     {

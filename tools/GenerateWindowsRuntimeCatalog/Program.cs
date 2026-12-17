@@ -51,6 +51,8 @@ foreach (var type in new[] { typeof(LegacyStrings), typeof(NativeAudio), typeof(
     foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
     {
         if (method.IsSpecialName) continue;
+        // FunctionPointer__Followup is called by compiled code, never by name from BASIC.
+        if (method.Name.EndsWith("__Followup", StringComparison.Ordinal)) continue;
         if (type == typeof(NativeAudio) && method.Name != nameof(NativeAudio.PlayMusic)) continue;
         if (type == typeof(LegacyGraphics) && method.Name == nameof(LegacyGraphics.FrontBuffer)) continue;
         if (type == typeof(LegacyFiles) && method.Name == nameof(LegacyFiles.AssetPath)) continue;
