@@ -31,9 +31,31 @@ public static partial class LegacyGraphics
     {
         CheckThreadIfStarted();
         if (string.IsNullOrWhiteSpace(file)) return 0;
-        try { return Movies.Open(new MoviePlayback(MovieVideoFactory(file.Replace('\\', Path.DirectorySeparatorChar)), MovieClock100ns)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or COMException)
+        try { return Movies.Open(new MoviePlayback(OpenVideo(file), MovieClock100ns)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or COMException
+            or System.ComponentModel.Win32Exception or PlatformNotSupportedException)
         { return 0; }
+    }
+
+    private static bool _warnedMissingDecoder;
+
+    private static IMovieVideo OpenVideo(string file)
+    {
+        var path = file.Replace('\\', Path.DirectorySeparatorChar);
+        try { return MovieVideoFactory(path); }
+        // Win32Exception: ffprobe or ffmpeg is not installed. COMException: Media Foundation is
+        // missing or has no decoder for the file. Keep the movie's size so the game goes on.
+        catch (Exception ex) when ((ex is System.ComponentModel.Win32Exception or COMException or PlatformNotSupportedException
+            || ex is InvalidDataException && File.Exists(path)) && AviHeaderVideo.TryOpen(path) is { } blank)
+        {
+            if (!_warnedMissingDecoder)
+            {
+                _warnedMissingDecoder = true;
+                Console.Error.WriteLine($"BlitzCS could not decode {Path.GetFileName(path)} ({ex.Message}). "
+                    + "Movies play without a picture. Install ffmpeg on Linux or the Media Feature Pack on Windows N.");
+            }
+            return blank;
+        }
     }
 
     public static int MovieWidth(int movie) => Movies.Width(movie);
@@ -49,12 +71,15 @@ public static partial class LegacyGraphics
         BlitzMovie_Close();
         try
         {
-            _movie = new MoviePlayback(MovieVideoFactory(file.Replace('\\', Path.DirectorySeparatorChar)), MovieClock100ns);
+            _movie = new MoviePlayback(OpenVideo(file), MovieClock100ns);
             return 1;
         }
         catch (IOException) { return 0; }
+        catch (InvalidDataException) { return 0; }
         catch (UnauthorizedAccessException) { return 0; }
         catch (COMException) { return 0; }
+        catch (System.ComponentModel.Win32Exception) { return 0; }
+        catch (PlatformNotSupportedException) { return 0; }
     }
 
     public static void BlitzMovie_Close()
