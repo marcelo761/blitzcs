@@ -6,13 +6,13 @@ namespace Blitz3DCS.Engine.Windows;
 
 public static partial class LegacyGraphics
 {
-    /// <summary>Loads and collapses a B3D hierarchy into a static mesh, baking its node transforms.</summary>
+    /// <summary>Loads and collapses a model into a static mesh, baking its node transforms.</summary>
     private static int LoadMeshCore(string file, int parent)
     {
         ArgumentException.ThrowIfNullOrEmpty(file);
         CheckThreadIfStarted();
         var path = Path.GetFullPath(Blitz3DCS.Runtime.LegacyFiles.AssetPath(file));
-        ValidateModelFormat(path);
+        ValidateModelFormat(path, preserveAnimation: false);
         B3dModel model;
         try
         {
@@ -50,17 +50,22 @@ public static partial class LegacyGraphics
         }
     }
 
-    private static void ValidateModelFormat(string path)
+    private static void ValidateModelFormat(string path, bool preserveAnimation = true)
     {
-        var extension = Path.GetExtension(path);
-        if (!extension.Equals(".b3d", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".x", StringComparison.OrdinalIgnoreCase))
-            throw new NotSupportedException("This model loader supports B3D and DirectX X files.");
+        var extension = Path.GetExtension(path).ToLowerInvariant();
+        if (extension is ".b3d" or ".x" || (extension == ".3ds" && !preserveAnimation)) return;
+        throw new NotSupportedException(preserveAnimation
+            ? "This animated model loader supports B3D and DirectX X files."
+            : "This static model loader supports B3D, DirectX X and 3DS files.");
     }
 
     private static B3dModel ReadModelData(Stream stream, string path, bool preserveAnimation) =>
-        Path.GetExtension(path).Equals(".x", StringComparison.OrdinalIgnoreCase)
-            ? XModelLoader.Load(stream, preserveAnimation)
-            : B3dLoader.Load(stream);
+        Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".x" => XModelLoader.Load(stream, preserveAnimation),
+            ".3ds" => ThreeDsModelLoader.Load(stream),
+            _ => B3dLoader.Load(stream)
+        };
 
     private static void LoadModelTextures(B3dModel model, string path, int[] textures)
     {
