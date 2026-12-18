@@ -95,6 +95,7 @@ public sealed class LegacyGraphicsTextureContractTests
         LegacyGraphics.ValidateTextureFlags(1 | 4);
         LegacyGraphics.ValidateTextureFlags(8);
         LegacyGraphics.ValidateTextureFlags(0x109);
+        LegacyGraphics.ValidateTextureFlags(0x3101);
         Assert.Throws<NotSupportedException>(() => LegacyGraphics.ValidateTextureFlags(64));
         Assert.Throws<NotSupportedException>(() => LegacyGraphics.ValidateTextureFlags(128));
         Assert.Throws<NotSupportedException>(() => LegacyGraphics.ValidateTextureFlags(-1));

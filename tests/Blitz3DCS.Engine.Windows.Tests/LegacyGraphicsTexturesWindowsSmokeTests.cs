@@ -18,6 +18,67 @@ public sealed class LegacyGraphicsTexturesWindowsSmokeTests
         RunIndependentPixelBufferLocks();
     }
 
+    [WindowsTextureSmokeFact]
+    public void FastExt_textures_render_to_the_selected_frame_with_optional_depth()
+    {
+        var previousScene = LegacyScene.Current;
+        LegacyGraphics.ResetForTests();
+        LegacyScene.Current = new SceneGraph();
+        try
+        {
+            LegacyGraphics.Graphics3D(64, 48, 0, 2);
+            var back = LegacyGraphics.BackBuffer();
+            LegacyGraphics.ClsColor(0, 0, 255);
+            LegacyGraphics.Cls();
+
+            var camera = LegacyGraphics.CreateCamera();
+            LegacyGraphics.CameraViewport(camera, 0, 0, 80, 60);
+            var near = LegacyGraphics.CreateCube();
+            var far = LegacyGraphics.CreateCube();
+            LegacyScene.Current.PositionEntity(near, 0, 0, 4);
+            LegacyScene.Current.PositionEntity(far, 0, 0, 8);
+            LegacyGraphics.EntityFX(near, 1);
+            LegacyGraphics.EntityFX(far, 1);
+            LegacyGraphics.EntityColor(near, 255, 0, 0);
+            LegacyGraphics.EntityColor(far, 0, 255, 0);
+
+            foreach (var flags in new[] { 4096, 8192, 4096 | 8192 })
+            {
+                var texture = LegacyGraphics.CreateTexture(80, 60, flags | 9, frames: 2);
+                var buffer = LegacyGraphics.TextureBuffer(texture, 1);
+                LegacyGraphics.SetBuffer(buffer);
+                LegacyGraphics.CameraClsMode(camera, 1, 1);
+                LegacyScene.ShowEntity(near);
+                LegacyScene.HideEntity(far);
+                LegacyGraphics.RenderWorld();
+                Assert.Equal(0xff0000, LegacyGraphics.ReadPixel(40, 30) & 0xffffff);
+
+                LegacyGraphics.CameraClsMode(camera, 0, 0);
+                LegacyScene.HideEntity(near);
+                LegacyScene.ShowEntity(far);
+                LegacyGraphics.RenderWorld();
+                Assert.Equal((flags & 8192) != 0 ? 0xff0000 : 0x00ff00, LegacyGraphics.ReadPixel(40, 30) & 0xffffff);
+                LegacyGraphics.Cls_(0, 1);
+                LegacyGraphics.RenderWorld();
+                Assert.Equal(0x00ff00, LegacyGraphics.ReadPixel(40, 30) & 0xffffff);
+                Assert.Equal(0, LegacyGraphics.ReadPixel(40, 30, LegacyGraphics.TextureBuffer(texture)) & 0xffffff);
+                LegacyGraphics.FreeTexture(texture);
+            }
+
+            Assert.Equal(0x0000ff, LegacyGraphics.ReadPixel(32, 24, back) & 0xffffff);
+            LegacyGraphics.SetBuffer(back);
+            LegacyGraphics.CameraViewport(camera, 0, 0, 64, 48);
+            LegacyGraphics.RenderWorld();
+            Assert.Equal(0x00ff00, LegacyGraphics.ReadPixel(32, 24, back) & 0xffffff);
+        }
+        finally
+        {
+            LegacyGraphics.EndGraphics();
+            LegacyGraphics.ResetForTests();
+            LegacyScene.Current = previousScene;
+        }
+    }
+
     internal static void RunIndependentPixelBufferLocks()
     {
         var previousScene = LegacyScene.Current;
@@ -59,6 +120,19 @@ public sealed class LegacyGraphicsTexturesWindowsSmokeTests
             Assert.NotEqual(frame0, frame1);
 
             var brush = LegacyGraphics.CreateBrush();
+            var empty = LegacyGraphics.GetBrushTexture(brush, 1);
+            Assert.NotEqual(0, empty);
+            Assert.Equal(string.Empty, LegacyGraphics.TextureName(empty));
+            Assert.Equal(0, LegacyGraphics.TextureBuffer(empty));
+            Assert.Equal(0, LegacyGraphics.TextureBuffer(texture, 2));
+            LegacyGraphics.BrushTexture(brush, texture, frame: 1, index: 1);
+            LegacyGraphics.BrushTexture(brush, empty, index: 1);
+            var cleared = LegacyGraphics.GetBrushTexture(brush, 1);
+            Assert.NotEqual(empty, cleared);
+            Assert.Equal(string.Empty, LegacyGraphics.TextureName(cleared));
+            LegacyGraphics.FreeTexture(cleared);
+            LegacyGraphics.FreeTexture(empty);
+            Assert.Throws<ArgumentException>(() => LegacyGraphics.TextureName(empty));
             LegacyGraphics.BrushTexture(brush, texture, frame: 1, index: 0);
             var brushTexture = LegacyGraphics.GetBrushTexture(brush);
             Assert.NotEqual(0, brushTexture);

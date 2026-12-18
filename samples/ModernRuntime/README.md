@@ -70,16 +70,11 @@ explicitly unsupported until camera-copy semantics are validated.
 
 `CameraProjMode` disables a camera with mode 0, selects orthographic projection
 with mode 2, and uses perspective for other nonzero modes. `CameraZoom` defaults
-to 1 and follows the legacy frustum scale. Multiple camera entities are permitted
-when at most one is enabled; multiple-camera composition remains unsupported.
+to 1 and follows the legacy frustum scale. `RenderWorld` draws visible cameras
+in descending `EntityOrder`. Each camera clears color and depth within its own
+viewport according to `CameraClsMode`.
 `MilliSecs` returns system uptime as a wrapping 32-bit BASIC integer, using the
 legacy Windows timer on Windows targets.
-
-This is an initial graphics slice, not a complete replacement for the legacy
-Blitz3D command set. It currently supports one active camera and opaque, unlit
-vertex-colored surfaces. Legacy lights, brush/material state, transparency
-ordering, multiple-camera composition, and other unimplemented APIs are not
-provided by this sample runtime.
 
 The Win32 and Win64 target builds ran under Wine/Proton, and backbuffer
 readback plus visible presentation were verified for both. The rotating cube

@@ -244,6 +244,18 @@ public sealed class RendererWindowsSmokeTests
         AssertRgb(renderer.ReadPixelForTesting(160, 120), 255, 0, 0);
         renderer.DrawMesh(fogMesh, Matrix4x4.CreateTranslation(0, 0, .1f));
         AssertRgb(renderer.ReadPixelForTesting(160, 120), 255, 255, 255);
+        renderer.Clear(0, 0, 0);
+        renderer.DrawMesh(fogMesh, Matrix4x4.Identity);
+        renderer.SetViewport(160, 0, 160, 240);
+        renderer.ClearViewport(1, 0, 0, clearColor: true, clearDepth: false);
+        AssertRgb(renderer.ReadPixelForTesting(180, 135), 255, 0, 0);
+        AssertRgb(renderer.ReadPixelForTesting(140, 135), 255, 255, 255);
+        renderer.ClearViewport(0, 0, 0, clearColor: false, clearDepth: true);
+        AssertRgb(renderer.ReadPixelForTesting(180, 135), 255, 0, 0);
+        renderer.SetViewport(0, 0, 320, 240);
+        renderer.DrawMesh(fogMesh, Matrix4x4.CreateTranslation(0, 0, .1f), [], materialColor: new(0, 1, 0, 1));
+        AssertRgb(renderer.ReadPixelForTesting(180, 135), 0, 255, 0);
+        AssertRgb(renderer.ReadPixelForTesting(140, 135), 255, 255, 255);
         Array.Fill(vertices, new D3D11Vertex(new Vector3(2, 2, 2), new Vector4(1, 1, 1, 1)));
         renderer.Clear(0, 0, 0);
         renderer.DrawMesh(mesh, Matrix4x4.Identity);

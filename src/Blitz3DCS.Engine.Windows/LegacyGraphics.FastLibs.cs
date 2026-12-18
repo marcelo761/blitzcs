@@ -130,8 +130,13 @@ public static partial class LegacyGraphics
     /// <summary>Sets the clear colour. Alpha and the depth value are not supported.</summary>
     public static int ClsColor_(int red, int green, int blue, int alpha, float zValue) { ClsColor(red, green, blue); return 0; }
 
-    /// <summary>Clears the buffer when clearColor is set. A depth-only clear does nothing.</summary>
-    public static int Cls_(int clearColor, int clearZBuffer) { if (clearColor != 0) Cls(); return 0; }
+    /// <summary>Clears color and depth independently on the selected buffer.</summary>
+    public static int Cls_(int clearColor, int clearZBuffer)
+    {
+        ClearSelectedBuffer(_clsColor.R / 255f, _clsColor.G / 255f, _clsColor.B / 255f,
+            clearColor != 0, clearZBuffer != 0);
+        return 0;
+    }
 
     public static int Wireframe_(int enable) { WireFrame(enable != 0 ? 1 : 0); return 0; }
 

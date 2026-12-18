@@ -69,9 +69,12 @@ brush retain the underlying resource after the caller frees its texture handle.
 The renderer now provides mutable RGBA8 resources, explicit buffer selection,
 retained material references, GPU clears and GPU copies. Pixel locking uses a
 CPU shadow and explicit upload; ordinary clears and monitor copies stay on the
-GPU. Direct scene rendering into texture buffers additionally needs
-render-target and depth-state handling; the corresponding portal call observed
-in the application's main path is commented out.
+GPU. FastExt's `FE_RENDER` (4096) selects a color render target for `RenderWorld`
+when its texture frame is selected with `SetBuffer`. `FE_ZRENDER` (8192), alone
+or combined with `FE_RENDER`, also gives that frame its own depth attachment.
+The scene uses the texture dimensions and restores the backbuffer viewport
+after drawing. Materials that sample the current target are skipped during
+that pass to avoid sampling a texture while writing to it.
 
 Distinct image and texture buffers can be locked simultaneously, including the
 heightmap and mask used by forest generation. Buffer identity and dimension
@@ -223,3 +226,10 @@ architectures. Frame decoding remains unverified on native Windows. Successful
 compilation and isolated graphics tests do not establish successful full game
 startup or a gameplay performance result.
 - `Blitz3DCS.Engine.Windows.Tests --instancing-smoke` renders additive sprites, lit instanced mesh runs and a blended mesh run with structural pixel checks. Its log (`BLITZCS_ENGINE_WINDOWS_SMOKE_LOG`) holds `passed`, a `hash=` line and per-pass `pass.*`/`regions.*` lines. The `hash=` line is deterministic, so it can be compared across builds.
+
+
+### Direct3D 7 device compatibility
+
+On the managed D3D11 and Vulkan providers, `SystemProperty("Direct3DDevice7")` returns a numeric device token after `Graphics3D` and `"0"` without an active display. The built-in FastExt commands use the managed renderer directly. A native x64 userlib can declare the device argument as a pointer in its `.decls` file, for example `UseDevice%(device*)`. The direct native binding resolves the token to a COM `IDirect3DDevice7*` on the graphics thread. The returned pointer is borrowed for the current graphics device. A DLL that retains it beyond the call must use COM reference counting.
+
+The interface supports scene boundaries, full-target color and depth clearing, world/view/projection transforms, viewports with the standard depth range, selected depth/raster/blend states, and unlit, untextured XYZ triangle lists with optional normals and diffuse colors. Texture surfaces, device caps, lighting, transformed vertices and other unmapped operations return `E_NOTIMPL`.

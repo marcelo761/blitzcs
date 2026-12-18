@@ -2,6 +2,6 @@
   <PropertyGroup>
     <AssemblyName>BlitzCS.NativeInterop</AssemblyName>
     <RootNamespace>BlitzCS.NativeInterop</RootNamespace>
-    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 </Project>

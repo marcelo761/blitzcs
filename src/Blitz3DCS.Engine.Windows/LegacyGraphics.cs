@@ -38,6 +38,7 @@ public static partial class LegacyGraphics
                 ApplicationWindowBootstrap.EnsureApplicationWindow(InitialWindowTitle));
             _width = width;
             _height = height;
+            RendererDevice.Open();
             foreach (var camera in Cameras.Values) camera.Viewport = null;
         }
         catch
@@ -70,6 +71,7 @@ public static partial class LegacyGraphics
             surface.GpuMesh = null;
             surface.Dirty = true;
         }
+        RendererDevice.Close();
         _renderer.Dispose();
         _renderer = null;
         _wireframe = false;
@@ -312,23 +314,20 @@ public static partial class LegacyGraphics
     {
         CheckThreadIfStarted();
         var state = GetCamera(camera);
-        if (_renderer is not null) D3D11Renderer.ValidateViewport(x, y, width, height, _width, _height);
-        else
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(x);
-            ArgumentOutOfRangeException.ThrowIfNegative(y);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        }
+        // The same camera may render to the window or an offscreen surface of a different size.
+        ArgumentOutOfRangeException.ThrowIfNegative(x);
+        ArgumentOutOfRangeException.ThrowIfNegative(y);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         state.Viewport = (x, y, width, height);
     }
 
-    internal static void EnsureSingleCameraForTesting() => EnsureSingleCamera();
+    internal static IEnumerable<int> GetCameraRenderOrderForTesting() => ActiveCameras(RequireScene()).Select(camera => camera.Entity);
 
     internal static void ValidateViewportForTesting(int x, int y, int width, int height, int targetWidth, int targetHeight) =>
         D3D11Renderer.ValidateViewport(x, y, width, height, targetWidth, targetHeight);
 
-    /// <summary>Clears and draws every graphics mesh using the scene's sole camera.</summary>
+    /// <summary>Clears and draws the scene for each active camera.</summary>
     public static void RenderWorld(float tween = 1)
     {
         var profileStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
@@ -339,19 +338,37 @@ public static partial class LegacyGraphics
     private static void RenderWorldCore(float tween)
     {
         CheckThreadIfStarted();
-        EnsureBufferUnlocked(BackBufferState.Instance);
-        if (GraphicsBuffer() != BackBuffer())
-            throw new NotSupportedException("Rendering a 3D world into a texture buffer is not implemented; select BackBuffer first.");
+        var buffer = GetBuffer(_selectedBuffer);
+        EnsureBufferUnlocked(buffer);
+        D3D11Texture? target = null;
+        if (!buffer.IsBackBuffer)
+        {
+            if (buffer is not BufferTextureState texture || (texture.Rep.Flags & TextureTargetFlags) == 0)
+                throw new NotSupportedException("Rendering a 3D world into a texture requires FE_RENDER or FE_ZRENDER.");
+            target = texture.Frame.Resource;
+        }
         var renderer = RequireRenderer();
         var scene = RequireScene();
-        EnsureSingleCamera();
-        var camera = Cameras.Values.FirstOrDefault(state => state.ProjectionMode != 0 && scene.IsVisibleInHierarchy(state.Entity));
-        if (camera is null) return;
-        if (EngineTrace.Entities) _lastRenderCamera = camera.Entity;
-        var viewport = camera.Viewport ?? (0, 0, _width, _height);
-        D3D11Renderer.ValidateViewport(viewport.X, viewport.Y, viewport.Width, viewport.Height, _width, _height);
-        renderer.Clear(camera.ClearColor.R, camera.ClearColor.G, camera.ClearColor.B, camera.ClearColorEnabled, camera.ClearDepthEnabled);
+        if (target is not null) renderer.SetSceneTarget(target);
+        try
+        {
+            foreach (var camera in ActiveCameras(scene))
+            {
+                if (EngineTrace.Entities) _lastRenderCamera = camera.Entity;
+                var viewport = camera.Viewport ?? (0, 0, buffer.Width, buffer.Height);
+                D3D11Renderer.ValidateViewport(viewport.X, viewport.Y, viewport.Width, viewport.Height, buffer.Width, buffer.Height);
+                RenderCamera(renderer, scene, camera, viewport, target);
+            }
+        }
+        finally { if (target is not null) renderer.SetSceneTarget(null); }
+    }
+
+    private static void RenderCamera(D3D11Renderer renderer, SceneGraph scene, CameraState camera,
+        (int X, int Y, int Width, int Height) viewport, D3D11Texture? target)
+    {
         renderer.SetViewport(viewport.X, viewport.Y, viewport.Width, viewport.Height);
+        renderer.ClearViewport(camera.ClearColor.R, camera.ClearColor.G, camera.ClearColor.B,
+            camera.ClearColorEnabled, camera.ClearDepthEnabled);
 
         var cameraWorld = ToWorldMatrix(scene.GetWorldTransform(camera.Entity));
         if (!Matrix4x4.Invert(cameraWorld, out var view))
@@ -378,7 +395,7 @@ public static partial class LegacyGraphics
             EngineProfile.Count(EngineProfile.RtLightCount, lightCount);
         }
 
-        DrawSceneMeshes(renderer, scene, camera, cameraWorld, view, projection);
+        DrawSceneMeshes(renderer, scene, camera, cameraWorld, view, projection, target);
     }
 
     internal static Matrix4x4 ToWorldMatrix(SceneTransform transform)
@@ -551,11 +568,9 @@ public static partial class LegacyGraphics
         previous?.Dispose();
     }
 
-    private static void EnsureSingleCamera()
-    {
-        if (Cameras.Values.Count(state => state.ProjectionMode != 0 && RequireScene().IsVisibleInHierarchy(state.Entity)) > 1)
-            throw new NotSupportedException("This graphics slice supports one active camera.");
-    }
+    private static IEnumerable<CameraState> ActiveCameras(SceneGraph scene) =>
+        Cameras.Values.Where(camera => camera.ProjectionMode != 0 && scene.IsVisibleInHierarchy(camera.Entity))
+            .OrderByDescending(camera => camera.Order);
 
     public static string EntityClass(int entity)
     {
@@ -687,6 +702,7 @@ public static partial class LegacyGraphics
     internal sealed class CameraState(int entity, (int R, int G, int B) clearColor)
     {
         public int Entity { get; } = entity;
+        public int Order { get; set; }
         public (float R, float G, float B) ClearColor { get; set; } =
             (clearColor.R / 255f, clearColor.G / 255f, clearColor.B / 255f);
         public float Near { get; set; } = 1f;

@@ -17,7 +17,8 @@ public static partial class LegacyGraphics
     {
         CheckThreadIfStarted();
         RequireScene().GetWorldTransform(entity);
-        if (MeshEntities.TryGetValue(entity, out var mesh)) mesh.Order = order;
+        if (Cameras.TryGetValue(entity, out var camera)) camera.Order = order;
+        else if (MeshEntities.TryGetValue(entity, out var mesh)) mesh.Order = order;
     }
 
     public static void EntityAutoFade(int entity, float near, float far)
@@ -48,7 +49,7 @@ public static partial class LegacyGraphics
         for (var entityIndex = 0; entityIndex < RenderTraversal.Count; entityIndex++)
         {
             var id = RenderTraversal[entityIndex];
-            if (!MeshEntities.TryGetValue(id, out var entity)) continue;
+            if (!MeshEntities.TryGetValue(id, out var entity) || entity.Material.Color.W <= 0) continue;
             if (EngineProfile.Enabled) _tally.Meshes++;
             var entityWorld = ToWorldMatrix(optimized ? RenderWorlds[entityIndex] : scene.GetWorldTransform(id));
             var distanceSquared = Vector3.DistanceSquared(eye, new Vector3(entityWorld.M41, entityWorld.M42, entityWorld.M43));
@@ -143,7 +144,7 @@ public static partial class LegacyGraphics
     }
 
     private static void DrawSceneMeshes(D3D11Renderer renderer, SceneGraph scene, CameraState camera,
-        Matrix4x4 cameraWorld, Matrix4x4 view, Matrix4x4 projection)
+        Matrix4x4 cameraWorld, Matrix4x4 view, Matrix4x4 projection, D3D11Texture? target)
     {
         var traversalStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         BuildSceneDraws(scene, camera, cameraWorld, view, projection, true);
@@ -169,12 +170,17 @@ public static partial class LegacyGraphics
             var stateStart = sampled ? EngineProfile.Now() : 0;
             var material = draw.Entity.Material;
             var surfaceMaterial = draw.Surface.Material;
+            var readsTarget = false;
             for (var index = 0; index < RenderLayers.Length; index++)
             {
                 surfaceMaterial.UpdateLayer(index);
                 material.UpdateLayer(index);
-                RenderLayers[index] = material.Textures[index] is not null ? material.Layers[index] : surfaceMaterial.Layers[index];
+                var layer = material.Textures[index] is not null ? material.Layers[index] : surfaceMaterial.Layers[index];
+                RenderLayers[index] = layer;
+                readsTarget |= target is not null && ReferenceEquals(layer.Texture, target);
             }
+            // A screen or portal displaying this very texture cannot sample it during the render pass.
+            if (readsTarget) continue;
             if (sampled) _tally.StateTicks += (EngineProfile.Now() - stateStart) * StateSampleStride;
             if (EngineProfile.Enabled) CountDrawState(in draw, surfaceMaterial.Effects | material.Effects);
             D3D11Mesh gpuMesh;
@@ -191,7 +197,9 @@ public static partial class LegacyGraphics
             var fog = (effects & 8) != 0 ? null : cameraFog;
             var depthMode = draw.Order != 0 ? 2 : draw.Blend != 0 ? 1 : 0;
             var state = new D3D11LightingDrawState(effects, surfaceMaterial.Shininess + material.Shininess, draw.Blend, depthMode, _wireframe);
-            renderer.DrawMesh(gpuMesh, draw.WorldViewProjection, RenderLayers, draw.Blend == 1, draw.Color, fog,
+            // Blitz3D retains the brush channels as floats. Normalize at the graphics API boundary.
+            var color = Vector4.Clamp(draw.Color, Vector4.Zero, Vector4.One);
+            renderer.DrawMesh(gpuMesh, draw.WorldViewProjection, RenderLayers, draw.Blend == 1, color, fog,
                 draw.World * view, state, draw.World, draw.Entity.Plane is { } activePlane ? (uint)activePlane.Grid.IndexCount : null);
             _trianglesRendered += draw.Entity.Plane is { } renderedPlane ? renderedPlane.Grid.IndexCount / 3 : draw.Surface.Indices.Count / 3;
         }
