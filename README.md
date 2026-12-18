@@ -230,7 +230,23 @@ Place the game's `GFX`, `SFX`, `Data`, `Loadingscreens` and `Saves` folders and 
 
 ## Project maturity
 
-**74% estimated engineering maturity** on December 17, 2026, using `main` at [`5dca795`](https://github.com/marcelo761/blitzcs/commit/5dca795a30916c01ab8d8130fbd4737ada5190cb). The score uses five equally weighted checks per area. Each check receives **1** for documented evidence across the stated scope, **0.5** for partial evidence and **0** for no recorded evidence.
+**74% estimated engineering maturity** on December 17, 2026, using `main` at [`5dca795`](https://github.com/marcelo761/blitzcs/commit/5dca795a30916c01ab8d8130fbd4737ada5190cb).
+
+| Component | Estimated maturity |
+| --- | ---: |
+| BlitzBasic compiler | 🟢 90% |
+| BASIC/C# integration | 🟠 80% |
+| Runtime and memory management | 🟠 80% |
+| Direct3D 11 | 🟠 80% |
+| Vulkan | 🟡 60% |
+| Audio | 🟠 70% |
+| Overall Blitz3D compatibility | 🟡 60% |
+| Distribution and automation | 🟠 70% |
+
+<details>
+<summary>How the maturity scores were calculated</summary>
+
+The score uses five equally weighted checks per area. Each check receives **1** for documented evidence across the stated scope, **0.5** for partial evidence and **0** for no recorded evidence.
 
 - **Scope** — the area implements its documented core capabilities.
 - **Tests** — automated regression tests exercise those capabilities.
@@ -250,6 +266,8 @@ Place the game's `GFX`, `SFX`, `Data`, `Loadingscreens` and `Saves` folders and 
 | Distribution and automation | 0.5 | 1 | 1 | 0.5 | 0.5 | 70% | Self-contained packages and CI. Native prerequisites and Windows signing remain publisher responsibilities. |
 
 The overall score is the unweighted mean of the eight rows, rounded to the nearest whole percent (590 ÷ 8 = 73.75%). This rubric replaces the earlier informal estimates. It measures the strength of engineering evidence, and catalog coverage is reported separately.
+
+</details>
 
 ### Evidence from the commit history
 
