@@ -18,7 +18,7 @@ Created and led by **Marcelo Buratti de Freitas Filho**, BlitzCS explores how le
 
 BlitzCS is an independent project. It is not an official Blitz Research, Microsoft, FMOD, or SCP project.
 
-`blitzcs build Main.bb` now defaults to a self-contained Windows x64 package at `dist/Main/Main.exe`, including when compiling on Linux. See [Windows application builds](docs/windows-build.md) for tool installation, assets, explicit Linux builds and validation, and [the modern Windows runtime](docs/windows-runtime-modernization.md) for the Direct3D 11 and SDL3 runtime that these packages use. The earlier binary-recompilation path (BCSBRE, [native-library status](docs/windows-native-status.md)) is deprecated and kept only for reference.
+`blitzcs build Main.bb` defaults to a self-contained Windows x64 package at `dist/Main/Main.exe`, including when compiling on Linux. Application dependencies go in `dist/Main/runtime/`. Assets and configuration go beside `Main.exe`. See [Windows application builds](docs/windows-build.md) for tool installation, assets, explicit Linux builds and validation, and [the modern Windows runtime](docs/windows-runtime-modernization.md) for the Direct3D 11 and SDL3 runtime that these packages use. The earlier binary-recompilation path (BCSBRE, [native-library status](docs/windows-native-status.md)) is deprecated and kept only for reference.
 
 ## Linux x64 with Vulkan
 
@@ -43,7 +43,7 @@ You can also compile and run a `.bb` source directly in memory without writing a
 
 The program prints `42`. Emitted assemblies enable JIT optimizations; see [compiler performance](docs/compiler-performance.md) for array indexing measurements. The compiler also writes generated C#, portable debugging symbols and runtime configuration alongside the assembly. Generated programs need .NET 10; compilation needs the SDK and Roslyn. External runtime libraries must accompany programs that use them.
 
-This is a source distribution: no published NuGet package, global tool installation, or downloadable release is claimed here. Linux x64 is the verified development platform. Other platforms and native-library combinations need validation.
+BlitzCS is distributed as source. The compiler and managed tests run in Linux and Windows CI. See the [Windows build guide](docs/windows-build.md) for building a local CLI tool and publishing self-contained applications.
 
 ### When Python is needed
 
@@ -164,7 +164,9 @@ The complete verification script additionally needs **Python 3**, a **C compiler
 
 The [managed CI workflow](.github/workflows/managed.yml) builds the CLI and runs compiler, scene graph, graphics contract, CLI, original-runtime host, and native interop tests on Linux and Windows. The Linux job also builds the managed Vulkan provider. GPU checks run separately on a machine with a display.
 
-Last recorded run on Linux x64 (Release; skipped tests need Windows, an SDK or original assets):
+The December 17 retro-compatibility change passed [Windows and Ubuntu CI](https://github.com/marcelo761/blitzcs/actions/runs/50195902743). On native Windows, the [modern cube sample](samples/ModernRuntime/README.md) compiled and ran as a self-contained x86 and x64 app. The local Direct3D 11 renderer and Windows engine suites passed 46 and 289 tests respectively, with GPU tests enabled. The managed Vulkan provider and the native C++ source compiled. A graphical Vulkan run of the new viewport path remains pending.
+
+Historical Linux x64 baseline (Release; skipped tests need Windows, an SDK or original assets):
 
 | Verification | Recorded result |
 | --- | --- |
@@ -178,7 +180,7 @@ Last recorded run on Linux x64 (Release; skipped tests need Windows, an SDK or o
 | Direct3D and adapter tests filtered by `Smoke` under Proton with DXVK | 4 renderer tests and 13 adapter tests passed |
 | Linux Vulkan BASIC test | Passed on Radeon RX 6600 with RADV |
 
-Last recorded run on native Windows 11 Pro x64 (Release, Smart App Control enabled, AMD Radeon RX 6600, December 15, 2026; SDL3 3.4.18 and libsndfile 1.2.2 installed; `scripts/test-windows-smokes.ps1` sets `BLITZCS_TEST_SDL_WINDOW_NATIVE_HWND=1` and `BLITZCS_RUN_D3D11_SMOKE=1`):
+Historical native Windows 11 Pro x64 baseline (Release, Smart App Control enabled, AMD Radeon RX 6600, December 15, 2026; SDL3 3.4.18 and libsndfile 1.2.2 installed; `scripts/test-windows-smokes.ps1` sets `BLITZCS_TEST_SDL_WINDOW_NATIVE_HWND=1` and `BLITZCS_RUN_D3D11_SMOKE=1`):
 
 | Verification | Recorded result |
 | --- | --- |
@@ -209,6 +211,8 @@ With the Windows x64 Direct3D 11 package running SCP: Containment Breach 1.3.11 
 
 SCP: Containment Breach is the real-world compatibility case study. Its original sources and assets are **not distributed here**. With the unchanged sources, the runtime catalogs validate with no unresolved external call for Win64 and Win32, and `build` produces a self-contained Windows x64 package (about 19 seconds, a ReadyToRun game assembly). Under Proton on Linux the game loads, reaches the main menu, starts a new game and renders the world; the author's manual play found doors, interactions, NPCs, collisions and the options menu working. This is a manual validation, not a certified full playthrough, and some behaviours differ from the original (see below). In manual play under Proton on Linux, the author saw peaks near 490 FPS. The frame profiler and per-phase counters used to find bottlenecks are part of the runtime.
 
+A separate Windows x64 test of SCP: Containment Breach **1.2.4** loaded the original assets, generated a map with seed `uaktf8ks` and rendered gameplay. The test build started the seeded run without menu interaction and presented 781 frames including loading. The fixes cover signed B3D bone weights, empty brush texture slots, multiple cameras ordered by `EntityOrder`, viewport-local clearing, and FastExt render targets with optional depth. The scoped Direct3D 7 compatibility surface serves supported native userlib calls through the current renderer. [Compatibility changes in PR #7](https://github.com/marcelo761/blitzcs/pull/7)
+
 Building the package on a clean checkout needs the native Windows runtimes (not stored in git), the generated catalogs and the game's own sources and assets:
 
 ```bash
@@ -222,28 +226,44 @@ dotnet run -c Release --project src/BlitzCS.CLI --no-build -- build /path/to/SCP
 
 The two install scripts need Python and network access. To install the same files by hand, see [installing without Python](docs/install-sdl3.md#installing-without-python).
 
-Place the game's `GFX`, `SFX`, `Data` and `Loadingscreens` folders and its option files next to the produced `Main.exe`, then run it on Windows or with Proton. A smaller graphics example is [samples/ModernRuntime](samples/ModernRuntime/README.md). Measurement and diagnostic switches (`BLITZCS_ENGINE_PROFILE`, `BLITZCS_TRACE_*`) are described in the source of `FrameProfiler` and `EngineTrace`.
+Place the game's `GFX`, `SFX`, `Data`, `Loadingscreens` and `Saves` folders and its option files next to the produced `Main.exe`. Keep the `runtime/` directory with the executable, then run it on Windows or with Proton. A smaller graphics example is [samples/ModernRuntime](samples/ModernRuntime/README.md). Measurement and diagnostic switches (`BLITZCS_ENGINE_PROFILE`, `BLITZCS_TRACE_*`) are described in the source of `FrameProfiler` and `EngineTrace`.
 
 ## Project maturity
 
-These rough engineering estimates reflect the features implemented, tests run, and known limitations as of December 15, 2026. They do not measure API coverage or test pass rates. See [Build and validation](#build-and-validation) for test results and [Current limitations](#current-limitations) for known gaps.
+**74% estimated engineering maturity** on December 17, 2026, using `main` at [`5dca795`](https://github.com/marcelo761/blitzcs/commit/5dca795a30916c01ab8d8130fbd4737ada5190cb). The score uses five equally weighted checks per area. Each check receives **1** for documented evidence across the stated scope, **0.5** for partial evidence and **0** for no recorded evidence.
 
-| Component | Estimated maturity |
-| --- | ---: |
-| BlitzBasic compiler | 🟢 90% |
-| BASIC/C# integration | 🟢 90% |
-| Runtime and memory management | 🟢 85% |
-| Direct3D 11 | 🟢 85% |
-| Vulkan | 🟠 75% |
-| Audio | 🟠 80% |
-| Overall Blitz3D compatibility | 🟠 65% |
-| Distribution and automation | 🟡 60% |
+- **Scope** — the area implements its documented core capabilities.
+- **Tests** — automated regression tests exercise those capabilities.
+- **Workload** — an example or application has been built and run through a representative end-to-end path.
+- **Targets** — the advertised targets have current execution evidence.
+- **Delivery** — routine use has a documented, repeatable release and install path.
 
-The Linux x64 catalog binds **485 of 534** historical command names. **472** also match parameter types, trailing defaults and return types. The build writes the breakdown to `artifacts/vulkan/catalog/parity.json` and the remaining names to `artifacts/vulkan/catalog/missing-commands.txt`. The [Vulkan guide](docs/linux-vulkan.md#verification-and-limits) explains what the comparison measures.
+| Area | Scope | Tests | Workload | Targets | Delivery | Score | Evidence and remaining gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| BlitzBasic compiler | 1 | 1 | 1 | 1 | 0.5 | 90% | Source checkpoints and current Windows/Linux CI. The compiler is distributed as source. |
+| BASIC/C# integration | 1 | 1 | 0.5 | 1 | 0.5 | 80% | Typed bridge and hosted compilation. Application-level hosting is experimental. |
+| Runtime and memory | 0.5 | 1 | 1 | 1 | 0.5 | 80% | Checked banks and native buffer borrowing. Historical runtime edge cases remain. |
+| Direct3D 11 | 0.5 | 1 | 1 | 1 | 0.5 | 80% | Native Windows x86/x64 runs and SCP gameplay. Some texture flags and X model animation remain unsupported. |
+| Vulkan | 1 | 0.5 | 0.5 | 0.5 | 0.5 | 60% | Linux bundle and historical GPU smoke. The current viewport path has compilation evidence and still needs a GPU run. |
+| Audio | 0.5 | 1 | 1 | 0.5 | 0.5 | 70% | SDL3/libsndfile playback and PCM checks. Broader FMOD behavior and native host coverage remain partial. |
+| Blitz3D compatibility | 0.5 | 1 | 0.5 | 0.5 | 0.5 | 60% | Historical differential fixtures and scoped SCP gameplay. Wider application and playthrough coverage remains open. |
+| Distribution and automation | 0.5 | 1 | 1 | 0.5 | 0.5 | 70% | Self-contained packages and CI. Native prerequisites and Windows signing remain publisher responsibilities. |
+
+The overall score is the unweighted mean of the eight rows, rounded to the nearest whole percent (590 ÷ 8 = 73.75%). This rubric replaces the earlier informal estimates. It measures the strength of engineering evidence, and catalog coverage is reported separately.
+
+### Evidence from the commit history
+
+- The October M11–M16 checkpoints established original-source syntax and semantics, typed native calls, SDL3/FSOUND playback and the SCP checkpoints. Checked banks and native buffer borrowing followed in [`db2a114`](https://github.com/marcelo761/blitzcs/commit/db2a114). [Checkpoint tags](https://github.com/marcelo761/blitzcs/tags)
+- December added the relocatable Linux Vulkan CLI, hosted compilation, broader Windows/Linux CI and scoped legacy control flow. [Vulkan bundle](https://github.com/marcelo761/blitzcs/commit/b648071) · [Hosted compilation](https://github.com/marcelo761/blitzcs/commit/6ecfd23) · [CI expansion](https://github.com/marcelo761/blitzcs/commit/74ff9be) · [`Goto` and `Gosub`](https://github.com/marcelo761/blitzcs/commit/db33c66)
+- The latest checkpoints integrated the measured Windows performance work, moved application dependencies into `runtime/` and restored legacy rendering behavior exercised by SCP 1.2.4. [Performance integration](https://github.com/marcelo761/blitzcs/commit/3fe8e24) · [Package layout](https://github.com/marcelo761/blitzcs/commit/fc636f9) · [Rendering compatibility](https://github.com/marcelo761/blitzcs/pull/7)
+
+### Historical command coverage
+
+Auditing the general Windows x86, Windows x64 and Linux x64 catalogs at `5dca795` gives the same result for each target. **490 of 534** historical command names are bound (**91.8%**), and **477 of 534** match the historical parameter types, trailing defaults and return types (**89.3%**). The audit checks catalog metadata. Runtime behavior is measured separately by tests and application runs. See [the catalog auditor](scripts/command-parity.py), [the pinned profile](profiles/blitz3d.json) and [Vulkan verification](docs/linux-vulkan.md#verification-and-limits).
 
 ## Current limitations
 
-- Native Windows 11 Pro managed, CLI, compiler, engine, graphics, SDL3 windowing, audio and Direct3D 11 native smoke suites pass under Smart App Control via `blitzcs run` / `scripts/test-windows-smokes.ps1`, while packaged `.exe` execution on native Windows remains pending code-signing/reputation decisions. See [Windows Smart App Control](docs/windows-build.md#windows-smart-app-control).
+- The modern x86 and x64 packages have run on native Windows. Windows Smart App Control can block newly generated unsigned binaries. Signing and distribution policy are publisher responsibilities. See [Windows Smart App Control](docs/windows-build.md#windows-smart-app-control).
 - The adapter supports nested `LockBuffer` calls. It still rejects unmatched unlocks, fast pixel access without a lock and drawing into a locked buffer. `CloseDir` ignores unknown handles. `CloseFile` and `CloseTCPStream` accept zero after a failed open and reject invalid nonzero handles.
 - Collisions follow the original per-object update order, but objects are visited in the engine's persistent root order, which differs from creation order after entities are freed. Picking uses a spatial index that is bit-identical to a full scan except for a ray exactly tangent to a sphere and moving away.
 - Some commands fail explicitly instead of approximating, for example texture flags 64 and 128 and keyed or skinned animation in X models. Video playback uses Media Foundation and could not decode the game's AVI files under Proton; the game's startup videos are disabled in its options.
@@ -252,7 +272,7 @@ The Linux x64 catalog binds **485 of 534** historical command names. **472** als
 
 ## Roadmap
 
-1. Run and validate the Windows packages on native Windows, and add the Direct3D smokes to automated verification on a machine with a display.
+1. Add GPU-backed CI for the Windows Direct3D and Linux Vulkan smoke tests, including multi-camera compositing.
 2. Continue the full SCP: Containment Breach validation (longer play sessions, audio, save and load) and document the measurement method for frame time and loading.
 3. Close the remaining differences from the original runtime listed above, and broaden differential coverage of language and runtime corner cases without changing original application sources.
 4. Document the clean-checkout build flow in the Windows build guide, and keep the diagnostic and measurement tools described.
