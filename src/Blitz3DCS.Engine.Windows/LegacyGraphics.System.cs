@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using BlitzCS.LegacyRuntime;
+using BlitzCS.NativeInterop;
 using Blitz3DCS.Runtime;
 using Blitz3DCS.Windowing;
 
@@ -110,10 +111,12 @@ public static class LegacyWindowBindings
     private static readonly object HandlesGate = new();
     private static readonly Dictionary<int, nint> Handles = [];
 
-    /// <summary>Returns the actual stable SDL-owned application HWND as a decimal string.</summary>
+    /// <summary>Returns the SDL application HWND or the active legacy graphics device as a decimal string.</summary>
     public static string SystemProperty(string property)
     {
         ArgumentNullException.ThrowIfNull(property);
+        if (string.Equals(property, "Direct3DDevice7", StringComparison.OrdinalIgnoreCase))
+            return (LegacyDirect3DDevice.Current?.Token ?? 0).ToString(CultureInfo.InvariantCulture);
         if (!string.Equals(property, "AppHWND", StringComparison.OrdinalIgnoreCase))
             return LegacySystem.SystemProperty(property);
 #if BLITZ_VULKAN

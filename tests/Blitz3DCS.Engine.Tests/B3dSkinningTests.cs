@@ -26,6 +26,30 @@ public sealed class B3dSkinningTests
         AssertPoint((0, 0, 1), ToVector3(normals[0]));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Signed_bone_weights_affect_skinning_without_using_a_convex_bound(bool legacy)
+    {
+        var positive = Node("positive", (0, 0, 0), (1, 1, 1), (1, 0, 0, 0),
+            Bone(0, 2f), Bone(1, 1f));
+        var negative = Node("negative", (0, 0, 0), (1, 1, 1), (1, 0, 0, 0),
+            Keys(1, [0, 0, 0, 0], [10, 6, 0, 0]), Bone(0, -.5f), Bone(1, -1f), Bone(2, -.5f));
+        var model = Parse(Node("mesh", (0, 0, 0), (1, 1, 1), (1, 0, 0, 0),
+            Animation(20), MeshChunk((1, 0, 0, 0, 0, 1), (2, 0, 0, 0, 0, 1), (3, 0, 0, 0, 0, 1)), positive, negative));
+        var pose = new B3dPose(model);
+        var skin = new B3dSkinningBuffer(pose, model.Root) { ForceLegacy = legacy };
+        B3dAnimationEvaluator.EvaluateInto(model, 10, pose);
+        var positions = new B3dVector3[3];
+
+        skin.DeformInto(pose, positions);
+
+        AssertPoint((-1, 0, 0), ToVector3(positions[0]));
+        AssertPoint((2, 0, 0), ToVector3(positions[1])); // Zero sum falls back to the mesh.
+        AssertPoint((9, 0, 0), ToVector3(positions[2])); // One influence normalizes to 1.
+        Assert.False(skin.TryGetSkinnedBounds(out _, out _));
+    }
+
     [Fact]
     public void Deform_into_converts_source_world_skinning_to_mesh_local_with_bind_and_current_mesh_transforms()
     {

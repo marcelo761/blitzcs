@@ -8,7 +8,10 @@ public static partial class LegacyGraphics
     private const int BackBufferHandle = 1;
     // -1 is never a buffer: FastExt's SetBuffer_(-1) means "return the current buffer".
     private const int FirstTextureBufferHandle = -2;
-    private const int SupportedTextureFlags = 1 | 2 | 4 | 8 | 16 | 32 | 256;
+    private const int TextureRenderTarget = 4096;
+    private const int TextureDepthTarget = 8192;
+    private const int TextureTargetFlags = TextureRenderTarget | TextureDepthTarget;
+    private const int SupportedTextureFlags = 1 | 2 | 4 | 8 | 16 | 32 | 256 | TextureTargetFlags;
     private static readonly Dictionary<int, TextureRep> Textures = [];
     private static readonly Dictionary<int, BufferTextureState> TextureBuffers = [];
     private static readonly Dictionary<int, BufferState> TestBuffers = [];
@@ -222,14 +225,15 @@ public static partial class LegacyGraphics
         {
             for (var frameIndex = 0; frameIndex < frames; frameIndex++)
             {
-                var gpu = renderer.CreateMutableTexture(width, height, mipmaps: (flags & 8) != 0);
-                // Alpha textures begin transparent; opaque textures begin black.
-                renderer.ClearTexture(gpu, 0, 0, 0, (flags & 2) != 0 ? 0 : 1);
+                var gpu = renderer.CreateMutableTexture(width, height, mipmaps: (flags & 8) != 0,
+                    depth: (flags & TextureDepthTarget) != 0);
                 var bufferHandle = _nextTextureBufferHandle;
                 _nextTextureBufferHandle = checked(bufferHandle - 1);
                 var frame = new TextureFrame(gpu, bufferHandle);
                 frame.Index = frameIndex;
                 framesToCreate.Add(frame);
+                // Alpha textures begin transparent; opaque textures begin black.
+                renderer.ClearTexture(gpu, 0, 0, 0, (flags & 2) != 0 ? 0 : 1, clearColor: true, clearDepth: (flags & TextureDepthTarget) != 0);
                 addedBuffers.Add(bufferHandle);
             }
 
@@ -280,13 +284,12 @@ public static partial class LegacyGraphics
         CheckThreadIfStarted();
         if ((uint)index >= 8) throw new ArgumentOutOfRangeException(nameof(index));
         var binding = GetBrush(brush).Textures[index];
-        if (binding is null) return 0;
-
-        var rep = binding.Rep;
-        ObjectDisposedException.ThrowIf(rep.Disposed, rep);
         var handle = _nextTextureHandle;
         var nextHandle = checked(handle + 1);
-        rep.RetainCallerHandle();
+        // The original returns an owned Texture even when the brush stage has no canvas.
+        var rep = binding?.Rep ?? new TextureRep(handle, 0, 0, 0, []);
+        ObjectDisposedException.ThrowIf(rep.Disposed, rep);
+        if (binding is not null) rep.RetainCallerHandle();
         try
         {
             Textures.Add(handle, rep);
@@ -295,7 +298,7 @@ public static partial class LegacyGraphics
         }
         catch
         {
-            rep.ReleaseCallerHandle();
+            if (binding is not null) rep.ReleaseCallerHandle();
             throw;
         }
     }
@@ -317,7 +320,7 @@ public static partial class LegacyGraphics
     {
         CheckThreadIfStarted();
         var rep = GetTexture(texture);
-        return rep.Frames[ValidateFrame(rep, frame)].BufferHandle;
+        return (uint)frame < (uint)rep.Frames.Count ? rep.Frames[frame].BufferHandle : 0;
     }
 
     public static void TextureBlend(int texture, int blend)
@@ -523,15 +526,16 @@ public static partial class LegacyGraphics
     }
 
     /// <summary>Clears the selected texture buffer or the D3D11 backbuffer.</summary>
-    internal static void ClearSelectedBuffer(float red, float green, float blue)
+    internal static void ClearSelectedBuffer(float red, float green, float blue, bool clearColor = true, bool clearDepth = true)
     {
         CheckThreadIfStarted();
+        if (!clearColor && !clearDepth) return;
         var target = GetBuffer(_selectedBuffer);
         EnsureBufferUnlocked(target);
         if (target.IsBackBuffer)
-            RequireRenderer().Clear(red, green, blue);
+            RequireRenderer().Clear(red, green, blue, clearColor, clearDepth);
         else
-            RequireRenderer().ClearTexture(target.Frame!.Resource, red, green, blue, 1);
+            RequireRenderer().ClearTexture(target.Frame!.Resource, red, green, blue, 1, clearColor, clearDepth);
     }
 
     /// <summary>Acquires an immutable material view of a texture frame.</summary>
@@ -600,7 +604,7 @@ public static partial class LegacyGraphics
     internal static void ValidateTextureFlags(int flags)
     {
         if (flags < 0 || (flags & ~SupportedTextureFlags) != 0)
-            throw new NotSupportedException($"Texture flags 0x{flags:X} include unsupported options; implemented flags are color (1), alpha (2), black mask (4), mipmaps (8), clamp U (16), clamp V (32), and store in video memory (256).");
+            throw new NotSupportedException($"Texture flags 0x{flags:X} include unsupported options; implemented flags are color (1), alpha (2), black mask (4), mipmaps (8), clamp U (16), clamp V (32), store in video memory (256), FastExt render target (4096), and FastExt render target with depth (8192).");
     }
 
     internal static byte[] ArgbToRgbaPixels(ReadOnlySpan<int> argb)
@@ -889,7 +893,7 @@ public static partial class LegacyGraphics
         public override bool IsBackBuffer => false;
         public override int Width => Rep.Width;
         public override int Height => Rep.Height;
-        public override TextureFrame? Frame => frame;
+        public override TextureFrame Frame => frame;
     }
 
     internal sealed class TextureRep(int handle, int width, int height, int flags, List<TextureFrame> frames)

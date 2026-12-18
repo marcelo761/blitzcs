@@ -15,7 +15,7 @@ public sealed class D3D11Texture : IDisposable
         int width,
         int height,
         bool mutable,
-        ID3D11RenderTargetView? renderTargetView = null)
+        ID3D11RenderTargetView? renderTargetView = null, ID3D11DepthStencilView? depthView = null)
     {
         Owner = owner;
         Resource = resource;
@@ -24,12 +24,14 @@ public sealed class D3D11Texture : IDisposable
         Height = height;
         IsMutable = mutable;
         RenderTargetView = renderTargetView;
+        DepthView = depthView;
     }
 
     internal D3D11Renderer Owner { get; }
     internal ID3D11Texture2D Resource { get; }
     internal ID3D11ShaderResourceView ShaderResourceView { get; }
     internal ID3D11RenderTargetView? RenderTargetView { get; }
+    internal ID3D11DepthStencilView? DepthView { get; }
     internal bool IsMutable { get; }
 
     public int Width { get; }
@@ -59,6 +61,7 @@ public sealed class D3D11Texture : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        DepthView?.Dispose();
         RenderTargetView?.Dispose();
         ShaderResourceView.Dispose();
         Resource.Dispose();

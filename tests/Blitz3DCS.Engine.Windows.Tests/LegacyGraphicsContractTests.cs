@@ -9,7 +9,7 @@ namespace Blitz3DCS.Engine.Windows.Tests;
 public sealed class LegacyGraphicsContractTests
 {
     [Fact]
-    public void Camera_viewport_is_checked_and_multiple_cameras_are_rejected()
+    public void Visible_enabled_cameras_are_sorted_by_descending_entity_order()
     {
         var previousScene = LegacyScene.Current;
         LegacyGraphics.ResetForTests();
@@ -18,17 +18,16 @@ public sealed class LegacyGraphicsContractTests
         {
             var first = LegacyGraphics.CreateCamera();
             var second = LegacyGraphics.CreateCamera();
-            Assert.Throws<NotSupportedException>(() => LegacyGraphics.EnsureSingleCameraForTesting());
-            LegacyScene.HideEntity(first);
-            LegacyGraphics.EnsureSingleCameraForTesting();
-            Assert.Equal(second, LegacyGraphics.GetActiveCameraForTesting());
-            LegacyScene.ShowEntity(first);
-            Assert.Throws<NotSupportedException>(() => LegacyGraphics.EnsureSingleCameraForTesting());
+            Assert.Equal([first, second], LegacyGraphics.GetCameraRenderOrderForTesting());
+            LegacyGraphics.EntityOrder(second, 1);
+            Assert.Equal([second, first], LegacyGraphics.GetCameraRenderOrderForTesting());
+            LegacyScene.HideEntity(second);
+            Assert.Equal([first], LegacyGraphics.GetCameraRenderOrderForTesting());
+            LegacyScene.ShowEntity(second);
             LegacyGraphics.CameraProjMode(first, 0);
-            LegacyGraphics.EnsureSingleCameraForTesting();
-            Assert.Equal(second, LegacyGraphics.GetActiveCameraForTesting());
+            Assert.Equal([second], LegacyGraphics.GetCameraRenderOrderForTesting());
             LegacyGraphics.CameraProjMode(second, 0);
-            Assert.Equal(0, LegacyGraphics.GetActiveCameraForTesting());
+            Assert.Empty(LegacyGraphics.GetCameraRenderOrderForTesting());
             Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.ValidateViewportForTesting(-1, 0, 10, 10, 100, 100));
             Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.ValidateViewportForTesting(90, 0, 11, 10, 100, 100));
             Assert.True(first > 0);

@@ -91,7 +91,7 @@ public static partial class LegacyGraphics
         CheckThreadIfStarted();
         if ((uint)index >= 8) throw new ArgumentOutOfRangeException(nameof(index));
         var material = GetBrush(brush);
-        var replacement = AcquireTextureBinding(texture, frame);
+        var replacement = GetTexture(texture).Frames.Count == 0 ? null : AcquireTextureBinding(texture, frame);
         var previous = material.Textures[index];
         material.Textures[index] = replacement;
         material.UpdateLayer(index);

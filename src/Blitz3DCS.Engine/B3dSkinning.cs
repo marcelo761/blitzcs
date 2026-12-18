@@ -118,7 +118,9 @@ public sealed class B3dSkinningBuffer
                 var bone = _influenceBone[i];
                 min[bone] = Vector3.Min(min[bone], p);
                 max[bone] = Vector3.Max(max[bone], p);
-                sum += _influenceWeight[i];
+                var weight = _influenceWeight[i];
+                if (weight < 0) convex = false;
+                sum += weight;
             }
             // Only a convex combination of per-bone transforms stays inside the union of the transformed boxes.
             if (!(MathF.Abs(sum - 1f) <= 1e-3f)) convex = false;
@@ -131,7 +133,7 @@ public sealed class B3dSkinningBuffer
     /// <summary>
     /// Conservative mesh-local bounds of the skinned vertices for the matrices given to the last
     /// <see cref="PrepareFrame"/>: the union of each bone's source box transformed by that bone's skin matrix,
-    /// padded by a small margin. Returns false when no safe bound exists (non-normalized weights, non-finite data).
+    /// padded by a small margin. Returns false when signed weights or non-finite data invalidate that bound.
     /// </summary>
     public bool TryGetSkinnedBounds(out Vector3 minimum, out Vector3 maximum)
     {
@@ -423,10 +425,11 @@ public sealed class B3dSkinningBuffer
             {
                 if ((uint)weight.VertexIndex >= (uint)mesh.Vertices.Count)
                     throw new ArgumentException($"Bone '{bone.Name}' references vertex {weight.VertexIndex}, outside the mesh.");
-                if (!float.IsFinite(weight.Weight) || weight.Weight < 0)
+                if (!float.IsFinite(weight.Weight))
                     throw new ArgumentException($"Bone '{bone.Name}' has an invalid weight.");
 
-                // Some exporters write explicit zeros for unbound vertices. Keep the mesh fallback.
+                // Blitz3D ranks weights by their signed value and keeps the four highest.
+                // Explicit zeros have no influence and leave unbound vertices on the mesh.
                 if (weight.Weight == 0) continue;
                 var influences = perVertex[weight.VertexIndex];
                 var insertAt = 0;
@@ -443,16 +446,18 @@ public sealed class B3dSkinningBuffer
             var influences = perVertex[vertex];
             var sum = 0f;
             for (var i = 0; i < influences.Count; i++) sum += influences[i].Weight;
-            if (sum > 0)
-            {
-                result[vertex] = new VertexInfluence[influences.Count];
-                for (var i = 0; i < influences.Count; i++)
-                    result[vertex][i] = influences[i] with { Weight = influences[i].Weight / sum };
-            }
-            else
+            // Normalize the signed sum. Cancellation or overflow leaves no usable blend.
+            // Since the weights are sorted, finite results at both ends cover every influence.
+            if (sum == 0 || !float.IsFinite(sum) ||
+                !float.IsFinite(influences[0].Weight / sum) || !float.IsFinite(influences[^1].Weight / sum))
             {
                 result[vertex] = [];
+                continue;
             }
+
+            result[vertex] = new VertexInfluence[influences.Count];
+            for (var i = 0; i < influences.Count; i++)
+                result[vertex][i] = influences[i] with { Weight = influences[i].Weight / sum };
         }
         return result;
     }

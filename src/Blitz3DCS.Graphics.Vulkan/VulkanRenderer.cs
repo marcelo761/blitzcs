@@ -16,8 +16,11 @@ internal static unsafe class VulkanNative
     [DllImport(Lib)] internal static extern int vk_present(int sync);
     [DllImport(Lib)] internal static extern int vk_aa(int enabled);
     [DllImport(Lib)] internal static extern void vk_view(float x, float y, float w, float h);
+    [DllImport(Lib)] internal static extern int vk_clear_viewport(float r, float g, float b, int clear, int depth);
     [DllImport(Lib)] internal static extern int vk_clear(nint texture, float r, float g, float b, float a, int clear, int depth);
     [DllImport(Lib)] internal static extern nint vk_texture(int w, int h, int levels, byte* data);
+    [DllImport(Lib)] internal static extern int vk_texture_depth(nint texture);
+    [DllImport(Lib)] internal static extern void vk_scene_target(nint texture);
     [DllImport(Lib)] internal static extern void vk_free_texture(nint texture);
     [DllImport(Lib)] internal static extern int vk_upload(nint texture, int x, int y, int w, int h, byte* data);
     [DllImport(Lib)] internal static extern int vk_read(nint texture, int x, int y, int w, int h, byte* data);
@@ -47,10 +50,13 @@ public sealed class D3D11Texture : IDisposable
     public int Width { get; }
     public int Height { get; }
     internal nint Handle => handle != 0 ? handle : throw new ObjectDisposedException(nameof(D3D11Texture));
+    internal bool HasDepth { get; set; }
+    internal bool BelongsTo(VulkanRenderer renderer) => ReferenceEquals(owner, renderer);
 
     public void Dispose()
     {
         if (handle == 0) return;
+        owner.UnbindSceneTarget(this);
         vk_free_texture(handle);
         handle = 0;
         owner.Live.Remove(this);
@@ -94,10 +100,13 @@ internal sealed unsafe class VulkanRenderer : IDisposable
     // std140 vertex data: 4 matrices, 4 material/scene vectors and 8 lights of 4 vectors each.
     readonly Vector4[] scene = new Vector4[52];
     bool disposed;
+    D3D11Texture? sceneTarget;
+    (int X, int Y, int Width, int Height) windowViewport;
     public float TextureLodBias { get; set; }
     public VulkanRenderer(int w, int h, string title, WindowHost sharedWindow)
     {
         window = sharedWindow; width = w; height = h;
+        windowViewport = (0, 0, w, h);
         window.SetSize(w, h); window.SetTitle(title); window.Show();
         try { Check(vk_open(window.SdlHandle, w, h)); }
         catch { vk_close(); throw; }
@@ -116,13 +125,46 @@ internal sealed unsafe class VulkanRenderer : IDisposable
     }
     public void SetAntialias(bool enabled) => Check(vk_aa(enabled ? 1 : 0));
     public void SubmitQueuedDraws() => vk_end_scene();
-    public void Clear(float r, float g, float b, bool clearColor = true, bool clearDepth = true) => Check(vk_clear(0, r, g, b, 1, clearColor ? 1 : 0, clearDepth ? 1 : 0));
-    public void ClearTexture(D3D11Texture t, float r, float g, float b, float a = 0) => Check(vk_clear(t.Handle, r, g, b, a, 1, 0));
+    public void Clear(float r, float g, float b, bool clearColor = true, bool clearDepth = true) =>
+        Check(vk_clear(sceneTarget?.Handle ?? 0, r, g, b, 1, clearColor ? 1 : 0, clearDepth ? 1 : 0));
+    public void ClearViewport(float r, float g, float b, bool clearColor, bool clearDepth) =>
+        Check(vk_clear_viewport(r, g, b, clearColor ? 1 : 0, clearDepth ? 1 : 0));
+
+    public void ClearTexture(D3D11Texture t, float r, float g, float b, float a = 0) =>
+        ClearTexture(t, r, g, b, a, clearColor: true, clearDepth: false);
+
+    public void ClearTexture(D3D11Texture t, float r, float g, float b, float a, bool clearColor, bool clearDepth)
+    {
+        if (!clearColor && (!clearDepth || !t.HasDepth)) return;
+        Check(vk_clear(t.Handle, r, g, b, a, clearColor ? 1 : 0, clearDepth && t.HasDepth ? 1 : 0));
+    }
     public static void ValidateViewport(int x, int y, int w, int h, int maxW, int maxH)
     {
         if (x < 0 || y < 0 || w <= 0 || h <= 0 || x > maxW - w || y > maxH - h) throw new ArgumentOutOfRangeException(nameof(w));
     }
-    public void SetViewport(int x, int y, int w, int h) { ValidateViewport(x, y, w, h, width, height); vk_view(x, y, w, h); }
+    public void SetViewport(int x, int y, int w, int h)
+    {
+        ValidateViewport(x, y, w, h, sceneTarget?.Width ?? width, sceneTarget?.Height ?? height);
+        if (sceneTarget is null) windowViewport = (x, y, w, h);
+        vk_view(x, y, w, h);
+    }
+
+    public void SetSceneTarget(D3D11Texture? texture)
+    {
+        if (ReferenceEquals(texture, sceneTarget)) return;
+        if (texture is not null && !texture.BelongsTo(this))
+            throw new ArgumentException("The texture belongs to a different renderer.", nameof(texture));
+
+        vk_scene_target(texture?.Handle ?? 0);
+        sceneTarget = texture;
+        var viewport = texture is null ? windowViewport : (0, 0, texture.Width, texture.Height);
+        vk_view(viewport.Item1, viewport.Item2, viewport.Item3, viewport.Item4);
+    }
+
+    internal void UnbindSceneTarget(D3D11Texture texture)
+    {
+        if (ReferenceEquals(texture, sceneTarget)) SetSceneTarget(null);
+    }
     public D3D11VideoMemory QueryVideoMemory()
     {
         foreach (string dir in Directory.EnumerateDirectories("/sys/class/drm", "card*"))
@@ -145,7 +187,25 @@ internal sealed unsafe class VulkanRenderer : IDisposable
         if (rgba8.Length != checked(width * height * 4)) throw new ArgumentException(nameof(rgba8));
         fixed (byte* ptr = rgba8) return Allocate(width, height, mipmaps, ptr);
     }
-    public D3D11Texture CreateMutableTexture(int width, int height, bool mipmaps = false) => Allocate(width, height, mipmaps, null);
+    public D3D11Texture CreateMutableTexture(int width, int height, bool mipmaps = false) =>
+        CreateMutableTexture(width, height, mipmaps, depth: false);
+
+    public D3D11Texture CreateMutableTexture(int width, int height, bool mipmaps, bool depth)
+    {
+        var texture = Allocate(width, height, mipmaps, null);
+        if (!depth) return texture;
+        try
+        {
+            Check(vk_texture_depth(texture.Handle));
+            texture.HasDepth = true;
+            return texture;
+        }
+        catch
+        {
+            texture.Dispose();
+            throw;
+        }
+    }
     public void UpdateTexturePixels(D3D11Texture? t, int x, int y, int w, int h, ReadOnlySpan<byte> pixels)
     {
         ValidateViewport(x, y, w, h, t?.Width ?? width, t?.Height ?? height);

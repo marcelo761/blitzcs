@@ -421,6 +421,14 @@ internal static partial class UserLibResolver
                             return default;
 
                         if (value < 0
+                            && AppContext.GetData("__BlitzCS.LegacyDevicePointerResolver") is Func<int, (bool Handled, nint Address)> deviceResolver)
+                        {
+                            var resolved = deviceResolver(value);
+                            if (resolved.Handled)
+                                return new ManagedPointerLease { Address = resolved.Address };
+                        }
+
+                        if (value < 0
                             && AppContext.GetData("__BlitzCS.ObjectBuffers") is ConcurrentDictionary<int, (byte[] Bytes, Action<byte[]> WriteBack)> objects
                             && objects.TryRemove(value, out var obj))
                         {

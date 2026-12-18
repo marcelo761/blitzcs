@@ -150,6 +150,14 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         }
         float4 ResolveColor(PixelInput input) { return ((uint)RegionFlags.y & 4) != 0 ? input.FlatColor : input.Color; }
         float3 ResolveSpecular(PixelInput input) { return ((uint)RegionFlags.y & 4) != 0 ? input.FlatSpecular : input.Specular; }
+        PixelInput VSClear(BlitVertexInput input)
+        {
+            PixelInput output = (PixelInput)0;
+            output.Position = float4(input.Position, 1);
+            output.Color = input.Color;
+            return output;
+        }
+        float4 PSClear(PixelInput input) : SV_TARGET { return input.Color; }
         float4 PSColor(PixelInput input) : SV_TARGET { float4 result = ResolveColor(input); result.rgb = saturate(result.rgb + ResolveSpecular(input)); return ApplyFog(result, input.ViewDepth); }
         float4 BlendTexture(float4 current, float4 texel, int mode, float useAlpha)
         {
@@ -247,11 +255,16 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
     private ID3D11Device? _device;
     private ID3D11DeviceContext? _context;
     private ID3D11RenderTargetView? _renderTarget;
+    private D3D11Texture? _sceneTarget;
+    private Viewport _sceneViewport;
     private ID3D11Texture2D? _depthTexture;
     private ID3D11DepthStencilView? _depthView;
     private ID3D11VertexShader? _vertexShader;
     private ID3D11VertexShader? _blitVertexShader;
     private ID3D11PixelShader? _colorPixelShader;
+    private ID3D11VertexShader? _clearVertexShader;
+    private ID3D11PixelShader? _clearPixelShader;
+    private ID3D11DepthStencilState? _clearDepthState;
     private ID3D11PixelShader? _texturedPixelShader;
     private ID3D11InputLayout? _inputLayout;
     private ID3D11InputLayout? _blitInputLayout;
@@ -331,8 +344,65 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         ValidateColor(g, nameof(g));
         ValidateColor(b, nameof(b));
         BindRenderTargets();
-        if (clearColor) _context!.ClearRenderTargetView(_renderTarget!, new Color4(r, g, b, 1f));
-        if (clearDepth) _context!.ClearDepthStencilView(_depthView!, DepthStencilClearFlags.Depth, 1f, 0);
+        if (clearColor) _context!.ClearRenderTargetView(_sceneTarget?.RenderTargetView ?? _renderTarget!, new Color4(r, g, b, 1f));
+        var depth = _sceneTarget is null ? _depthView : _sceneTarget.DepthView;
+        if (clearDepth && depth is not null) _context!.ClearDepthStencilView(depth, DepthStencilClearFlags.Depth, 1f, 0);
+    }
+
+    /// <summary>Clears only the active viewport, keeping other cameras' color and depth intact.</summary>
+    public void ClearViewport(float r, float g, float b, bool clearColor, bool clearDepth)
+    {
+        CheckAccess();
+        ValidateColor(r, nameof(r));
+        ValidateColor(g, nameof(g));
+        ValidateColor(b, nameof(b));
+        var depth = _sceneTarget is null ? _depthView : _sceneTarget.DepthView;
+        clearDepth &= depth is not null;
+        if (!clearColor && !clearDepth) return;
+
+        var viewport = _sceneTarget is null ? _viewport : _sceneViewport;
+        if (viewport.X == 0 && viewport.Y == 0 &&
+            viewport.Width == (_sceneTarget?.Width ?? _width) &&
+            viewport.Height == (_sceneTarget?.Height ?? _height))
+        {
+            Clear(r, g, b, clearColor, clearDepth);
+            return;
+        }
+
+        // A clip-space triangle covers the viewport and writes far depth without touching neighboring pixels.
+        FlushBlits();
+        BindRenderTargets();
+        BindTriangleList();
+        BindInputLayout(_blitInputLayout!);
+        BindVertexBuffer(_blitVertexBuffer!, (uint)sizeof(D3D11BlitVertex));
+        BindVertexShader(_clearVertexShader!);
+        BindPixelShader(_clearPixelShader!);
+        BindRasterizerState(_noCullRasterizerState);
+        BindBlendState(null);
+        BindDepthStencilState(clearDepth ? _clearDepthState : _disabledDepthState);
+        var color = new Vector4(r, g, b, 1);
+        var context = _context!;
+        var mapped = context.Map(_blitVertexBuffer!, 0, MapMode.WriteDiscard);
+        try
+        {
+            var vertices = (D3D11BlitVertex*)mapped.DataPointer;
+            vertices[0] = new(new(-1, -1, 1), color, default, default);
+            vertices[1] = new(new(-1, 3, 1), color, default, default);
+            vertices[2] = new(new(3, -1, 1), color, default, default);
+        }
+        finally { context.Unmap(_blitVertexBuffer!, 0); }
+
+        if (!clearColor) context.OMSetRenderTargets(Array.Empty<ID3D11RenderTargetView>(), depth);
+        try { context.Draw(3, 0); }
+        finally
+        {
+            if (!clearColor)
+            {
+                ResetShadowState();
+                BindRenderTargets();
+            }
+            else _sceneTarget?.MarkMipmapsDirty();
+        }
     }
 
     /// <summary>Draws indexed, colored triangles after transforming their positions by the supplied matrix.</summary>
@@ -513,7 +583,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
     }
 
     /// <summary>Creates a zero-initialized RGBA8 texture for GPU rendering and explicit pixel updates.</summary>
-    public D3D11Texture CreateMutableTexture(int width, int height, bool mipmaps = false)
+    public D3D11Texture CreateMutableTexture(int width, int height, bool mipmaps = false) =>
+        CreateMutableTexture(width, height, mipmaps, depth: false);
+
+    public D3D11Texture CreateMutableTexture(int width, int height, bool mipmaps, bool depth)
     {
         CheckAccess();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -526,15 +599,23 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         ID3D11Texture2D? resource = null;
         ID3D11ShaderResourceView? shaderView = null;
         ID3D11RenderTargetView? renderView = null;
+        ID3D11DepthStencilView? depthView = null;
         D3D11Texture? texture = null;
         try
         {
             resource = _device!.CreateTexture2D(description);
             shaderView = _device.CreateShaderResourceView(resource);
             renderView = _device.CreateRenderTargetView(resource);
-            texture = new D3D11Texture(this, resource, shaderView, width, height, mutable: true, renderTargetView: renderView);
+            if (depth)
+            {
+                using var depthTexture = _device.CreateTexture2D(Format.D32_Float, (uint)width, (uint)height,
+                    mipLevels: 1, arraySize: 1, bindFlags: BindFlags.DepthStencil);
+                depthView = _device.CreateDepthStencilView(depthTexture);
+            }
+            texture = new D3D11Texture(this, resource, shaderView, width, height, mutable: true,
+                renderTargetView: renderView, depthView: depthView);
             _textures.Add(texture);
-            ClearTexture(texture, 0, 0, 0, 0);
+            ClearTexture(texture, 0, 0, 0, 0, clearColor: true, clearDepth: depth);
             return texture;
         }
         catch
@@ -546,6 +627,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             }
             else
             {
+                depthView?.Dispose();
                 renderView?.Dispose();
                 shaderView?.Dispose();
                 resource?.Dispose();
@@ -555,7 +637,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
     }
 
     /// <summary>Clears a mutable texture on the GPU without reading or uploading its pixels.</summary>
-    public void ClearTexture(D3D11Texture texture, float r, float g, float b, float a = 0)
+    public void ClearTexture(D3D11Texture texture, float r, float g, float b, float a = 0) =>
+        ClearTexture(texture, r, g, b, a, clearColor: true, clearDepth: false);
+
+    public void ClearTexture(D3D11Texture texture, float r, float g, float b, float a, bool clearColor, bool clearDepth)
     {
         CheckAccess();
         ArgumentNullException.ThrowIfNull(texture);
@@ -565,16 +650,22 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         ValidateColor(b, nameof(b));
         ValidateColor(a, nameof(a));
 
+        if (!clearColor && (!clearDepth || texture.DepthView is null)) return;
         ClearPipelineState();
         try
         {
-            _context!.ClearRenderTargetView(texture.RenderTargetView!, new Color4(r, g, b, a));
+            if (clearColor)
+            {
+                _context!.ClearRenderTargetView(texture.RenderTargetView!, new Color4(r, g, b, a));
+                texture.MarkMipmapsDirty();
+            }
+            if (clearDepth && texture.DepthView is { } depthView)
+                _context!.ClearDepthStencilView(depthView, DepthStencilClearFlags.Depth, 1f, 0);
         }
         finally
         {
             BindRenderTargets();
         }
-        texture.MarkMipmapsDirty();
     }
 
     /// <summary>
@@ -1184,8 +1275,26 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
     public void SetViewport(int x, int y, int width, int height)
     {
         CheckAccess();
-        ValidateViewport(x, y, width, height, _width, _height);
-        _viewport = new Viewport(x, y, width, height, 0, 1);
+        ValidateViewport(x, y, width, height, _sceneTarget?.Width ?? _width, _sceneTarget?.Height ?? _height);
+        var viewport = new Viewport(x, y, width, height, 0, 1);
+        if (_sceneTarget is null) _viewport = viewport;
+        else _sceneViewport = viewport;
+        BindRenderTargets();
+    }
+
+    /// <summary>Selects the target for 3D scene draws. Null restores the window target and its viewport.</summary>
+    public void SetSceneTarget(D3D11Texture? texture)
+    {
+        CheckAccess();
+        if (ReferenceEquals(texture, _sceneTarget)) return;
+        if (texture is not null)
+        {
+            ValidateOwnedMutableTexture(texture, nameof(texture));
+            _sceneViewport = new Viewport(0, 0, texture.Width, texture.Height, 0, 1);
+        }
+        ClearPipelineState();
+        _sceneTarget?.MarkMipmapsDirty();
+        _sceneTarget = texture;
         BindRenderTargets();
     }
 
@@ -1377,6 +1486,14 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         _vertexShader = _device!.CreateVertexShader(vertexBytecode.Span);
         _blitVertexShader = _device.CreateVertexShader(blitVertexBytecode.Span);
         _colorPixelShader = _device.CreatePixelShader(colorPixelBytecode.Span);
+        var clearVertexBytecode = Compiler.Compile(TriangleShader, "VSClear", "triangle.hlsl", "vs_4_0", ShaderFlags.EnableStrictness);
+        _clearVertexShader = _device.CreateVertexShader(clearVertexBytecode.Span);
+        var clearPixelBytecode = Compiler.Compile(TriangleShader, "PSClear", "triangle.hlsl", "ps_4_0", ShaderFlags.EnableStrictness);
+        _clearPixelShader = _device.CreatePixelShader(clearPixelBytecode.Span);
+        _clearDepthState = _device.CreateDepthStencilState(new DepthStencilDescription
+        {
+            DepthEnable = true, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.Always,
+        });
         _texturedPixelShader = _device.CreatePixelShader(texturedPixelBytecode.Span);
         InputElementDescription[] elements =
         [
@@ -1501,7 +1618,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
 
     private void BindRenderTargets()
     {
-        BindTargetAndViewport(_renderTarget!, _depthView!, _viewport);
+        if (_sceneTarget is { } target)
+            BindTargetAndViewport(target.RenderTargetView!, target.DepthView, _sceneViewport);
+        else
+            BindTargetAndViewport(_renderTarget!, _depthView!, _viewport);
     }
 
     private void UploadMaterial(ReadOnlySpan<D3D11TextureLayer> layers, Vector4 color, bool clampRegion = false, D3D11Fog? fog = null,
@@ -1683,6 +1803,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         if (!ReferenceEquals(texture.Owner, this)) throw new ArgumentException("The texture belongs to a different renderer.", nameof(texture));
         if (_textures.Remove(texture))
         {
+            if (ReferenceEquals(_sceneTarget, texture)) SetSceneTarget(null);
             FlushBlits();
             FlushMeshQueue();
             ClearPipelineState();
@@ -1759,6 +1880,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         _indexBuffer?.Dispose(); _indexBuffer = null;
         _vertexBuffer?.Dispose(); _vertexBuffer = null;
         _texturedPixelShader?.Dispose(); _texturedPixelShader = null;
+        _clearDepthState?.Dispose(); _clearDepthState = null;
+        _clearPixelShader?.Dispose(); _clearPixelShader = null;
+        _clearVertexShader?.Dispose(); _clearVertexShader = null;
         _colorPixelShader?.Dispose(); _colorPixelShader = null;
         _vertexShader?.Dispose(); _vertexShader = null;
         _renderTarget?.Dispose(); _renderTarget = null;

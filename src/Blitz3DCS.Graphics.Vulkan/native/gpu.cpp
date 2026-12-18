@@ -17,6 +17,7 @@ struct Tex {
     SDL_GPUTexture *gpu;
     U w, h, levels;
     bool dirty = false;
+    SDL_GPUTexture *depthAttachment{};
 };
 struct Mesh {
     SDL_GPUBuffer *v, *i;
@@ -30,8 +31,8 @@ struct Context {
     Tex back{}, white{}, ms{}, z{};
     SDL_GPUShader *shaders[4]{};
     SDL_GPUSampler *samplers[4]{};
-    SDL_GPUGraphicsPipeline *pipes[256]{};
-    Tex *target{};
+    SDL_GPUGraphicsPipeline *pipes[2048]{};
+    Tex *target{}, *sceneTarget{};
     bool scene{}, msNeedsRestore{}, vsync = true, claimed{};
     SDL_GPUSampleCount samples{};
     SDL_GPUViewport viewport{};
@@ -84,6 +85,8 @@ Tex texture(U w, U h, U levels = 1, bool isDepth = false,
 void release(Tex &t) {
     if (t.gpu)
         SDL_ReleaseGPUTexture(c.dev, t.gpu);
+    if (t.depthAttachment)
+        SDL_ReleaseGPUTexture(c.dev, t.depthAttachment);
     t = {};
 }
 void restoreMultisampleColor();
@@ -111,13 +114,13 @@ void begin(Tex *t, bool scene, bool clear = false, bool clearZ = false, SDL_FCol
         col.store_op = SDL_GPU_STOREOP_RESOLVE_AND_STORE;
     }
     SDL_GPUDepthStencilTargetInfo z{};
-    z.texture = c.z.gpu;
+    z.texture = t == &c.back ? c.z.gpu : t->depthAttachment;
     z.clear_depth = 1;
     z.load_op = clearZ ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
     z.store_op = SDL_GPU_STOREOP_STORE;
     z.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
     z.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-    c.pass = check(SDL_BeginGPURenderPass(cmd(), &col, 1, scene ? &z : nullptr));
+    c.pass = check(SDL_BeginGPURenderPass(cmd(), &col, 1, (scene || clearZ) && z.texture ? &z : nullptr));
     if (scene)
         SDL_SetGPUViewport(c.pass, &c.viewport);
     t->dirty = t->levels > 1;
@@ -180,9 +183,10 @@ template <size_t N> SDL_GPUShader *shader(const unsigned char (&data)[N], bool f
     return check(SDL_CreateGPUShader(c.dev, &info));
 }
 SDL_GPUGraphicsPipeline *pipeline(bool mesh, int blend, bool multisampled, int depthMode = 2,
-                                  bool twoSided = true, bool wire = false) {
-    int key =
-        blend | (depthMode << 2) | (mesh << 4) | (twoSided << 5) | (wire << 6) | (multisampled << 7);
+                                  bool twoSided = true, bool wire = false, bool hasDepth = true,
+                                  bool viewportClear = false, bool writeColor = true) {
+    int key = blend | (depthMode << 2) | (mesh << 4) | (twoSided << 5) | (wire << 6) |
+              (multisampled << 7) | (!hasDepth << 8) | (viewportClear << 9) | (!writeColor << 10);
     if (c.pipes[key])
         return c.pipes[key];
     SDL_GPUGraphicsPipelineCreateInfo p{};
@@ -193,6 +197,7 @@ SDL_GPUGraphicsPipeline *pipeline(bool mesh, int blend, bool multisampled, int d
     color.format = rgba;
     auto &b = color.blend_state;
     b.enable_blend = blend != 0;
+    b.enable_color_write_mask = !writeColor;
     b.src_color_blendfactor = blend == 2 ? SDL_GPU_BLENDFACTOR_DST_COLOR : SDL_GPU_BLENDFACTOR_SRC_ALPHA;
     b.dst_color_blendfactor = blend == 2   ? SDL_GPU_BLENDFACTOR_ZERO
                               : blend == 3 ? SDL_GPU_BLENDFACTOR_ONE
@@ -208,13 +213,16 @@ SDL_GPUGraphicsPipeline *pipeline(bool mesh, int blend, bool multisampled, int d
                                   {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 28},
                                   {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 40},
                                   {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 48}};
+    if (mesh || viewportClear) {
+        p.target_info.has_depth_stencil_target = hasDepth;
+        if (hasDepth)
+            p.target_info.depth_stencil_format = depth;
+        p.depth_stencil_state.enable_depth_test = hasDepth && depthMode != 2;
+        p.depth_stencil_state.enable_depth_write = hasDepth && depthMode == 0;
+        p.depth_stencil_state.compare_op = viewportClear ? SDL_GPU_COMPAREOP_ALWAYS : SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+    }
     if (mesh) {
         p.vertex_input_state = {&vb, 1, a, 5};
-        p.target_info.has_depth_stencil_target = true;
-        p.target_info.depth_stencil_format = depth;
-        p.depth_stencil_state.enable_depth_test = depthMode != 2;
-        p.depth_stencil_state.enable_depth_write = depthMode == 0;
-        p.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
         p.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
         p.rasterizer_state.cull_mode = twoSided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
         p.rasterizer_state.fill_mode = wire ? SDL_GPU_FILLMODE_LINE : SDL_GPU_FILLMODE_FILL;
@@ -361,8 +369,33 @@ void vk_view(float x, float y, float w, float h) {
     if (c.pass && c.scene)
         SDL_SetGPUViewport(c.pass, &c.viewport);
 }
+int vk_clear_viewport(float r, float g, float b, int clearColor, int clearDepth) try {
+    Tex *t = c.sceneTarget ? c.sceneTarget : &c.back;
+    const bool hasDepth = !c.sceneTarget || t->depthAttachment;
+    clearDepth = clearDepth && hasDepth;
+    if (!clearColor && !clearDepth)
+        return 1;
+    const auto &v = c.viewport;
+    if (v.x == 0 && v.y == 0 && v.w == t->w && v.h == t->h) {
+        begin(t, true, clearColor, clearDepth, {r, g, b, 1});
+        return 1;
+    }
+
+    // Load both attachments, then use the viewport to bound writes to either one.
+    begin(t, true);
+    const bool multisampled = !c.sceneTarget && c.ms.gpu;
+    SDL_BindGPUGraphicsPipeline(c.pass, pipeline(false, 0, multisampled, clearDepth ? 0 : 2,
+                                                true, false, hasDepth, true, clearColor));
+    SDL_GPUTextureSamplerBinding white{c.white.gpu, c.samplers[3]};
+    SDL_BindGPUFragmentSamplers(c.pass, 0, &white, 1);
+    const float rect[] = {0, 0, 1, 1, 0, 0, 1, 1, r, g, b, 1, 0, 0, 1, 1};
+    SDL_PushGPUVertexUniformData(cmd(), 0, rect, sizeof(rect));
+    SDL_DrawGPUPrimitives(c.pass, 4, 1, 0, 0);
+    return 1;
+}
+FAIL(0)
 int vk_clear(Tex *t, float r, float g, float b, float a, int clearColor, int clearDepth) try {
-    begin(t, !t, clearColor, clearDepth, {r, g, b, a});
+    begin(t, !t || t == c.sceneTarget, clearColor, clearDepth, {r, g, b, a});
     return 1;
 }
 FAIL(0)
@@ -375,6 +408,16 @@ Tex *vk_texture(U w, U h, U levels, const void *data) try {
     return t;
 }
 FAIL(nullptr)
+int vk_texture_depth(Tex *t) try {
+    if (!t->depthAttachment)
+        t->depthAttachment = texture(t->w, t->h, 1, true).gpu;
+    return 1;
+}
+FAIL(0)
+void vk_scene_target(Tex *t) {
+    endPass();
+    c.sceneTarget = t;
+}
 void vk_free_texture(Tex *t) {
     if (c.target == t) {
         endPass();
@@ -465,8 +508,10 @@ int vk_draw(Mesh *m, U count, Tex **textures, int *filters, const float *vs, con
         mip(t);
         samplers[i] = {t->gpu, c.samplers[filters[i]]};
     }
-    begin(nullptr, true);
-    SDL_BindGPUGraphicsPipeline(c.pass, pipeline(true, blend, c.ms.gpu != nullptr, depthMode, twoSided, wire));
+    begin(c.sceneTarget, true);
+    const bool hasDepth = !c.sceneTarget || c.sceneTarget->depthAttachment;
+    const bool multisampled = !c.sceneTarget && c.ms.gpu;
+    SDL_BindGPUGraphicsPipeline(c.pass, pipeline(true, blend, multisampled, depthMode, twoSided, wire, hasDepth));
     SDL_GPUBufferBinding vb{m->v, 0}, ib{m->i, 0};
     SDL_BindGPUVertexBuffers(c.pass, 0, &vb, 1);
     SDL_BindGPUIndexBuffer(c.pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);

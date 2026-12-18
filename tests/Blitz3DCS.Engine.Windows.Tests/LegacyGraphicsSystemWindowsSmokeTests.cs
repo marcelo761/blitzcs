@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using System.Globalization;
 using BlitzCS.LegacyRuntime;
+using BlitzCS.NativeInterop;
 using Blitz3DCS.Engine.Windows;
 using Blitz3DCS.Runtime;
 using Blitz3DCS.Windowing;
@@ -50,7 +52,14 @@ public sealed class LegacyGraphicsSystemWindowsSmokeTests
                 Assert.Equal(1, LegacyBanks.PeekInt(bank, 8));
                 Assert.Equal(1, LegacyBanks.PeekInt(bank, 12));
 
+            Assert.Equal("0", LegacyWindowBindings.SystemProperty("Direct3DDevice7"));
             LegacyGraphics.Graphics3D(320, 240);
+            var device = LegacyDirect3DDevice.Current;
+            Assert.NotNull(device);
+            Assert.Equal(device.Token.ToString(CultureInfo.InvariantCulture), LegacyWindowBindings.SystemProperty("direct3ddevice7"));
+            Assert.Equal((320, 240), (device.Width, device.Height));
+            if (RuntimeInformation.ProcessArchitecture == Architecture.X64)
+                VerifyNativeDevice(device.Token);
             Assert.Equal(1, LegacyGraphics.CountGfxDrivers());
             Assert.Equal("Direct3D 11", LegacyGraphics.GfxDriverName(1));
             Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.GfxDriverName(2));
@@ -69,8 +78,61 @@ public sealed class LegacyGraphicsSystemWindowsSmokeTests
         finally
         {
             LegacyGraphics.EndGraphics();
+            Assert.Equal("0", LegacyWindowBindings.SystemProperty("Direct3DDevice7"));
             LegacyInput.CloseWindow();
             LegacyGraphics.ResetForTests();
         }
     }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate uint DeviceCall(nint device);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate uint ClearCall(nint device, uint count, nint rectangles, uint flags, uint color, float depth, uint stencil);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate uint RenderStateCall(nint device, uint state, uint value);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate uint DrawCall(nint device, uint primitive, uint format, nint vertices, uint count, uint flags);
+
+    private static void VerifyNativeDevice(int token)
+    {
+        var resolve = Assert.IsType<Func<int, (bool Handled, nint Address)>>(
+            AppContext.GetData("__BlitzCS.LegacyDevicePointerResolver"));
+        var pointer = resolve(token);
+        Assert.True(pointer.Handled);
+        Assert.NotEqual(nint.Zero, pointer.Address);
+        Assert.Equal(pointer, resolve(token));
+        Assert.False(resolve(123).Handled);
+
+        var device = pointer.Address;
+        var vtable = Marshal.ReadIntPtr(device);
+        T Method<T>(int slot) where T : Delegate =>
+            Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(vtable, slot * nint.Size));
+
+        Assert.Equal(2u, Method<DeviceCall>(1)(device));
+        var vertices = Marshal.AllocHGlobal(48);
+        try
+        {
+            int[] data =
+            [
+                BitConverter.SingleToInt32Bits(-0.8f), BitConverter.SingleToInt32Bits(-0.8f), 0x3f000000, unchecked((int)0xffff0000),
+                0, BitConverter.SingleToInt32Bits(0.8f), 0x3f000000, unchecked((int)0xffff0000),
+                BitConverter.SingleToInt32Bits(0.8f), BitConverter.SingleToInt32Bits(-0.8f), 0x3f000000, unchecked((int)0xffff0000)
+            ];
+            Marshal.Copy(data, 0, vertices, data.Length);
+            Assert.Equal(0u, Method<ClearCall>(10)(device, 0, 0, 3, 0xff000000, 1, 0));
+            Assert.Equal(0u, Method<DeviceCall>(5)(device));
+            Assert.Equal(0u, Method<RenderStateCall>(20)(device, 137, 0));
+            Assert.Equal(0u, Method<RenderStateCall>(20)(device, 22, 1));
+            Assert.Equal(0u, Method<DrawCall>(25)(device, 4, 0x42, vertices, 3, 0));
+            Assert.Equal(0u, Method<DeviceCall>(6)(device));
+            Assert.Equal((byte)255, LegacyGraphics.ReadPixelForTesting(160, 120).R);
+            Assert.Equal((byte)0, LegacyGraphics.ReadPixelForTesting(0, 0).R);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(vertices);
+            Assert.Equal(1u, Method<DeviceCall>(2)(device));
+        }
+    }
+
 }
