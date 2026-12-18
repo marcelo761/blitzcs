@@ -19,12 +19,32 @@ blitzcs build Main.bb
 
 On Windows, add the corresponding `artifacts/bin` directory to `PATH`. The SDK must remain installed on the compiler host.
 
+## Single-file packages for shared mod folders
+
+Use `--single-file` on a Windows package build to embed the generated program,
+the .NET runtime and the catalog's managed and native dependencies in the EXE.
+
+```bash
+blitzcs build Main.bb -o dist/MyMod.exe --single-file --assets game-assets
+```
+
+The executable is `dist/MyMod/MyMod.exe`. Assets and configuration remain beside
+it. Give each mod a distinct EXE name and keep any assets that use identical
+relative paths compatible when merging folders.
+
+The Windows apphost loads managed assemblies directly from the bundle and
+extracts native DLLs into a per-bundle cache under `%TEMP%/.net`, or under
+`DOTNET_BUNDLE_EXTRACT_BASE_DIR` when set. Translated guest packages also unpack
+their file-backed payloads. Updating an EXE creates a separate cache entry for
+its new contents. Bundles retain ReadyToRun and use uncompressed contents.
+The first launch writes the cache and subsequent launches reuse it.
+
 ## Options and deployment contracts
 
 * `-o <directory>` changes the package directory. A `.exe` output spelling selects a package subdirectory named after that executable. Existing directories are replaced only if they carry BlitzCS's package ownership marker; failed compilation/publishing preserves the old package. Keep application inputs and assets outside the output directory.
 * `--target linux-x64` explicitly publishes a Linux x64 self-contained package. `--target win-x64` and `--target windows-x64` select Windows. The application's target also selects BCSBRE's ABI; catalog/environment binary defaults cannot silently change a Windows application into a Linux native artifact.
 * `--externals <catalog.json>` uses the existing typed managed/native/BCSBRE catalog. Managed assemblies and their same-directory managed dependencies are included. Declare every required direct native dependency in the catalog; the publisher does not infer arbitrary DLL imports. Direct native libraries must match the selected platform and x64 architecture. Declare legacy x86 PE32 input in `binaryLibraries`, never as a direct native library.
-* `--assets <directory>` copies that directory's contents into the package, preserving relative paths. Declare the asset root explicitly so a build never recursively packages the source repository or unrelated files. Windows reserves the top-level `runtime/` directory for published dependencies, regardless of case. The application starts with its working directory set to its own package directory, including when launched from elsewhere; subsequent application `ChangeDir` behavior remains available.
+* `--assets <directory>` copies that directory's contents into the package, preserving relative paths. Declare the asset root explicitly so a build never recursively packages the source repository or unrelated files. The Windows folder layout reserves the top-level `runtime/` directory for published dependencies, regardless of case. The application starts with its working directory set to its own package directory, including when launched from elsewhere; subsequent application `ChangeDir` behavior remains available.
 * Console startup is the default. `--gui` requests a Windows GUI subsystem apphost; this selects the process subsystem and does not implement a renderer, window system or graphical APIs.
 * Explicit `-o <file.dll>` preserves the existing low-level framework-dependent emission workflow for tooling and regression tests. It does not produce a deployable self-contained package. Asset and GUI options require package output.
 
@@ -36,7 +56,7 @@ On Windows 11 systems with **Smart App Control** enabled, loading newly compiled
 * Self-contained `.exe` packages produced by `blitzcs build Main.bb` contain newly built, unsigned binaries (`Main.exe`, `runtime/Main.dll`). Distributing packages to Windows 11 machines with Smart App Control enabled requires code signing with a trusted certificate, which is a publisher decision.
 * Unsigned test assemblies that embed synthetic PE or x86 shellcode fixtures (such as the deprecated BCSBRE `BlitzCS.Linking.E2E.Tests.dll`) may also be blocked by Smart App Control when `testhost.exe` loads them from disk.
 
-The runtime is neither trimmed nor bundled into one file: native DLLs and `.bcx` guest artifacts retain stable paths. Original BlitzBasic input is never modified. Existing optional runtime/engine bindings remain catalog dependencies, not compiler dependencies.
+Folder packages ship the runtime without trimming. Native DLLs and `.bcx` guest artifacts retain stable paths in the published runtime or the single-file extraction cache. Original BlitzBasic input is never modified. Existing optional runtime/engine bindings remain catalog dependencies, not compiler dependencies.
 
 ## Verification
 

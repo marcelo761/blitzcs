@@ -14,9 +14,12 @@ internal static class ApplicationPublisher
 
     internal static void Build(string generated, string destination, string name,
         CompilationTarget target, ExternalCatalogResult catalog, IEnumerable<string> inputs, TextWriter output,
-        TextWriter error, string? assets, bool graphical)
+        TextWriter error, string? assets, bool graphical, bool singleFile = false)
     {
         var windows = target.IsWindows();
+        if (singleFile && !windows)
+            throw new ArgumentException("--single-file is supported for Windows application packages.");
+        var useRuntimeDirectory = windows && !singleFile;
         const string runtimeDirectory = "runtime";
         var externalFiles = catalog.Functions.ReferencePaths.Concat(catalog.NativeLibraries).Distinct().ToArray();
         if (windows && externalFiles.GroupBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
@@ -74,7 +77,7 @@ internal static class ApplicationPublisher
                 }
                 """;
             DotNetEmitter.Emit(generated + Environment.NewLine + startup, assemblyPath, "BlitzProgram", catalog.Functions.ReferencePaths,
-                catalog.NativeLibraries, inputs, Microsoft.CodeAnalysis.OptimizationLevel.Release);
+                catalog.NativeLibraries, inputs, Microsoft.CodeAnalysis.OptimizationLevel.Release, embedSymbols: singleFile);
             binaries.Publish(output);
             // Publish a shell to obtain the SDK's apphost, runtimeconfig and dependency graph.
             // Keep the original Roslyn assembly: generated binding assemblies can reference runtime
@@ -104,9 +107,25 @@ internal static class ApplicationPublisher
             }
             var projectPath = Path.Combine(stage, "Application.csproj");
             var package = Path.Combine(workspace, "package");
-            var publishedRuntime = windows ? Path.Combine(package, runtimeDirectory) : package;
+            var publishedRuntime = useRuntimeDirectory ? Path.Combine(package, runtimeDirectory) : package;
             var project = new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"), properties, items);
-            if (windows)
+            if (singleFile)
+            {
+                properties.SetElementValue("PublishSingleFile", "true");
+                properties.Add(new XElement("IncludeNativeLibrariesForSelfExtract", "true"),
+                    new XElement("CopyOutputSymbolsToPublishDirectory", "false"),
+                    new XElement("PublishReadyToRunComposite", "false"));
+                // Translated guests also read non-PE payloads by file path.
+                if (catalog.BinaryLibraries is { Count: > 0 } || Directory.EnumerateFiles(stage, "*.bcx").Any())
+                    properties.Add(new XElement("IncludeAllContentForSelfExtract", "true"));
+                // Supply the actual BASIC assembly before ReadyToRun and bundling.
+                project.Add(new XElement("Target",
+                    new XAttribute("Name", "UseBlitzProgramAssembly"),
+                    new XAttribute("BeforeTargets", "ComputeResolvedFilesToPublishList"),
+                    new XElement("Copy", new XAttribute("SourceFiles", assemblyPath),
+                        new XAttribute("DestinationFiles", "@(IntermediateAssembly)"))));
+            }
+            else if (windows)
             {
                 // The SDK's default host points to a sibling DLL. Generate the public host
                 // with explicit relative paths to the app and its private .NET runtime.
@@ -143,9 +162,12 @@ internal static class ApplicationPublisher
             Task.WaitAll(stdout, stderr);
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($".NET SDK publishing failed ({process.ExitCode}). Install the .NET 10 SDK and restore access to the target runtime packs.{Environment.NewLine}{stdout.Result}{stderr.Result}");
-            File.Copy(assemblyPath, Path.Combine(publishedRuntime, name + ".dll"), overwrite: true);
-            File.Copy(Path.ChangeExtension(assemblyPath, ".pdb"), Path.Combine(publishedRuntime, name + ".pdb"), overwrite: true);
-            if (windows)
+            if (!singleFile)
+            {
+                File.Copy(assemblyPath, Path.Combine(publishedRuntime, name + ".dll"), overwrite: true);
+                File.Copy(Path.ChangeExtension(assemblyPath, ".pdb"), Path.Combine(publishedRuntime, name + ".pdb"), overwrite: true);
+            }
+            if (useRuntimeDirectory)
             {
                 File.Delete(Path.Combine(publishedRuntime, name + ".exe"));
                 PrecompileGameAssembly(Path.Combine(publishedRuntime, name + ".dll"), publishedRuntime, workspace, target, error);
@@ -160,7 +182,7 @@ internal static class ApplicationPublisher
                 foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
                 {
                     var relativePath = Path.GetRelativePath(root, file);
-                    if (windows && (relativePath.Equals(runtimeDirectory, StringComparison.OrdinalIgnoreCase) ||
+                    if (useRuntimeDirectory && (relativePath.Equals(runtimeDirectory, StringComparison.OrdinalIgnoreCase) ||
                                     relativePath.StartsWith(runtimeDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
                         throw new ArgumentException($"Asset '{relativePath}' conflicts with the published runtime directory.");
                     var assetTarget = Path.Combine(package, relativePath);

@@ -38,6 +38,12 @@ internal static class NativeAudioImportResolver
             return LoadWindowsLibrary(fileName, Path.Combine(programDir, fileName));
         }
 
+        // Bundled assemblies have no disk location. Use the host's native search paths,
+        // which include the bundle's private extraction directory.
+        if (assembly.Location.Length == 0 &&
+            NativeLibrary.TryLoad(fileName, assembly, DllImportSearchPath.AssemblyDirectory, out var handle))
+            return handle;
+
         var candidate = Path.Combine(AppContext.BaseDirectory, fileName);
         if (File.Exists(candidate))
         {

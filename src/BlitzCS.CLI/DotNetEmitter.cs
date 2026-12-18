@@ -27,7 +27,7 @@ public static class DotNetEmitter
 
     internal static void Emit(string generatedCode, string outputPath, string? entryPointTypeName,
         IEnumerable<string>? referencePaths, IEnumerable<string>? nativeLibraryPaths, IEnumerable<string>? inputPaths,
-        OptimizationLevel optimizationLevel = OptimizationLevel.Release)
+        OptimizationLevel optimizationLevel = OptimizationLevel.Release, bool embedSymbols = false)
     {
         if (!string.Equals(Path.GetExtension(outputPath), ".dll", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Output must have the .dll extension.", nameof(outputPath));
@@ -120,8 +120,9 @@ public static class DotNetEmitter
                 deterministic: true, mainTypeName: entryPointTypeName));
         using var assembly = new MemoryStream();
         using var symbols = new MemoryStream();
-        var result = compilation.Emit(assembly, symbols,
-            options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
+        var debugFormat = embedSymbols ? DebugInformationFormat.Embedded : DebugInformationFormat.PortablePdb;
+        var result = compilation.Emit(assembly, embedSymbols ? null : symbols,
+            options: new EmitOptions(debugInformationFormat: debugFormat));
         if (!result.Success)
             throw new InvalidOperationException(string.Join(Environment.NewLine,
                 result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
@@ -135,7 +136,8 @@ public static class DotNetEmitter
         }
         Publish(generatedPath, temporary => File.WriteAllText(temporary, generatedCode, Encoding.UTF8));
         Publish(outputPath, temporary => File.WriteAllBytes(temporary, assembly.ToArray()));
-        Publish(Path.ChangeExtension(outputPath, ".pdb"), temporary => File.WriteAllBytes(temporary, symbols.ToArray()));
+        if (!embedSymbols)
+            Publish(Path.ChangeExtension(outputPath, ".pdb"), temporary => File.WriteAllBytes(temporary, symbols.ToArray()));
         Publish(Path.ChangeExtension(outputPath, ".runtimeconfig.json"), temporary => File.WriteAllText(temporary,
             JsonSerializer.Serialize(new
             {

@@ -42,7 +42,8 @@ public static class CliApplication
         string? packageOutput = null;
         string? assets = null;
         var graphical = args.Contains("--gui");
-        args = args.Where(arg => arg != "--gui").ToArray();
+        var singleFile = args.Contains("--single-file");
+        args = args.Where(arg => arg is not ("--gui" or "--single-file")).ToArray();
         var assetsAt = Array.IndexOf(args, "--assets");
         if (assetsAt >= 0)
         {
@@ -72,6 +73,8 @@ public static class CliApplication
             var sourcePath = Path.GetFullPath(args[1]);
             if (!string.Equals(Path.GetExtension(sourcePath), ".bb", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Source must have the .bb extension.");
+            if (singleFile && !packageBuild)
+                throw new ArgumentException("--single-file requires an application package build.");
             if (syntaxOnly)
             {
                 BasicCompiler.ValidateSyntax(File.ReadAllText(sourcePath), sourcePath);
@@ -120,7 +123,7 @@ public static class CliApplication
                     destination = Path.Combine(Path.GetDirectoryName(destination) ?? ".", name);
                 }
                 ApplicationPublisher.Build(code, destination, name, applicationTarget, packageCatalog,
-                    inputs.Concat(packageCatalog.InputPaths ?? []), output, error, assets, graphical);
+                    inputs.Concat(packageCatalog.InputPaths ?? []), output, error, assets, graphical, singleFile);
                 return 0;
             }
             if (packageOutput is not null || assets is not null || graphical)
@@ -261,7 +264,7 @@ public static class CliApplication
 
     private static void PrintUsage(TextWriter error)
     {
-        error.WriteLine("Usage: blitzcs build <source.bb> [-o <package-directory|output.dll>] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>] [--target linux-x64|windows-x64] [--assets <directory>] [--gui]");
+        error.WriteLine("Usage: blitzcs build <source.bb> [-o <package-directory|output.dll>] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>] [--target linux-x64|windows-x64] [--assets <directory>] [--gui] [--single-file]");
         error.WriteLine("       blitzcs run <program.dll|source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [-- <args>...]");
         error.WriteLine("       blitzcs check-syntax <source.bb>");
         error.WriteLine("       blitzcs audit-dependencies <source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");

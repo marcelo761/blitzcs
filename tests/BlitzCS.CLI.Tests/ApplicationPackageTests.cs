@@ -169,6 +169,46 @@ public sealed class ApplicationPackageTests
         Assert.Equal("11\n", NormalizeLineEndings(managedRun.StandardOutput));
     }
 
+    [WindowsExecutionFact]
+    public async Task SingleFilePackagesWithTheSameAssemblyNameCanShareAnAssetFolder()
+    {
+        using var fixture = new PackageFixture();
+        var merged = Path.Combine(fixture.WorkingDirectory, "merged");
+        var sharedRuntime = Directory.CreateDirectory(Path.Combine(merged, "runtime")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(sharedRuntime, "coreclr.dll"), "stale runtime");
+        await File.WriteAllTextAsync(Path.Combine(merged, "mod.txt"), "shared assets");
+
+        foreach (var label in new[] { "first", "second" })
+        {
+            await File.WriteAllTextAsync(fixture.SourcePath, $$"""
+                Print CS::Probe.ReadAsset()
+                <?cs module
+                public static class Probe {
+                    public static string ReadAsset() {
+                        if (!string.IsNullOrEmpty(typeof(Probe).Assembly.Location))
+                            throw new System.InvalidOperationException("Managed assembly was extracted.");
+                        return "{{label}}|" + System.IO.File.ReadAllText("mod.txt");
+                    }
+                }
+                ?>
+                """);
+            var package = Path.Combine(fixture.WorkingDirectory, label);
+            var build = await fixture.RunCli("build", fixture.SourcePath, "-o", package, "--single-file");
+            Assert.True(build.ExitCode == 0, build.StandardError);
+            Assert.False(Directory.Exists(Path.Combine(package, "runtime")));
+            Assert.Equal(new[] { ".blitzcs-package", "hello.exe" },
+                Directory.EnumerateFiles(package).Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal));
+            File.Copy(Path.Combine(package, "hello.exe"), Path.Combine(merged, label + ".exe"));
+        }
+
+        foreach (var label in new[] { "first", "second", "first" })
+        {
+            var run = await fixture.RunWindowsExecutable(Path.Combine(merged, label + ".exe"), "");
+            Assert.True(run.ExitCode == 0, run.StandardError);
+            Assert.Equal($"{label}|shared assets\n", NormalizeLineEndings(run.StandardOutput));
+        }
+    }
+
     [Theory]
     [InlineData("osx-arm64")]
     [InlineData("windows-arm64")]
