@@ -5,6 +5,7 @@ internal interface IWindowBackend : IDisposable
     int ClientWidth { get; }
     int ClientHeight { get; }
     bool HasFocus { get; }
+    bool IsFullscreen => false;
     void PumpEvents(Action<WindowInputEvent> dispatch);
     void WarpMouse(float x, float y);
     uint TranslateScanCode(int scanCode, bool shift, bool ctrl, bool alt);
@@ -12,13 +13,15 @@ internal interface IWindowBackend : IDisposable
     nint GetWin32WindowHandle() => throw new PlatformNotSupportedException("This window backend does not expose a Win32 HWND.");
     void SetTitle(string title) => throw new NotSupportedException("This window backend cannot change the window title.");
     void SetSize(int width, int height) => throw new NotSupportedException("This window backend cannot resize the window.");
+    void EnterFullscreen(int width, int height) => throw new NotSupportedException("This window backend cannot enter fullscreen.");
+    void ExitFullscreen() { }
     void Show() => throw new NotSupportedException("This window backend cannot show the window.");
     void Hide() => throw new NotSupportedException("This window backend cannot hide the window.");
     void ShowPointer() => throw new NotSupportedException("This window backend cannot show the pointer.");
     void HidePointer() => throw new NotSupportedException("This window backend cannot hide the pointer.");
 }
 
-/// <summary>Owns a window and the polling keyboard/mouse behavior of legacy windowed mode 2.</summary>
+/// <summary>Owns the application window and its legacy keyboard and mouse state.</summary>
 public sealed class WindowHost : IDisposable
 {
     private readonly IWindowBackend _backend;
@@ -63,6 +66,7 @@ public sealed class WindowHost : IDisposable
     }
 
     public bool HasFocus { get { CheckAccess(); return _hasFocus; } }
+    public bool IsFullscreen { get { CheckAccess(); return _backend.IsFullscreen; } }
     public int ClientWidth { get { CheckAccess(); return _backend.ClientWidth; } }
     public int ClientHeight { get { CheckAccess(); return _backend.ClientHeight; } }
 
@@ -84,6 +88,15 @@ public sealed class WindowHost : IDisposable
         _backend.SetSize(width, height);
     }
 
+    public void EnterFullscreen(int width, int height)
+    {
+        CheckAccess();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        _backend.EnterFullscreen(width, height);
+    }
+
+    public void ExitFullscreen() { CheckAccess(); _backend.ExitFullscreen(); }
     public void Show() { CheckAccess(); _backend.Show(); }
     public void Hide() { CheckAccess(); _backend.Hide(); }
     public void ShowPointer() { CheckAccess(); _backend.ShowPointer(); }

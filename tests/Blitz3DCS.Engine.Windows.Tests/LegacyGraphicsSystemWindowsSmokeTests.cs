@@ -16,6 +16,48 @@ public sealed class LegacyGraphicsSystemWindowsSmokeTests
     public void Legacy_display_modes_and_bank_rect_use_the_persistent_native_window()
         => RunSmoke();
 
+    [Fact]
+    public void Fullscreen_graphics_uses_the_requested_display_mode_and_can_return_to_windowed()
+    {
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("BLITZCS_RUN_D3D11_SMOKE") != "1") return;
+
+        LegacyGraphics.ResetForTests();
+        LegacyInput.CloseWindow();
+        try
+        {
+            var window = ApplicationWindowBootstrap.EnsureApplicationWindow();
+            var handle = window.GetWin32WindowHandle();
+            var modes = SdlWindowBackend.GetPrimaryDisplayModes();
+            Assert.NotEmpty(modes);
+            var mode = modes.FirstOrDefault(mode => mode is { Width: 1920, Height: 1080 }, modes[0]);
+
+            Assert.Throws<InvalidOperationException>(() => LegacyGraphics.Graphics3D(17, 19, mode: 1));
+            Assert.False(window.IsFullscreen);
+
+            LegacyGraphics.Graphics3D(640, 480, mode: 2);
+            LegacyGraphics.Graphics3D(mode.Width, mode.Height, mode: 1);
+            Assert.True(window.IsFullscreen);
+            Assert.Equal((mode.Width, mode.Height), (window.ClientWidth, window.ClientHeight));
+            Assert.Equal((mode.Width, mode.Height), (LegacyGraphics.GraphicsWidth(), LegacyGraphics.GraphicsHeight()));
+            Assert.Equal(handle, window.GetWin32WindowHandle());
+            LegacyGraphics.Cls();
+            LegacyGraphics.Flip(0);
+
+            LegacyGraphics.EndGraphics();
+            Assert.False(window.IsFullscreen);
+            LegacyGraphics.Graphics3D(320, 240, mode: 2);
+            Assert.False(window.IsFullscreen);
+            Assert.Equal((320, 240), (window.ClientWidth, window.ClientHeight));
+            Assert.Equal(handle, window.GetWin32WindowHandle());
+        }
+        finally
+        {
+            LegacyGraphics.EndGraphics();
+            LegacyInput.CloseWindow();
+            LegacyGraphics.ResetForTests();
+        }
+    }
+
     internal static void RunSmoke()
     {
         if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("BLITZCS_RUN_D3D11_SMOKE") != "1") return;

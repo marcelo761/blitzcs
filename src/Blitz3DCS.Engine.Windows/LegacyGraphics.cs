@@ -21,21 +21,27 @@ public static partial class LegacyGraphics
     private static int _height;
     private static (int R, int G, int B) _clsColor;
 
-    /// <summary>Opens a windowed display. Only 32-bit color and windowed mode are supported.</summary>
+    /// <summary>Opens a 32-bit display. Mode 1 uses fullscreen and modes 0 and 2 use a window.</summary>
     public static void Graphics3D(int width, int height, int depth = 0, int mode = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         if (depth is not (0 or 32)) throw new NotSupportedException("The graphics backend currently supports 32-bit color only.");
-        if (mode is not (0 or 2)) throw new NotSupportedException("The graphics backend supports only the default windowed mode and explicit windowed mode 2.");
+        if (mode is not (0 or 1 or 2)) throw new NotSupportedException("The graphics backend supports default mode 0, fullscreen mode 1 and windowed mode 2.");
 
         if (_renderer is not null) EndGraphics();
         _scene = LegacyScene.Current;
         _threadId = Environment.CurrentManagedThreadId;
+        WindowHost? window = null;
         try
         {
-            _renderer = new D3D11Renderer(width, height, InitialWindowTitle,
-                ApplicationWindowBootstrap.EnsureApplicationWindow(InitialWindowTitle));
+            window = ApplicationWindowBootstrap.EnsureApplicationWindow(InitialWindowTitle);
+            if (mode == 1)
+            {
+                window.Show();
+                window.EnterFullscreen(width, height);
+            }
+            _renderer = new D3D11Renderer(width, height, InitialWindowTitle, window);
             _width = width;
             _height = height;
             RendererDevice.Open();
@@ -44,6 +50,11 @@ public static partial class LegacyGraphics
         catch
         {
             _threadId = 0;
+            if (mode == 1 && window is not null)
+            {
+                try { window.ExitFullscreen(); }
+                finally { window.Hide(); }
+            }
             throw;
         }
     }
@@ -72,12 +83,20 @@ public static partial class LegacyGraphics
             surface.Dirty = true;
         }
         RendererDevice.Close();
-        _renderer.Dispose();
-        _renderer = null;
-        _wireframe = false;
-        _width = 0;
-        _height = 0;
-        _threadId = 0;
+        try
+        {
+            // SDL applies the mode switch while the application window is still visible.
+            try { LegacyInput.CurrentWindow.ExitFullscreen(); }
+            finally { _renderer.Dispose(); }
+        }
+        finally
+        {
+            _renderer = null;
+            _wireframe = false;
+            _width = 0;
+            _height = 0;
+            _threadId = 0;
+        }
     }
 
     public static void ClsColor(int red, int green, int blue)

@@ -28,6 +28,7 @@ public sealed partial class SdlWindowBackend : IWindowBackend
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private nint _window;
     private bool _pumping;
+    private const ulong FullscreenFlag = 0x1; // SDL_WINDOW_FULLSCREEN
     private const string Win32HwndProperty = "SDL.window.win32.hwnd";
     private const uint Subsystems = 0x20 | 0x4000; // SDL_INIT_VIDEO | SDL_INIT_EVENTS
 
@@ -36,6 +37,7 @@ public sealed partial class SdlWindowBackend : IWindowBackend
     public int ClientWidth { get { CheckAccess(); return _width; } }
     public int ClientHeight { get { CheckAccess(); return _height; } }
     public bool HasFocus { get { CheckAccess(); return _hasFocus; } }
+    public bool IsFullscreen { get { CheckAccess(); return (Native.SDL_GetWindowFlags(_window) & FullscreenFlag) != 0; } }
     private readonly uint _windowId;
     private int _width, _height;
     private bool _hasFocus;
@@ -148,7 +150,37 @@ public sealed partial class SdlWindowBackend : IWindowBackend
         CheckAccess();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        // A renderer may repeat the size when attaching to a fullscreen window.
+        if (IsFullscreen && width == _width && height == _height) return;
         if (!Native.SDL_SetWindowSize(_window, width, height)) throw Error("Set SDL window size");
+        if (!Native.SDL_GetWindowSize(_window, out _width, out _height)) throw Error("Get SDL window size");
+    }
+
+    public void EnterFullscreen(int width, int height)
+    {
+        CheckAccess();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        var display = Native.SDL_GetDisplayForWindow(_window);
+        if (display == 0) throw Error("Get SDL display for fullscreen window");
+        if (!Native.SDL_GetClosestFullscreenDisplayMode(display, width, height, 0, false, out var mode) ||
+            mode.Width != width || mode.Height != height)
+            throw new InvalidOperationException($"The display does not support a {width}x{height} fullscreen mode.");
+
+        if (!Native.SDL_SetWindowFullscreenMode(_window, in mode)) throw Error("Set SDL fullscreen display mode");
+        if (!Native.SDL_SetWindowFullscreen(_window, true)) throw Error("Enter SDL fullscreen");
+        if (!Native.SDL_SyncWindow(_window)) throw Error("Wait for SDL fullscreen");
+        if (!Native.SDL_GetWindowSize(_window, out _width, out _height)) throw Error("Get SDL fullscreen window size");
+        if (!IsFullscreen || _width != width || _height != height)
+            throw new InvalidOperationException($"SDL did not apply the requested {width}x{height} fullscreen mode.");
+    }
+
+    public void ExitFullscreen()
+    {
+        if (!IsFullscreen) return;
+        if (!Native.SDL_SetWindowFullscreen(_window, false)) throw Error("Leave SDL fullscreen");
+        if (!Native.SDL_SyncWindow(_window)) throw Error("Wait for SDL windowed mode");
+        if (IsFullscreen) throw new InvalidOperationException("SDL did not restore windowed mode.");
         if (!Native.SDL_GetWindowSize(_window, out _width, out _height)) throw Error("Get SDL window size");
     }
 
@@ -347,6 +379,18 @@ public sealed partial class SdlWindowBackend : IWindowBackend
         [return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_HideCursor();
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         public static extern uint SDL_GetPrimaryDisplay();
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        public static extern uint SDL_GetDisplayForWindow(nint window);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        public static extern bool SDL_GetClosestFullscreenDisplayMode(uint display, int width, int height, float refreshRate,
+            [MarshalAs(UnmanagedType.I1)] bool includeHighDensityModes, out NativeDisplayMode closest);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_SetWindowFullscreenMode(nint window, in NativeDisplayMode mode);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_SetWindowFullscreen(nint window, [MarshalAs(UnmanagedType.I1)] bool fullscreen);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_SyncWindow(nint window);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         public static extern nint SDL_GetFullscreenDisplayModes(uint display, out int count);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
