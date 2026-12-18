@@ -36,6 +36,28 @@ public sealed class AudioDecoderTests
     }
 
     [Fact]
+    public void Decodes_and_streams_vorbis_from_a_unicode_path()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"blitz-Áudio-音声-{Guid.NewGuid():N}.ogg");
+        try
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "generated-tone.ogg"), path);
+            var decoded = AudioDecoder.Decode(path);
+            using var stream = SndFileAudioStreamReader.Open(path);
+            Assert.Equal(decoded.SampleRate, stream.SampleRate);
+            Assert.Equal(decoded.Channels, stream.Channels);
+
+            var samples = new float[128];
+            Assert.Equal(128, stream.ReadFrames(samples, 0, samples.Length));
+            Assert.Equal(decoded.Samples.Take(samples.Length), samples);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Decodes_pcm_wave_with_metadata_and_interleaved_samples()
     {
         var path = Path.Combine(Path.GetTempPath(), $"blitz-audio-{Guid.NewGuid():N}.wav");

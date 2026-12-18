@@ -46,7 +46,6 @@ public sealed class DecodedAudio
 /// <summary>Decodes WAV and Vorbis OGG assets through the system libsndfile library.</summary>
 public static class AudioDecoder
 {
-    private const int ReadMode = 0x10;
     private const long MaxDecodedBytes = 256L * 1024 * 1024;
 
     /// <summary>Decodes a WAV or OGG file into normalized, interleaved float samples.</summary>
@@ -55,7 +54,6 @@ public static class AudioDecoder
     /// <exception cref="InvalidDataException">The file is malformed or exceeds supported bounds.</exception>
     public static DecodedAudio Decode(string path)
     {
-        NativeAudioImportResolver.EnsureInstalled();
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var extension = Path.GetExtension(path);
         if (!extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) &&
@@ -69,7 +67,7 @@ public static class AudioDecoder
         IntPtr file;
         try
         {
-            file = SndFile.Open(fullPath, ReadMode, ref info);
+            file = SndFilePath.OpenRead(fullPath, ref info);
         }
         catch (DllNotFoundException error)
         {
@@ -115,23 +113,9 @@ public static class AudioDecoder
         }
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeAudioInfo
-    {
-        public long Frames;
-        public int SampleRate;
-        public int Channels;
-        public int Format;
-        public int Sections;
-        public int Seekable;
-    }
-
     private static class SndFile
     {
         private const string Library = "libsndfile.so.1";
-
-        [DllImport(Library, EntryPoint = "sf_open", CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr Open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int mode, ref NativeAudioInfo info);
 
         [DllImport(Library, EntryPoint = "sf_readf_float", CallingConvention = CallingConvention.Cdecl)]
         internal static extern long ReadFrames(IntPtr file, ref float samples, long frameCount);

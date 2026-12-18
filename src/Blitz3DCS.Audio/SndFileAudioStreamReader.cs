@@ -4,7 +4,6 @@ namespace Blitz3DCS.Audio;
 
 internal sealed class SndFileAudioStreamReader : IAudioStreamDecoder
 {
-    private const int ReadMode = 0x10;
     private const int SeekSet = 0;
     private nint _file;
 
@@ -22,10 +21,9 @@ internal sealed class SndFileAudioStreamReader : IAudioStreamDecoder
 
     internal static SndFileAudioStreamReader Open(string path)
     {
-        NativeAudioImportResolver.EnsureInstalled();
         NativeAudioInfo info = default;
         nint file;
-        try { file = SndFile.Open(path, ReadMode, ref info); }
+        try { file = SndFilePath.OpenRead(path, ref info); }
         catch (DllNotFoundException error)
         {
             throw new InvalidOperationException("Audio streaming requires the matching libsndfile native runtime beside the application on Windows, or libsndfile.so.1 on Linux.", error);
@@ -73,23 +71,9 @@ internal sealed class SndFileAudioStreamReader : IAudioStreamDecoder
 
     private nint GetFile() => _file != 0 ? _file : throw new ObjectDisposedException(nameof(SndFileAudioStreamReader));
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeAudioInfo
-    {
-        public long Frames;
-        public int SampleRate;
-        public int Channels;
-        public int Format;
-        public int Sections;
-        public int Seekable;
-    }
-
     private static class SndFile
     {
         private const string Library = "libsndfile.so.1";
-
-        [DllImport(Library, EntryPoint = "sf_open", CallingConvention = CallingConvention.Cdecl)]
-        internal static extern nint Open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int mode, ref NativeAudioInfo info);
 
         [DllImport(Library, EntryPoint = "sf_seek", CallingConvention = CallingConvention.Cdecl)]
         internal static extern long Seek(nint file, long frames, int whence);
