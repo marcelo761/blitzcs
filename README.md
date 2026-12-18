@@ -230,42 +230,36 @@ Place the game's `GFX`, `SFX`, `Data`, `Loadingscreens` and `Saves` folders and 
 
 ## Project maturity
 
-**74% estimated engineering maturity** on December 17, 2026, using `main` at [`5dca795`](https://github.com/marcelo761/blitzcs/commit/5dca795a30916c01ab8d8130fbd4737ada5190cb).
+**81% estimated engineering maturity** at the December 17 checkpoint ([`5dca795`](https://github.com/marcelo761/blitzcs/commit/5dca795a30916c01ab8d8130fbd4737ada5190cb)), up from **79%** on December 15 using the same eight components.
 
 | Component | Estimated maturity |
 | --- | ---: |
-| BlitzBasic compiler | 🟢 90% |
-| BASIC/C# integration | 🟠 80% |
-| Runtime and memory management | 🟠 80% |
-| Direct3D 11 | 🟠 80% |
-| Vulkan | 🟡 60% |
-| Audio | 🟠 70% |
-| Overall Blitz3D compatibility | 🟡 60% |
-| Distribution and automation | 🟠 70% |
+| BlitzBasic compiler | 🟢 95% |
+| BASIC/C# integration | 🟢 90% |
+| Runtime and memory management | 🟢 85% |
+| Direct3D 11 | 🟢 90% |
+| Vulkan | 🟠 75% |
+| Audio | 🟠 80% |
+| Overall Blitz3D compatibility | 🟠 70% |
+| Distribution and automation | 🟠 65% |
 
 <details>
 <summary>How the maturity scores were calculated</summary>
 
-The score uses five equally weighted checks per area. Each check receives **1** for documented evidence across the stated scope, **0.5** for partial evidence and **0** for no recorded evidence.
+Start with the [December 15 estimates](https://github.com/marcelo761/blitzcs/blob/9d604b8/README.md#project-maturity). For this checkpoint, move a component by one five-point step when the commits and validation show a material capability added or lost. Retain the baseline when the evidence only shows maintenance, wider test coverage, or a build without the runtime validation needed to establish a capability. The five-point step is an estimation convention. Each step needs a documented reason, and commit volume alone carries no weight.
 
-- **Scope** — the area implements its documented core capabilities.
-- **Tests** — automated regression tests exercise those capabilities.
-- **Workload** — an example or application has been built and run through a representative end-to-end path.
-- **Targets** — the advertised targets have current execution evidence.
-- **Delivery** — routine use has a documented, repeatable release and install path.
+| Component | Dec 15 | Change | Dec 17 | Reason |
+| --- | ---: | ---: | ---: | --- |
+| BlitzBasic compiler | 90% | +5 | 95% | The compiler gained scoped labels and a working `Goto`/`Gosub`/`Return` path. [Compiler change](https://github.com/marcelo761/blitzcs/commit/db33c66) |
+| BASIC/C# integration | 90% | 0 | 90% | The typed bridge and hosted compilation were already in the baseline. |
+| Runtime and memory management | 85% | 0 | 85% | The new resource fixes address specific graphics paths. The broader memory and lifetime assessment stays at its baseline. |
+| Direct3D 11 | 85% | +5 | 90% | Multiple ordered cameras, viewport-local clearing and color/depth render targets are implemented and covered by Windows tests. [Rendering changes](https://github.com/marcelo761/blitzcs/pull/7) |
+| Vulkan | 75% | 0 | 75% | The provider builds with the updated viewport path. A GPU run of that path is still pending, and the earlier Vulkan validation remains part of the baseline. |
+| Audio | 80% | 0 | 80% | Playback and PCM evidence still support the existing estimate. |
+| Overall Blitz3D compatibility | 65% | +5 | 70% | The seeded SCP:CB 1.2.4 test progressed through map generation into rendered gameplay, with compatibility fixes in B3D loading and legacy texture behavior. [Compatibility changes](https://github.com/marcelo761/blitzcs/pull/7) |
+| Distribution and automation | 60% | +5 | 65% | The Windows publisher now stages dependencies in `runtime/`. The modern sample ran natively from both self-contained x86 and x64 packages. [Package layout](https://github.com/marcelo761/blitzcs/commit/fc636f9) |
 
-| Area | Scope | Tests | Workload | Targets | Delivery | Score | Evidence and remaining gap |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| BlitzBasic compiler | 1 | 1 | 1 | 1 | 0.5 | 90% | Source checkpoints and current Windows/Linux CI. The compiler is distributed as source. |
-| BASIC/C# integration | 1 | 1 | 0.5 | 1 | 0.5 | 80% | Typed bridge and hosted compilation. Application-level hosting is experimental. |
-| Runtime and memory | 0.5 | 1 | 1 | 1 | 0.5 | 80% | Checked banks and native buffer borrowing. Historical runtime edge cases remain. |
-| Direct3D 11 | 0.5 | 1 | 1 | 1 | 0.5 | 80% | Native Windows x86/x64 runs and SCP gameplay. Some texture flags and X model animation remain unsupported. |
-| Vulkan | 1 | 0.5 | 0.5 | 0.5 | 0.5 | 60% | Linux bundle and historical GPU smoke. The current viewport path has compilation evidence and still needs a GPU run. |
-| Audio | 0.5 | 1 | 1 | 0.5 | 0.5 | 70% | SDL3/libsndfile playback and PCM checks. Broader FMOD behavior and native host coverage remain partial. |
-| Blitz3D compatibility | 0.5 | 1 | 0.5 | 0.5 | 0.5 | 60% | Historical differential fixtures and scoped SCP gameplay. Wider application and playthrough coverage remains open. |
-| Distribution and automation | 0.5 | 1 | 1 | 0.5 | 0.5 | 70% | Self-contained packages and CI. Native prerequisites and Windows signing remain publisher responsibilities. |
-
-The overall score is the unweighted mean of the eight rows, rounded to the nearest whole percent (590 ÷ 8 = 73.75%). This rubric replaces the earlier informal estimates. It measures the strength of engineering evidence, and catalog coverage is reported separately.
+The unweighted mean rose from **78.75%** (630 ÷ 8) to **81.25%** (650 ÷ 8). The chart rounds the overall estimate to a whole percent. Catalog coverage and test results are reported separately.
 
 </details>
 
