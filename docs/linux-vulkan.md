@@ -15,7 +15,7 @@ Run the pixel test on a graphical display. It compiles [a small BASIC program](.
 
 ## Windows x64 build of the native library
 
-The same provider also runs on Windows through SDL GPU's Vulkan backend. Windows packages still select Direct3D 11. This build exists to test the Vulkan path on Windows drivers. It needs the Visual Studio C++ build tools, the LunarG Vulkan SDK (which sets `VULKAN_SDK` and supplies shaderc), Python 3 and the SDL3 and SDL3_ttf `devel-VC` packages.
+The same provider also runs on Windows through SDL GPU's Vulkan backend. Windows packages select Direct3D 11 unless they are built with the Vulkan catalog described below. It needs the Visual Studio C++ build tools, the LunarG Vulkan SDK (which sets `VULKAN_SDK` and supplies shaderc), Python 3 and the SDL3 and SDL3_ttf `devel-VC` packages.
 
 ```bat
 src\Blitz3DCS.Graphics.Vulkan\native\build-windows.cmd <output dir> <SDL3-3.4.x devel dir> <SDL3_ttf-3.2.x devel dir>
@@ -23,6 +23,16 @@ dotnet build tests\Blitz3DCS.Engine.Windows.Tests -c Release -p:BlitzVulkan=true
 ```
 
 Copy `blitzvk.dll` and `SDL3_ttf.dll` next to the test assembly, then run it with `BLITZCS_RUN_D3D11_SMOKE=1` to include the GPU tests. On December 19 this ran on an AMD Radeon RX 6600 with the AMD 26.12.1 driver (Vulkan 1.4.315). The native library was built with MSVC against the SDL 3.4.20 headers and ran with the project's SDL 3.4.18. **All 306** Windows engine tests passed in three consecutive runs. These are the same tests the Direct3D 11 renderer passes, including front buffer, mirror, cube and sphere map, DOT3 and BSP lighting pixel checks. On Windows, this build uses the Win32 implementations of the native window commands. The Linux native library uses the same C++ source and shaders but has not been rebuilt or run on Linux since these changes.
+
+To package a game with Vulkan on Windows, build the catalog generator with the Vulkan provider and run it on a directory holding `blitzvk.dll`, `SDL3_ttf.dll`, `sdl3/win-x64/SDL3.dll` and `libsndfile/win-x64/sndfile.dll`. On Windows it writes a Win64 catalog that lists those four libraries.
+
+```bat
+dotnet build tools\GenerateWindowsRuntimeCatalog -c Release -p:BlitzVulkan=true --artifacts-path <build dir>
+<build dir>\bin\GenerateWindowsRuntimeCatalog\release\GenerateWindowsRuntimeCatalog.exe <catalog dir> <native dir>
+dotnet run -c Release --project src\BlitzCS.CLI -- build <game>\Main.bb -o <package dir> --externals <catalog dir>\scpcb.json --target windows-x64 --gui
+```
+
+On December 19 a package of SCP: Containment Breach 1.3.11 built this way contained the Vulkan provider and no Direct3D 11 assembly. It loaded the AMD Vulkan driver (`amdvlk64.dll`), played the game's XVID startup videos and rendered gameplay. Movies decode with Media Foundation on Windows and with ffmpeg on Linux. The run lasted under a minute: it does not cover a playthrough, saves, audio output or frame times.
 
 ## Using the CLI outside the repository
 

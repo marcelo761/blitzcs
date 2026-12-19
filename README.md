@@ -232,7 +232,7 @@ Place the game's `GFX`, `SFX`, `Data`, `Loadingscreens` and `Saves` folders and 
 
 ## Project maturity
 
-**84% estimated engineering maturity** at the December 19 checkpoint ([`16003d3`](https://github.com/marcelo761/blitzcs/commit/16003d3)), up from **81%** on December 17 using the same eight components.
+**84% estimated engineering maturity** at the second December 19 checkpoint ([`8d32d60`](https://github.com/marcelo761/blitzcs/commit/8d32d60)), up from **81%** on December 17 using the same eight components.
 
 | Component | Estimated maturity |
 | --- | ---: |
@@ -240,7 +240,7 @@ Place the game's `GFX`, `SFX`, `Data`, `Loadingscreens` and `Saves` folders and 
 | BASIC/C# integration | 🟢 90% |
 | Runtime and memory management | 🟢 90% |
 | Direct3D 11 | 🟢 95% |
-| Vulkan | 🟠 80% |
+| Vulkan | 🟠 85% |
 | Audio | 🟠 80% |
 | Overall Blitz3D compatibility | 🟠 75% |
 | Distribution and automation | 🟠 65% |
@@ -256,12 +256,20 @@ Start with the [December 17 estimates](https://github.com/marcelo761/blitzcs/blo
 | BASIC/C# integration | 90% | 0 | 90% | The typed bridge and hosted compilation are unchanged. |
 | Runtime and memory management | 85% | +5 | 90% | The runtime gained Multiplay sessions over TCP with LAN discovery and `CallDLL` bank calls, both covered by tests. The broader memory and lifetime assessment is unchanged. [Runtime change](https://github.com/marcelo761/blitzcs/commit/c62f0ab) |
 | Direct3D 11 | 90% | +5 | 95% | Mirrors, `FrontBuffer`, sphere and cube maps, DOT3 blending, `RenderWorld` tweening, and Quake 3 BSP lighting are implemented and pass GPU tests on Windows. [Rendering change](https://github.com/marcelo761/blitzcs/commit/c62f0ab) |
-| Vulkan | 75% | +5 | 80% | The provider ran on a GPU for the first time since the viewport changes, on Windows with an AMD Radeon RX 6600 (Vulkan 1.4.315), and gained the features previously exclusive to Direct3D 11 (front buffer, mirrors, sphere and cube maps, DOT3, BSP lighting). All 306 engine tests passed with GPU tests enabled in three consecutive runs. No Linux GPU run followed. [Vulkan change](https://github.com/marcelo761/blitzcs/commit/16003d3) · [Windows Vulkan run](docs/linux-vulkan.md#windows-x64-build-of-the-native-library) |
+| Vulkan | 75% | +5 | 80% | The provider ran on a GPU for the first time since the viewport changes, on Windows with an AMD Radeon RX 6600 (Vulkan 1.4.315), and gained the features previously exclusive to Direct3D 11 (front buffer, mirrors, sphere and cube maps, DOT3, BSP lighting). All 306 engine tests passed with GPU tests enabled in three consecutive runs. [Vulkan change](https://github.com/marcelo761/blitzcs/commit/16003d3) · [Windows Vulkan run](docs/linux-vulkan.md#windows-x64-build-of-the-native-library) |
 | Audio | 80% | 0 | 80% | Opening files with Unicode paths is a fix. `PlayCDTrack` has not been run against a physical CD drive. [Unicode paths](https://github.com/marcelo761/blitzcs/commit/8911c61) |
 | Overall Blitz3D compatibility | 70% | +5 | 75% | All 534 historical commands are bound with exact signatures on Windows x86 and x64, and each newly bound command has a behavioral test. No game was run again on this runtime, so the step reflects command behavior, not application validation. [Coverage change](https://github.com/marcelo761/blitzcs/commit/c62f0ab) |
 | Distribution and automation | 65% | 0 | 65% | Single-file self-contained publishing was added without a recorded run of the produced executables. [Single-file publishing](https://github.com/marcelo761/blitzcs/commit/62664bc) |
 
 The unweighted mean rose from **81.25%** (650 ÷ 8) to **83.75%** (670 ÷ 8). The chart rounds the overall estimate to a whole percent. Catalog coverage and test results are reported separately.
+
+A second checkpoint the same day applies the same rule to the commits after `16003d3`. Only the Vulkan estimate moves. Each provider is scored on the platforms where it was validated. Linux packaging and the Linux command catalog belong to distribution and compatibility, not to the renderer.
+
+| Component | Dec 19 (`16003d3`) | Change | Dec 19 (`8d32d60`) | Reason |
+| --- | ---: | ---: | ---: | --- |
+| Vulkan | 80% | +5 | 85% | SCP: Containment Breach 1.3.11 was packaged for Windows x64 with the Vulkan provider and no Direct3D 11 assembly. The game loaded the AMD Vulkan driver, played its XVID startup videos through Media Foundation and rendered gameplay. The run was short: no playthrough, saves or frame-time measurement. [Packaging and movie change](https://github.com/marcelo761/blitzcs/commit/8d32d60) · [SCP:CB with Vulkan on Windows](docs/linux-vulkan.md#windows-x64-build-of-the-native-library) |
+
+The other seven components keep their `16003d3` values. The unweighted mean is **84.375%** (675 ÷ 8), shown as 84%.
 
 </details>
 
