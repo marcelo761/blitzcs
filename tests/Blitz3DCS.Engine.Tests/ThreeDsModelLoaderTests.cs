@@ -8,6 +8,23 @@ public sealed class ThreeDsModelLoaderTests
     [Fact]
     public void Static_mesh_preserves_blitz3d_coordinates_winding_and_material()
     {
+        using var stream = SampleModel();
+        var model = ThreeDsModelLoader.Load(stream);
+
+        var node = Assert.Single(model.Root.Children);
+        Assert.Equal("Model", node.Name);
+        var mesh = Assert.IsType<B3dMesh>(node.Mesh);
+        Assert.Equal(new B3dVector3(1, 3, 2), mesh.Vertices[0].Position);
+        Assert.All(mesh.Vertices[0].TextureCoordinates, uv => Assert.Equal(new[] { .25f, .25f }, uv));
+        Assert.Equal(2, mesh.Vertices[0].TextureCoordinates.Count);
+        var group = Assert.Single(mesh.TriangleGroups);
+        Assert.Equal(new B3dTriangle(0, 2, 1), Assert.Single(group.Triangles));
+        Assert.Equal("mask", model.Brushes[group.BrushId].Name);
+        Assert.Equal("MASK.JPG", model.Textures[Assert.Single(model.Brushes[group.BrushId].TextureIds)].Name);
+    }
+
+    private static MemoryStream SampleModel()
+    {
         var positions = Chunk(0x4110, writer =>
         {
             writer.Write((ushort)3);
@@ -45,25 +62,32 @@ public sealed class ThreeDsModelLoaderTests
             writer.Write(Chunk(0xa000, name => name.Write("mask\0"u8)));
             writer.Write(Chunk(0xa200, map => map.Write(Chunk(0xa300, name => name.Write("MASK.JPG\0"u8)))));
         });
-        using var stream = new MemoryStream(Chunk(0x4d4d, main =>
+        return new MemoryStream(Chunk(0x4d4d, main =>
             main.Write(Chunk(0x3d3d, scene =>
             {
                 scene.Write(obj);
                 scene.Write(material);
             }))));
 
-        var model = ThreeDsModelLoader.Load(stream);
+    }
 
-        var node = Assert.Single(model.Root.Children);
-        Assert.Equal("Model", node.Name);
-        var mesh = Assert.IsType<B3dMesh>(node.Mesh);
-        Assert.Equal(new B3dVector3(1, 3, 2), mesh.Vertices[0].Position);
-        Assert.All(mesh.Vertices[0].TextureCoordinates, uv => Assert.Equal(new[] { .25f, .25f }, uv));
-        Assert.Equal(2, mesh.Vertices[0].TextureCoordinates.Count);
-        var group = Assert.Single(mesh.TriangleGroups);
-        Assert.Equal(new B3dTriangle(0, 2, 1), Assert.Single(group.Triangles));
-        Assert.Equal("mask", model.Brushes[group.BrushId].Name);
-        Assert.Equal("MASK.JPG", model.Textures[Assert.Single(model.Brushes[group.BrushId].TextureIds)].Name);
+    [Fact]
+    public void Identity_loader_matrix_keeps_file_coordinates_and_winding()
+    {
+        using var stream = SampleModel();
+        var mesh = Assert.IsType<B3dMesh>(Assert.Single(ThreeDsModelLoader.Load(stream, LoaderConversion.Identity).Root.Children).Mesh);
+        Assert.Equal(new B3dVector3(1, 2, 3), mesh.Vertices[0].Position);
+        Assert.Equal(new B3dTriangle(0, 1, 2), Assert.Single(Assert.Single(mesh.TriangleGroups).Triangles));
+    }
+
+    [Fact]
+    public void Scaling_loader_matrix_scales_vertices_without_reversing_winding()
+    {
+        using var stream = SampleModel();
+        var conversion = new LoaderConversion(new(2, 0, 0), new(0, 2, 0), new(0, 0, 2));
+        var mesh = Assert.IsType<B3dMesh>(Assert.Single(ThreeDsModelLoader.Load(stream, conversion).Root.Children).Mesh);
+        Assert.Equal(new B3dVector3(2, 4, 6), mesh.Vertices[0].Position);
+        Assert.Equal(new B3dTriangle(0, 1, 2), Assert.Single(Assert.Single(mesh.TriangleGroups).Triangles));
     }
 
     [Fact]

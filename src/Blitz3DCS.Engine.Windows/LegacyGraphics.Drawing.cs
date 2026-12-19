@@ -25,6 +25,7 @@ public static partial class LegacyGraphics
         if (width <= 0 || height <= 0) return;
 
         var target = GetBuffer(ResolveBufferHandle(0));
+        using var canvas = BeginCanvas(target, ref x, ref y);
         var destination = target.IsBackBuffer ? null : target.Frame!.Resource;
         var renderer = RequireRenderer();
         var pixel = DrawingWhitePixel(renderer);
@@ -54,6 +55,9 @@ public static partial class LegacyGraphics
         CheckThreadIfStarted();
         EnsureSelectedBufferUnlocked();
         var target = GetBuffer(ResolveBufferHandle(0));
+        using var canvas = BeginCanvas(target, ref x1, ref y1);
+        x2 += target.OriginX;
+        y2 += target.OriginY;
         if (!ClipLine(ref x1, ref y1, ref x2, ref y2, target.Width, target.Height)) return;
 
         var destination = target.IsBackBuffer ? null : target.Frame!.Resource;
@@ -129,6 +133,7 @@ public static partial class LegacyGraphics
         EnsureSelectedBufferUnlocked();
         if (width <= 0 || height <= 0) return;
         var target = GetBuffer(ResolveBufferHandle(0));
+        using var canvas = BeginCanvas(target, ref x, ref y);
         var top = Math.Max(0L, y);
         var bottom = Math.Min((long)target.Height, (long)y + height);
         if (top >= bottom) return;

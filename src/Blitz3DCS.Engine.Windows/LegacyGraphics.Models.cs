@@ -62,10 +62,37 @@ public static partial class LegacyGraphics
     private static B3dModel ReadModelData(Stream stream, string path, bool preserveAnimation) =>
         Path.GetExtension(path).ToLowerInvariant() switch
         {
-            ".x" => XModelLoader.Load(stream, preserveAnimation),
-            ".3ds" => ThreeDsModelLoader.Load(stream),
+            ".x" => ModelConversion.Apply(XModelLoader.Load(stream, preserveAnimation), LoaderConversionFor("x")),
+            ".3ds" => ThreeDsModelLoader.Load(stream, LoaderConversionFor("3ds")),
+            // Loader_B3D::load receives the conversion but does not use it.
             _ => B3dLoader.Load(stream)
         };
+
+    // bbblitz3d.cpp:1939-1941: Graphics3D restores these defaults. Keys are matched case-sensitively against the
+    // lower-case file extension, as the original std::map<string,Transform> is; unknown keys mean no conversion.
+    private static readonly Dictionary<string, LoaderConversion> LoaderMatrices = new(StringComparer.Ordinal)
+    {
+        ["x"] = LoaderConversion.Identity,
+        ["3ds"] = LoaderConversion.SwapYZ
+    };
+
+    private static LoaderConversion LoaderConversionFor(string extension) =>
+        LoaderMatrices.GetValueOrDefault(extension, LoaderConversion.Identity);
+
+    /// <summary>Sets the axis conversion applied to models loaded from files with the given extension.</summary>
+    public static void LoaderMatrix(string fileExtension, float xx, float xy, float xz, float yx, float yy, float yz,
+        float zx, float zy, float zz)
+    {
+        ArgumentNullException.ThrowIfNull(fileExtension);
+        LoaderMatrices[fileExtension] = new(new(xx, xy, xz), new(yx, yy, yz), new(zx, zy, zz));
+    }
+
+    private static void ResetLoaderMatrices()
+    {
+        LoaderMatrices.Clear();
+        LoaderMatrices["x"] = LoaderConversion.Identity;
+        LoaderMatrices["3ds"] = LoaderConversion.SwapYZ;
+    }
 
     private static void LoadModelTextures(B3dModel model, string path, int[] textures)
     {

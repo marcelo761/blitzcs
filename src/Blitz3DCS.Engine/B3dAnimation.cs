@@ -32,6 +32,12 @@ public sealed class B3dPose
     public ReadOnlySpan<B3dPoseNode> Nodes => _nodes;
 
     internal B3dModel Model => _model;
+
+    /// <summary>Re-reads the node keys after keys were appended for a new animation sequence.</summary>
+    internal void RebuildTracks()
+    {
+        for (var index = 0; index < _sourceNodes.Length; index++) _tracks[index] = Tracks.Create(_sourceNodes[index].Keys);
+    }
     internal B3dNode[] SourceNodes => _sourceNodes;
     internal int[] ParentIndices => _parentIndices;
     internal Tracks[] AnimationTracks => _tracks;

@@ -309,7 +309,8 @@ internal static class ExternalCatalog
                 var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static, methodParameterTypes)
                     ?? throw new ArgumentException($"External method '{type.FullName}.{methodName}' with the declared signature does not exist.");
                 var discard = method.ReturnType == typeof(int) && item.TryGetProperty("returnType",out var requestedResult) && requestedResult.GetString() == "Void"
-                    && (item.TryGetProperty("legacyDeclaration",out _) || item.TryGetProperty("selectionRole",out var role) && role.GetString() == "fallback");
+                    && (item.TryGetProperty("legacyDeclaration",out _) || item.TryGetProperty("selectionRole",out var role) && role.GetString() == "fallback"
+                        || item.TryGetProperty("bindingAdaptation",out var adaptation) && adaptation.GetString() == "discard-integer-return");
                 var followup = type.GetMethod(methodName + "__Followup", BindingFlags.Public | BindingFlags.Static, [typeof(nint), .. methodParameterTypes]);
                 function = new ExternalFunction(Read(item, "name"), method, discard, objectAdapterParameters, assemblyPath,
                     followup is null ? null : $"{type.FullName}.{followup.Name}");

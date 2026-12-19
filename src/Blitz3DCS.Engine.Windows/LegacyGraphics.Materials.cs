@@ -56,8 +56,8 @@ public static partial class LegacyGraphics
     private static void ValidateRenderSettings(float shininess, int effects, int blend)
     {
         if (!float.IsFinite(shininess)) throw new ArgumentOutOfRangeException(nameof(shininess));
-        if ((effects & ~0x403f) != 0)
-            throw new NotSupportedException($"Brush effects 0x{effects & ~0x403f:X} are not implemented by this renderer.");
+        if ((effects & ~0xc03f) != 0)
+            throw new NotSupportedException($"Brush effects 0x{effects & ~0xc03f:X} are not implemented by this renderer.");
         if (blend is < 0 or > 3)
             throw new NotSupportedException($"Brush blend mode {blend} is not implemented by this renderer.");
     }
@@ -82,6 +82,8 @@ public static partial class LegacyGraphics
         internal float Shininess;
         internal int Blend;
         internal int Effects;
+        /// <summary>The ambient light of FX_CONDLIGHT surfaces (BSPAmbientLight); black by default.</summary>
+        internal Vector3 ConditionalAmbient;
         internal readonly TextureBinding?[] Textures = new TextureBinding?[8];
         internal readonly D3D11TextureLayer[] Layers = new D3D11TextureLayer[8];
         internal bool UsesAlpha => Color.W < 1 || Textures.Any(static texture => texture is { UseAlpha: true, Blend: not 0 });
@@ -92,12 +94,12 @@ public static partial class LegacyGraphics
             Layers[index] = texture is null ? default : new D3D11TextureLayer(
                 texture.Resource, texture.Blend, texture.ClampU, texture.ClampV, texture.UseAlpha,
                 texture.UvTransform, texture.CoordinateSet, texture.Masked,
-                texture.BumpMatrix, texture.BumpScale, texture.BumpOffset);
+                texture.BumpMatrix, texture.BumpScale, texture.BumpOffset, texture.TexGen);
         }
 
         internal EntityMaterial Copy()
         {
-            var copy = new EntityMaterial { Color = Color, Shininess = Shininess, Blend = Blend, Effects = Effects };
+            var copy = new EntityMaterial { Color = Color, Shininess = Shininess, Blend = Blend, Effects = Effects, ConditionalAmbient = ConditionalAmbient };
             try
             {
                 for (var index = 0; index < Textures.Length; index++)

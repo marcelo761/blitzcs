@@ -43,9 +43,23 @@ public sealed class D3D11Texture : IDisposable
 
     internal void MarkMipmapsDirty()
     {
+        ContentVersion++;
         if (HasMipmaps)
             _mipmapsDirty = true;
     }
+
+    /// <summary>Counts writes, so a cube map knows which of its faces changed since it last copied them.</summary>
+    internal int ContentVersion { get; private set; }
+
+    /// <summary>The six writable faces of a cube map, in D3D order (+X, -X, +Y, -Y, +Z, -Z); null for 2D textures.</summary>
+    internal D3D11Texture[]? CubeFaces { get; init; }
+    internal int[]? CubeFaceVersions { get; init; }
+    public bool IsCube => CubeFaces is not null;
+
+    /// <summary>The face a Blitz3D face index (0 left, 1 front, 2 right, 3 back, 4 up, 5 down) names.</summary>
+    public D3D11Texture CubeFace(int blitzFace) => CubeFaces is { } faces
+        ? faces[blitzFace switch { 0 => 1, 1 => 4, 2 => 0, 3 => 5, 4 => 2, 5 => 3, _ => throw new ArgumentOutOfRangeException(nameof(blitzFace)) }]
+        : throw new InvalidOperationException("The texture is not a cube map.");
 
     internal void MarkMipmapsClean() => _mipmapsDirty = false;
 
@@ -61,6 +75,8 @@ public sealed class D3D11Texture : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        if (CubeFaces is not null)
+            foreach (var face in CubeFaces) face.DisposeFromRenderer();
         DepthView?.Dispose();
         RenderTargetView?.Dispose();
         ShaderResourceView.Dispose();

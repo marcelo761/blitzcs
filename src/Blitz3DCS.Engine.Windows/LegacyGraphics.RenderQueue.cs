@@ -51,7 +51,7 @@ public static partial class LegacyGraphics
             var id = RenderTraversal[entityIndex];
             if (!MeshEntities.TryGetValue(id, out var entity) || entity.Material.Color.W <= 0) continue;
             if (EngineProfile.Enabled) _tally.Meshes++;
-            var entityWorld = ToWorldMatrix(optimized ? RenderWorlds[entityIndex] : scene.GetWorldTransform(id));
+            var entityWorld = ToWorldMatrix(optimized && !scene.IsTweening ? RenderWorlds[entityIndex] : scene.GetRenderTransform(id));
             var distanceSquared = Vector3.DistanceSquared(eye, new Vector3(entityWorld.M41, entityWorld.M42, entityWorld.M43));
             var fade = 1f;
             if (entity.AutoFade is { } range)
@@ -196,7 +196,8 @@ public static partial class LegacyGraphics
             var effects = surfaceMaterial.Effects | material.Effects;
             var fog = (effects & 8) != 0 ? null : cameraFog;
             var depthMode = draw.Order != 0 ? 2 : draw.Blend != 0 ? 1 : 0;
-            var state = new D3D11LightingDrawState(effects, surfaceMaterial.Shininess + material.Shininess, draw.Blend, depthMode, _wireframe);
+            var state = new D3D11LightingDrawState(effects, surfaceMaterial.Shininess + material.Shininess, draw.Blend, depthMode, _wireframe,
+                material.ConditionalAmbient);
             // Blitz3D retains the brush channels as floats. Normalize at the graphics API boundary.
             var color = Vector4.Clamp(draw.Color, Vector4.Zero, Vector4.One);
             renderer.DrawMesh(gpuMesh, draw.WorldViewProjection, RenderLayers, draw.Blend == 1, color, fog,

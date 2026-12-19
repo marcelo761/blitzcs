@@ -28,6 +28,7 @@ public static partial class LegacyGraphics
         {
             int surface = CreateSurface(entity);
             grid.Build(surface, AddVertex, AddTriangle, VertexNormal);
+            RecordTerrainStats(surface);
             Terrains.Add(entity, grid);
             return entity;
         }
@@ -62,5 +63,6 @@ public static partial class LegacyGraphics
         int surface = GetSurface(terrain, 1);
         ClearSurface(surface);
         Terrains[terrain].Build(surface, AddVertex, AddTriangle, VertexNormal);
+        RecordTerrainStats(surface);
     }
 }

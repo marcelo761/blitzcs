@@ -110,7 +110,7 @@ public sealed class LegacyGraphicsTexturesWindowsSmokeTests
             VerifyIndependentPixelBufferLocks();
             var backBuffer = LegacyGraphics.BackBuffer();
             Assert.Equal(backBuffer, LegacyGraphics.GraphicsBuffer());
-            Assert.Throws<NotSupportedException>(() => LegacyGraphics.FrontBuffer());
+            Assert.NotEqual(backBuffer, LegacyGraphics.FrontBuffer());
 
             var texture = LegacyGraphics.CreateTexture(2, 2, flags: 2 | 16 | 32, frames: 2);
             Assert.Equal(2, LegacyGraphics.TextureWidth(texture));

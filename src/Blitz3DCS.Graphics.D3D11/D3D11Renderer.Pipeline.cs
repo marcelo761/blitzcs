@@ -127,6 +127,12 @@ public sealed unsafe partial class D3D11Renderer
             if (length == 1) _context!.PSSetSampler((uint)start, _pixelSamplers[start]);
             else _context!.PSSetSamplers(0, 8, _pixelSamplers);
         }
+        for (var i = 0; i < _cubeDesired.Length; i++)
+        {
+            if (ReferenceEquals(_cubeDesired[i], _cubeBound[i])) continue;
+            _context!.PSSetShaderResource((uint)(CubeSlotBase + i), _cubeDesired[i]!);
+            _cubeBound[i] = _cubeDesired[i];
+        }
     }
 
     private void FlushBlits()

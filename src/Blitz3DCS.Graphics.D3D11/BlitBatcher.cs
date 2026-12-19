@@ -9,18 +9,27 @@ internal readonly record struct ClippedTextureRegion(
     float DestinationX, float DestinationY, float DestinationWidth, float DestinationHeight);
 
 /// <summary>Render state shared by every quad of one batched draw.</summary>
-internal readonly struct BlitBatchKey(object source, Vector4 tint, bool alphaBlend, int targetWidth, int targetHeight)
+internal readonly struct BlitBatchKey(object source, Vector4 tint, bool alphaBlend, int targetWidth, int targetHeight,
+    BlitClip clip = default)
     : IEquatable<BlitBatchKey>
 {
     public readonly object Source = source;
     public readonly Vector4 Tint = tint;
     public readonly bool AlphaBlend = alphaBlend;
     public readonly int TargetWidth = targetWidth, TargetHeight = targetHeight;
+    public readonly BlitClip Clip = clip;
 
     public bool Equals(BlitBatchKey o) => ReferenceEquals(Source, o.Source) && Tint == o.Tint &&
-        AlphaBlend == o.AlphaBlend && TargetWidth == o.TargetWidth && TargetHeight == o.TargetHeight;
+        AlphaBlend == o.AlphaBlend && TargetWidth == o.TargetWidth && TargetHeight == o.TargetHeight && Clip == o.Clip;
     public override bool Equals(object? obj) => obj is BlitBatchKey k && Equals(k);
-    public override int GetHashCode() => HashCode.Combine(Source, Tint, AlphaBlend, TargetWidth, TargetHeight);
+    public override int GetHashCode() => HashCode.Combine(Source, Tint, AlphaBlend, TargetWidth, TargetHeight, Clip);
+}
+
+/// <summary>A 2D drawing viewport in target pixels; the default value leaves blits unclipped.</summary>
+public readonly record struct BlitClip(bool Active, int X, int Y, int Width, int Height)
+{
+    public static BlitClip Rectangle(int x, int y, int width, int height) => new(true, x, y, width, height);
+    public bool IsEmpty => Active && (Width <= 0 || Height <= 0);
 }
 
 /// <summary>

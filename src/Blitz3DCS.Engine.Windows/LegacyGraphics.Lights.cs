@@ -106,7 +106,7 @@ public static partial class LegacyGraphics
         {
             if (count == capacity) break;
             if (!LightEntities.TryGetValue(entity, out var state)) continue;
-            var transform = scene.GetWorldTransform(entity);
+            var transform = scene.GetRenderTransform(entity);
             destination[count++] = new LegacyLightSnapshot(
                 entity,
                 state.Type,

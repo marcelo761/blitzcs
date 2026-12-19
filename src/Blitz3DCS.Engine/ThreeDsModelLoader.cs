@@ -10,7 +10,13 @@ public static class ThreeDsModelLoader
     private const ushort Vertices = 0x4110, Faces = 0x4120, FaceMaterial = 0x4130, Mapping = 0x4140;
     private const ushort Material = 0xafff, MaterialName = 0xa000, Diffuse = 0xa020, TextureMap = 0xa200, MapFile = 0xa300;
 
-    public static B3dModel Load(Stream stream)
+    /// <summary>Loads with the default 3DS conversion, which swaps Y and Z like Blitz3D.</summary>
+    public static B3dModel Load(Stream stream) => Load(stream, LoaderConversion.SwapYZ);
+
+    /// <summary>Loads and applies a LoaderMatrix conversion to the file's own coordinates.</summary>
+    public static B3dModel Load(Stream stream, LoaderConversion conversion) => ModelConversion.Apply(LoadFileSpace(stream), conversion);
+
+    private static B3dModel LoadFileSpace(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
         using var buffer = new MemoryStream();
@@ -75,7 +81,7 @@ public static class ThreeDsModelLoader
                         var x = body.ReadSingle();
                         var y = body.ReadSingle();
                         var z = body.ReadSingle();
-                        positions[i] = new(x, z, y);
+                        positions[i] = new(x, y, z);
                     }
                     break;
                 case Faces:
@@ -113,8 +119,8 @@ public static class ThreeDsModelLoader
             input.ReadUInt16(); // Edge visibility flags.
             if (a >= mesh.Vertices.Count || b >= mesh.Vertices.Count || c >= mesh.Vertices.Count)
                 throw new InvalidDataException("3DS triangle references a missing vertex.");
-            // Swapping Y and Z changes handedness, so reverse winding as Blitz3D does.
-            triangles[i] = new(a, c, b);
+            // The loader conversion reverses this winding when it mirrors the axes (the default Y/Z swap does).
+            triangles[i] = new(a, b, c);
         }
 
         while (input.TryReadChunk(out var id, out var group))

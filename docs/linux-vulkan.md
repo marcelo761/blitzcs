@@ -61,6 +61,7 @@ The strict check returns a nonzero exit code for any missing name or signature d
 - MD2 animation interpolates vertex positions and recomputes surface normals. Embedded skin selection and the original normal lookup table remain unsupported.
 - `Load3DSound` uses the same clip formats as `LoadSound`. `EmitSound` follows entities on `UpdateWorld`. The music adapter loads a decoded clip in memory. Movie handles support independent playback and scaled drawing of video frames without an audio track.
 - `Write` draws into the selected graphics buffer and `Input` presents the editing line via the back buffer. The legacy hardware front buffer is unavailable.
+- The Windows Direct3D 11 renderer implements `FrontBuffer`, `CreateMirror`, sphere and cube map textures (flags 64 and 128), `TextureBlend` 4 (DOT3) and the emissive BSP mode used by `BSPLighting 0` and `BSPAmbientLight`. This provider raises `NotSupportedException` naming the feature instead of drawing it incorrectly. `LoadBSP` with lightmaps uses only the shared lighting path. 2D blits are clipped to the `Viewport` rectangle before they reach the device. `VWait` returns immediately because presentation already waits for vertical sync.
 
 The graphics provider reports a 32-bit color buffer. `SaveImage` and `SaveBuffer` write 24-bit BMP files without alpha. Use `LockBuffer` and the fast pixel commands for repeated reads to avoid synchronizing the GPU on each pixel. `FrontBuffer` is unavailable.
 

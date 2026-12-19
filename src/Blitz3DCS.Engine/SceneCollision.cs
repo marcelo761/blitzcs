@@ -173,10 +173,18 @@ public sealed partial class SceneGraph
         _polygonGeometrySelectionVersion++;
     }
 
+    /// <summary>
+    /// Mesh triangles tested by polygon collisions during the most recent UpdateWorld, reported by Stats3D(0).
+    /// Blitz3D counts the triangles of each collision-tree leaf it visits; this counts the candidates the collider tested.
+    /// </summary>
+    public int CollisionTrianglesTested { get; private set; }
+
     /// <summary>Updates collision results and responses using movement since the previous update.</summary>
     public void UpdateWorld(float elapsed = 1)
     {
         _ = elapsed;
+        // World::update resets the Stats3D(0) triangle counter before colliding (world.cpp:468).
+        CollisionTrianglesTested = 0;
         var statStart = EngineStats.Now();
         if (_legacyCollisionPath) { UpdateWorldOriginal(statStart); return; }
 
@@ -704,6 +712,7 @@ public sealed partial class SceneGraph
                 if (EngineStats.Enabled) _statQuery += Stopwatch.GetTimestamp() - statQueryStart;
                 candidateCount = candidates.Count;
             }
+            CollisionTrianglesTested += candidateCount;
             if (EngineStats.Enabled)
             {
                 EngineStats.Add(EngineStats.ColBvhCands, candidateCount);

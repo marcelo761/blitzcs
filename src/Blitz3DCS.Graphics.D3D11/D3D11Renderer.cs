@@ -34,6 +34,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             float4 FogColor;
             float4 FogParameters;
             float4 Shininess;
+            float4 ConditionalAmbient;
         };
         struct LightData { float4 DirectionType; float4 PositionRange; float4 ColorAttenuation; float4 Cone; };
         cbuffer Lighting : register(b2) { float4 AmbientLight; float4 EyePosition; float4 LightMetadata; LightData Lights[8]; };
@@ -45,6 +46,14 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         Texture2D Texture5 : register(t5);
         Texture2D Texture6 : register(t6);
         Texture2D Texture7 : register(t7);
+        TextureCube Cube0 : register(t8);
+        TextureCube Cube1 : register(t9);
+        TextureCube Cube2 : register(t10);
+        TextureCube Cube3 : register(t11);
+        TextureCube Cube4 : register(t12);
+        TextureCube Cube5 : register(t13);
+        TextureCube Cube6 : register(t14);
+        TextureCube Cube7 : register(t15);
         SamplerState Sampler0 : register(s0);
         SamplerState Sampler1 : register(s1);
         SamplerState Sampler2 : register(s2);
@@ -55,7 +64,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         SamplerState Sampler7 : register(s7);
         struct VertexInput { float3 Position : POSITION; float4 Color : COLOR; float3 Normal : NORMAL; float2 TexCoord : TEXCOORD; float2 TexCoord2 : TEXCOORD2; };
         struct BlitVertexInput { float3 Position : POSITION; float4 Color : COLOR; float2 TexCoord : TEXCOORD; float4 RegionUvBounds : TEXCOORD1; };
-        struct PixelInput { float4 Position : SV_POSITION; float4 Color : COLOR; nointerpolation float4 FlatColor : COLOR1; float2 TexCoord : TEXCOORD; float4 RegionUvBounds : TEXCOORD1; float2 TexCoord2 : TEXCOORD2; float ViewDepth : TEXCOORD3; float3 Specular : TEXCOORD4; nointerpolation float3 FlatSpecular : TEXCOORD5; };
+        struct PixelInput { float4 Position : SV_POSITION; float4 Color : COLOR; nointerpolation float4 FlatColor : COLOR1; float2 TexCoord : TEXCOORD; float4 RegionUvBounds : TEXCOORD1; float2 TexCoord2 : TEXCOORD2; float ViewDepth : TEXCOORD3; float3 Specular : TEXCOORD4; nointerpolation float3 FlatSpecular : TEXCOORD5; float3 ViewNormal : TEXCOORD6; float3 ViewPosition : TEXCOORD7; float3 WorldNormal : TEXCOORD8; float3 WorldPosition : TEXCOORD9; };
         float3 SafeNormalize(float3 value) { return value * rsqrt(max(dot(value, value), 1.0e-20)); }
         void EvaluateLighting(VertexInput input, out float4 diffuse, out float3 specular)
         {
@@ -68,7 +77,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
 
             float3 worldPosition = mul(float4(input.Position, 1), World).xyz;
             float3 normal = SafeNormalize(mul(input.Normal, (float3x3)NormalMatrix));
-            float3 lighting = (effects & 0x4000) != 0 ? 0 : AmbientLight.rgb;
+            // FX_CONDLIGHT (0x4000) lights with point and spot lights over a second ambient (gxscene.cpp:236-251).
+            float3 lighting = (effects & 0x4000) != 0 ? ConditionalAmbient.rgb : AmbientLight.rgb;
             float3 specularLighting = 0;
             [unroll] for (uint index = 0; index < 8; ++index)
             {
@@ -109,6 +119,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
                 }
             }
             diffuse.rgb *= lighting;
+            // FX_EMISSIVE (0x8000), the Quake 3 BSP mode: the vertex colour is emitted on top of the lit material.
+            if ((effects & 0x8000) != 0) diffuse.rgb = saturate(diffuse.rgb + input.Color.rgb);
             specular = saturate(specularLighting);
         }
         PixelInput VSMain(VertexInput input)
@@ -122,6 +134,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             output.TexCoord = input.TexCoord;
             output.TexCoord2 = input.TexCoord2;
             output.RegionUvBounds = float4(0, 0, 1, 1);
+            output.ViewNormal = mul(input.Normal, (float3x3)WorldView);
+            output.ViewPosition = mul(float4(input.Position, 1.0), WorldView).xyz;
+            // The normal matrix is only uploaded for lit draws; texgen also runs on fullbright ones.
+            output.WorldNormal = mul(input.Normal, (float3x3)World);
+            output.WorldPosition = mul(float4(input.Position, 1.0), World).xyz;
             return output;
         }
         PixelInput VSBlit(BlitVertexInput input)
@@ -136,6 +153,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             output.TexCoord = input.TexCoord;
             output.TexCoord2 = input.TexCoord;
             output.RegionUvBounds = input.RegionUvBounds;
+            output.ViewNormal = 0;
+            output.ViewPosition = 0;
+            output.WorldNormal = 0;
+            output.WorldPosition = 0;
             return output;
         }
         float4 ApplyFog(float4 color, float depth)
@@ -164,6 +185,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             if (mode == 1) current.rgb = lerp(current.rgb, texel.rgb, texel.a);
             else if (mode == 2) current.rgb *= texel.rgb;
             else if (mode == 3) current.rgb = saturate(current.rgb + texel.rgb);
+            // D3DTOP_DOTPRODUCT3: both colours as signed vectors, the saturated dot product in every colour channel.
+            else if (mode == 4) current.rgb = saturate(4.0 * dot(texel.rgb - 0.5, current.rgb - 0.5));
             else if (mode == 5) current.rgb = saturate(current.rgb * texel.rgb * 2.0);
             if (useAlpha != 0) current.a *= texel.a;
             return current;
@@ -231,17 +254,41 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             }
             return result;
         }
+        // Texture coordinate generation (gxscene.cpp:144-172), stored per stage in UvRowsY[stage].w:
+        // 1 sphere map (camera-space normal scaled by .5/-.5 and offset by .5); 2 + cube mode for cube maps, where
+        // mode & 3 picks reflection (1, or 0), normal (2) or position (3) and mode & 4 keeps camera space instead
+        // of rotating back to world space.
+        float2 SphereUV(PixelInput input)
+        {
+            float3 normal = SafeNormalize(input.ViewNormal);
+            return float2(normal.x * 0.5 + 0.5, -normal.y * 0.5 + 0.5);
+        }
+        float3 CubeDirection(PixelInput input, uint generator)
+        {
+            uint mode = generator - 2;
+            bool cameraSpace = (mode & 4) != 0;
+            float3 normal = SafeNormalize(cameraSpace ? input.ViewNormal : input.WorldNormal);
+            float3 position = cameraSpace ? input.ViewPosition : input.WorldPosition - EyePosition.xyz;
+            if ((mode & 3) == 2) return normal;
+            if ((mode & 3) == 3) return position;
+            return reflect(SafeNormalize(position), normal);
+        }
+        #define DEFINE_STAGE(N) float4 SampleStage##N(PixelInput input) { uint generator = (uint)UvRowsY[N].w; \
+            if (generator >= 2) return Cube##N.Sample(Sampler##N, CubeDirection(input, generator)); \
+            return Texture##N.Sample(Sampler##N, generator == 1 ? SphereUV(input) : BumpedStageUV(input, N)); }
+        DEFINE_STAGE(0) DEFINE_STAGE(1) DEFINE_STAGE(2) DEFINE_STAGE(3)
+        DEFINE_STAGE(4) DEFINE_STAGE(5) DEFINE_STAGE(6) DEFINE_STAGE(7)
         float4 PSTextured(PixelInput input) : SV_TARGET
         {
             float4 result = ResolveColor(input);
-            if (BlendModes0.x != 0 && BlendModes0.x != 6) result = BlendTexture(result, Texture0.Sample(Sampler0, BumpedStageUV(input, 0)), (int)BlendModes0.x, UseAlpha0.x);
-            if (BlendModes0.y != 0 && BlendModes0.y != 6) result = BlendTexture(result, Texture1.Sample(Sampler1, BumpedStageUV(input, 1)), (int)BlendModes0.y, UseAlpha0.y);
-            if (BlendModes0.z != 0 && BlendModes0.z != 6) result = BlendTexture(result, Texture2.Sample(Sampler2, BumpedStageUV(input, 2)), (int)BlendModes0.z, UseAlpha0.z);
-            if (BlendModes0.w != 0 && BlendModes0.w != 6) result = BlendTexture(result, Texture3.Sample(Sampler3, BumpedStageUV(input, 3)), (int)BlendModes0.w, UseAlpha0.w);
-            if (BlendModes1.x != 0 && BlendModes1.x != 6) result = BlendTexture(result, Texture4.Sample(Sampler4, BumpedStageUV(input, 4)), (int)BlendModes1.x, UseAlpha1.x);
-            if (BlendModes1.y != 0 && BlendModes1.y != 6) result = BlendTexture(result, Texture5.Sample(Sampler5, BumpedStageUV(input, 5)), (int)BlendModes1.y, UseAlpha1.y);
-            if (BlendModes1.z != 0 && BlendModes1.z != 6) result = BlendTexture(result, Texture6.Sample(Sampler6, BumpedStageUV(input, 6)), (int)BlendModes1.z, UseAlpha1.z);
-            if (BlendModes1.w != 0 && BlendModes1.w != 6) result = BlendTexture(result, Texture7.Sample(Sampler7, BumpedStageUV(input, 7)), (int)BlendModes1.w, UseAlpha1.w);
+            if (BlendModes0.x != 0 && BlendModes0.x != 6) result = BlendTexture(result, SampleStage0(input), (int)BlendModes0.x, UseAlpha0.x);
+            if (BlendModes0.y != 0 && BlendModes0.y != 6) result = BlendTexture(result, SampleStage1(input), (int)BlendModes0.y, UseAlpha0.y);
+            if (BlendModes0.z != 0 && BlendModes0.z != 6) result = BlendTexture(result, SampleStage2(input), (int)BlendModes0.z, UseAlpha0.z);
+            if (BlendModes0.w != 0 && BlendModes0.w != 6) result = BlendTexture(result, SampleStage3(input), (int)BlendModes0.w, UseAlpha0.w);
+            if (BlendModes1.x != 0 && BlendModes1.x != 6) result = BlendTexture(result, SampleStage4(input), (int)BlendModes1.x, UseAlpha1.x);
+            if (BlendModes1.y != 0 && BlendModes1.y != 6) result = BlendTexture(result, SampleStage5(input), (int)BlendModes1.y, UseAlpha1.y);
+            if (BlendModes1.z != 0 && BlendModes1.z != 6) result = BlendTexture(result, SampleStage6(input), (int)BlendModes1.z, UseAlpha1.z);
+            if (BlendModes1.w != 0 && BlendModes1.w != 6) result = BlendTexture(result, SampleStage7(input), (int)BlendModes1.w, UseAlpha1.w);
             if (RegionFlags.z != 0 && result.a <= RegionFlags.w) discard;
             result.rgb = saturate(result.rgb + ResolveSpecular(input));
             return ApplyFog(result, input.ViewDepth);
@@ -942,7 +989,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         {
             var layer = layers[i];
             if ((uint)layer.CoordinateSet > 1) throw new ArgumentOutOfRangeException(nameof(layers), "Texture coordinate set must be zero or one.");
-            if (layer.Blend is not (0 or 1 or 2 or 3 or 5 or 6))
+            if (layer.Blend is not (>= 0 and <= 6))
                 throw new ArgumentOutOfRangeException(nameof(layers), $"Texture blend mode {layer.Blend} is not supported.");
             if (layer.BumpMatrix is { } bumpMatrix &&
                 (!float.IsFinite(bumpMatrix.X) || !float.IsFinite(bumpMatrix.Y) ||
@@ -965,7 +1012,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         EnsureMipmapsGenerated(layers);
 
         UploadTransform(worldViewProjection, worldView ?? Matrix4x4.Identity, world ?? Matrix4x4.Identity);
-        UploadMaterial(layers, color, fog: fog, effects: drawState.Effects, shininess: drawState.Shininess);
+        UploadMaterial(layers, color, fog: fog, effects: drawState.Effects, shininess: drawState.Shininess,
+            conditionalAmbient: drawState.ConditionalAmbient);
         BindRenderTargets();
         BindTriangleList();
         BindInputLayout(_inputLayout!);
@@ -1035,14 +1083,14 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         // Validate the entire batch before changing the render target or issuing any draws.
         foreach (var region in regions)
             _ = TryClipRegion(source, region, targetWidth, targetHeight, out _);
-        if (regions.IsEmpty) return;
+        if (regions.IsEmpty || BlitClip.IsEmpty) return;
 
         if (destination is null)
         {
             // Backbuffer quads with identical state accumulate and draw together (flushed by the next renderer call).
             if (source.MipmapsDirty) FlushBlits();
             EnsureMipmapsGenerated(source);
-            var key = new BlitBatchKey(source, color, alphaBlend, targetWidth, targetHeight);
+            var key = new BlitBatchKey(source, color, alphaBlend, targetWidth, targetHeight, BlitClip);
             foreach (var region in regions)
             {
                 if (!TryClipRegion(source, region, targetWidth, targetHeight, out var clipped)) continue;
@@ -1068,6 +1116,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
 
             var targetView = destination?.RenderTargetView ?? _renderTarget!;
             BindTargetAndViewport(targetView, null, new Viewport(0, 0, targetWidth, targetHeight, 0, 1));
+            BindBlitClip(BlitClip);
             DrawBlitQuads(source, sourceView, color, alphaBlend, targetWidth, targetHeight, regions, destination);
         }
         finally
@@ -1082,7 +1131,28 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         // 3D draws leave the rasterizer state they used; blits always draw with the default (post-ClearState) state.
         BindRasterizerState(null);
         BindTargetAndViewport(_renderTarget!, null, new Viewport(0, 0, key.TargetWidth, key.TargetHeight, 0, 1));
+        BindBlitClip(key.Clip);
         DrawBlitQuads(source, source.ShaderResourceView, key.Tint, key.AlphaBlend, key.TargetWidth, key.TargetHeight, quads, null);
+    }
+
+    /// <summary>
+    /// The Blitz3D canvas viewport applied to subsequent 2D blits (Viewport command). Quads are clipped by the
+    /// rasterizer's scissor test, so scaled and fractional blits are cut at exact pixel boundaries.
+    /// </summary>
+    public BlitClip BlitClip { get; set; }
+
+    private ID3D11RasterizerState? _scissorRasterizerState;
+
+    private void BindBlitClip(BlitClip clip)
+    {
+        if (!clip.Active) return;
+        _scissorRasterizerState ??= _device!.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid)
+        {
+            ScissorEnable = true,
+            DepthClipEnable = true
+        });
+        BindRasterizerState(_scissorRasterizerState);
+        _context!.RSSetScissorRect(clip.X, clip.Y, clip.Width, clip.Height);
     }
 
     private void DrawBlitQuads(
@@ -1251,10 +1321,40 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         CheckAccess();
         var profileStart = D3D11FrameCounters.Enabled ? D3D11FrameCounters.Now() : 0;
         ResolveBackBuffer();
+        CopyPresentedFrameToFrontBuffer();
         CountSkips();
         _swapChain!.Present(vsync ? 1u : 0u, PresentFlags.None).CheckError();
         if (D3D11FrameCounters.Enabled) D3D11FrameCounters.AddSince(D3D11FrameCounters.PresentTicks, profileStart);
     }
+
+    /// <summary>Blocks until the next vertical blank of the output that contains the window (Blitz3D VWait).</summary>
+    public void WaitForVerticalBlank()
+    {
+        CheckAccess();
+        try
+        {
+            using var output = _swapChain!.GetContainingOutput();
+            output.WaitForVBlank();
+        }
+        catch (SharpGen.Runtime.SharpGenException)
+        {
+            // A window between outputs or a remote session has no containing output; DWM paces composition instead.
+            _ = DwmFlush();
+        }
+    }
+
+    /// <summary>True after the GPU device was removed or reset, the D3D11 equivalent of a lost DirectDraw display.</summary>
+    public bool IsDeviceLost
+    {
+        get
+        {
+            CheckAccess();
+            return _device is null || _device.DeviceRemovedReason.Failure;
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
 
     /// <summary>Recreates back-buffer and depth resources at the given size after the host window is resized.</summary>
     public void Resize(int width, int height)
@@ -1265,6 +1365,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         if (width == _width && height == _height) return;
 
         ReleaseWindowTargets();
+        _frontBufferSave?.Dispose();
+        _frontBufferSave = null;
         _swapChain!.ResizeBuffers(0, (uint)width, (uint)height, Format.Unknown, SwapChainFlags.None).CheckError();
         _width = width;
         _height = height;
@@ -1625,10 +1727,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
     }
 
     private void UploadMaterial(ReadOnlySpan<D3D11TextureLayer> layers, Vector4 color, bool clampRegion = false, D3D11Fog? fog = null,
-        int effects = 3, float shininess = 0)
+        int effects = 3, float shininess = 0, Vector3 conditionalAmbient = default)
     {
         var constants = new MaterialConstants();
-        BuildMaterialConstants(ref constants, layers, color, clampRegion, fog, effects, shininess);
+        BuildMaterialConstants(ref constants, layers, color, clampRegion, fog, effects, shininess, conditionalAmbient);
         if (_hasLastMaterial && SameBytes(constants, _lastMaterial))
         {
             if (D3D11FrameCounters.Enabled) D3D11FrameCounters.Add(D3D11FrameCounters.SkippedConstantBufferMaps);
@@ -1646,9 +1748,10 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
     /// zeroed (default) on entry: unused stages stay zero.
     /// </summary>
     internal static void BuildMaterialConstants(ref MaterialConstants constants, ReadOnlySpan<D3D11TextureLayer> layers,
-        Vector4 color, bool clampRegion, D3D11Fog? fog, int effects, float shininess)
+        Vector4 color, bool clampRegion, D3D11Fog? fog, int effects, float shininess, Vector3 conditionalAmbient = default)
     {
         constants.Color = color;
+        constants.ConditionalAmbient = new Vector4(conditionalAmbient, 0);
         constants.RegionFlags = new Vector4(clampRegion ? 1 : 0, effects, 0, 0);
         constants.FogColor = fog is { } activeFog ? new Vector4(activeFog.Color, 1) : Vector4.Zero;
         constants.FogParameters = fog is { } parameters ? new Vector4(parameters.Start, parameters.End, 1, 0) : Vector4.Zero;
@@ -1668,13 +1771,13 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             if (layer.UvTransform is { } uv)
             {
                 constants.UvRowsX[i] = new Vector4(uv.M11, uv.M21, uv.M31, layer.CoordinateSet);
-                constants.UvRowsY[i] = new Vector4(uv.M12, uv.M22, uv.M32, 0);
+                constants.UvRowsY[i] = new Vector4(uv.M12, uv.M22, uv.M32, layer.TexGen);
             }
             else
             {
                 // Matrix3x2.Identity: M11 = M22 = 1, all other elements 0.
                 constants.UvRowsX[i] = new Vector4(1, 0, 0, layer.CoordinateSet);
-                constants.UvRowsY[i] = new Vector4(0, 1, 0, 0);
+                constants.UvRowsY[i] = new Vector4(0, 1, 0, layer.TexGen);
             }
             if (layer.BumpMatrix is { } bump) constants.BumpMatrices[i] = bump;
             if (layer.Texture is not null && layer.Blend != 0)
@@ -1689,11 +1792,12 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
     {
         Array.Clear(_pixelShaderResources);
         Array.Clear(_pixelSamplers);
+        Array.Clear(_cubeDesired);
         for (var i = 0; i < layers.Length; i++)
         {
             var layer = layers[i];
             if (layer.Texture is null || layer.Blend == 0) continue;
-            _pixelShaderResources[i] = layer.Texture.ShaderResourceView;
+            BindStageTexture(i, layer.Texture);
             var samplerIndex = (layer.ClampU ? 1 : 0) | (layer.ClampV ? 2 : 0);
             _pixelSamplers[i] = _textureSamplers[samplerIndex]!;
         }
@@ -1741,6 +1845,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         public Vector4 FogColor;
         public Vector4 FogParameters;
         public Vector4 Shininess;
+        public Vector4 ConditionalAmbient;
     }
 
     [InlineArray(8)]
@@ -1750,6 +1855,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
     {
         if (D3D11FrameCounters.Enabled) D3D11FrameCounters.Add(D3D11FrameCounters.ClearPipelineStates);
         _context?.ClearState();
+        Array.Clear(_cubeBound);
         Array.Clear(_pixelShaderResources);
         Array.Clear(_pixelSamplers);
         ResetShadowState();
@@ -1801,6 +1907,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         if (Environment.CurrentManagedThreadId != _threadId)
             throw new InvalidOperationException("D3D11 texture resources must be disposed on the renderer's creating thread.");
         if (!ReferenceEquals(texture.Owner, this)) throw new ArgumentException("The texture belongs to a different renderer.", nameof(texture));
+        if (texture.CubeFaces is { } faces)
+            foreach (var face in faces) _textures.Remove(face);
         if (_textures.Remove(texture))
         {
             if (ReferenceEquals(_sceneTarget, texture)) SetSceneTarget(null);
@@ -1856,6 +1964,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
     private void ReleaseGraphicsResources()
     {
         ClearPipelineState();
+        _frontBufferSave?.Dispose();
+        _frontBufferSave = null;
+        _frontBuffer = null;
         foreach (var mesh in _meshes) mesh.DisposeFromRenderer();
         _meshes.Clear();
         foreach (var texture in _textures) texture.DisposeFromRenderer();
@@ -1871,7 +1982,11 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         _additiveBlendState?.Dispose(); _additiveBlendState = null;
         _noCullRasterizerState?.Dispose(); _noCullRasterizerState = null;
         _wireframeRasterizerState?.Dispose(); _wireframeRasterizerState = null;
+        _scissorRasterizerState?.Dispose(); _scissorRasterizerState = null;
         _wireframeNoCullRasterizerState?.Dispose(); _wireframeNoCullRasterizerState = null;
+        _flippedRasterizerState?.Dispose(); _flippedRasterizerState = null;
+        _flippedWireframeRasterizerState?.Dispose(); _flippedWireframeRasterizerState = null;
+        _flippedWinding = false;
         _readOnlyDepthState?.Dispose(); _readOnlyDepthState = null;
         _disabledDepthState?.Dispose(); _disabledDepthState = null;
         _blitVertexBuffer?.Dispose(); _blitVertexBuffer = null;

@@ -86,7 +86,7 @@ public sealed class LegacyGraphicsTextureContractTests
     }
 
     [Fact]
-    public void Texture_flags_accept_masks_and_mipmaps_and_reject_cube_modes()
+    public void Texture_flags_accept_every_historical_bit_and_ignore_undefined_ones()
     {
         LegacyGraphics.ValidateTextureFlags(0);
         LegacyGraphics.ValidateTextureFlags(1 | 2 | 16 | 32 | 256);
@@ -96,8 +96,9 @@ public sealed class LegacyGraphicsTextureContractTests
         LegacyGraphics.ValidateTextureFlags(8);
         LegacyGraphics.ValidateTextureFlags(0x109);
         LegacyGraphics.ValidateTextureFlags(0x3101);
-        Assert.Throws<NotSupportedException>(() => LegacyGraphics.ValidateTextureFlags(64));
-        Assert.Throws<NotSupportedException>(() => LegacyGraphics.ValidateTextureFlags(128));
+        LegacyGraphics.ValidateTextureFlags(64);
+        LegacyGraphics.ValidateTextureFlags(128);
+        LegacyGraphics.ValidateTextureFlags(1024 | 2048 | 0x10000);
         Assert.Throws<NotSupportedException>(() => LegacyGraphics.ValidateTextureFlags(-1));
     }
 
@@ -139,7 +140,7 @@ public sealed class LegacyGraphicsTextureContractTests
     [Fact]
     public void Procedural_texture_creation_rejects_unsupported_flags_before_requiring_a_display()
     {
-        Assert.Throws<NotSupportedException>(() => LegacyGraphics.CreateTexture(4, 4, flags: 64));
+        Assert.Throws<NotSupportedException>(() => LegacyGraphics.CreateTexture(4, 4, flags: -1));
     }
 
     [Fact]

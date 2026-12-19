@@ -52,7 +52,7 @@ internal static class DrawRecordPlanner
     /// <summary>cbuffer Transform: four float4x4.</summary>
     public const int TransformBytes = 256;
     /// <summary>cbuffer Material (33 float4); the bound window is rounded up to 48 constants.</summary>
-    public const int MaterialBytes = 528;
+    public const int MaterialBytes = 544;
     /// <summary>InstanceData: the transform record followed by MaterialColor.</summary>
     public const int InstanceRecordBytes = TransformBytes + 16;
     /// <summary>Instances one 64 KiB constant window can hold; must match the HLSL Instances array length.</summary>

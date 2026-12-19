@@ -41,6 +41,9 @@ public sealed partial class SdlWindowBackend : IWindowBackend
     private readonly uint _windowId;
     private int _width, _height;
     private bool _hasFocus;
+    // Blitz3D scaled windows (Graphics modes 3 and 7) keep the back buffer at its requested size and
+    // stretch it into a resizable client area; input coordinates are reported in back-buffer pixels.
+    private int _logicalWidth, _logicalHeight;
 
     static SdlWindowBackend() => NativeLibrary.SetDllImportResolver(typeof(SdlWindowBackend).Assembly, ResolveLibrary);
 
@@ -99,12 +102,12 @@ public sealed partial class SdlWindowBackend : IWindowBackend
                         case 0x300: dispatch(new(WindowInputEventKind.KeyDown, ScanCode: e.ScanCode, Repeat: e.Repeat != 0)); break;
                         case 0x301: dispatch(new(WindowInputEventKind.KeyUp, ScanCode: e.ScanCode)); break;
                         case 0x303: dispatch(new(WindowInputEventKind.TextInput, Text: Marshal.PtrToStringUTF8(e.Text.Text))); break;
-                        case 0x400: dispatch(new(WindowInputEventKind.MouseMove, X: e.X, Y: e.Y)); break;
-                        case 0x401: dispatch(new(WindowInputEventKind.MouseDown, Button: e.Button, X: e.X, Y: e.Y)); break;
-                        case 0x402: dispatch(new(WindowInputEventKind.MouseUp, Button: e.Button, X: e.X, Y: e.Y)); break;
+                        case 0x400: dispatch(new(WindowInputEventKind.MouseMove, X: ScaleX(e.X), Y: ScaleY(e.Y))); break;
+                        case 0x401: dispatch(new(WindowInputEventKind.MouseDown, Button: e.Button, X: ScaleX(e.X), Y: ScaleY(e.Y))); break;
+                        case 0x402: dispatch(new(WindowInputEventKind.MouseUp, Button: e.Button, X: ScaleX(e.X), Y: ScaleY(e.Y))); break;
                         case 0x403:
                             var sign = e.WheelDirection == 1 ? -1 : 1;
-                            dispatch(new(WindowInputEventKind.MouseWheel, X: e.WheelMouseX, Y: e.WheelMouseY,
+                            dispatch(new(WindowInputEventKind.MouseWheel, X: ScaleX(e.WheelMouseX), Y: ScaleY(e.WheelMouseY),
                                 WheelX: e.WheelX * sign, WheelY: e.WheelY * sign));
                             break;
                     }
@@ -128,13 +131,36 @@ public sealed partial class SdlWindowBackend : IWindowBackend
     {
         CheckAccess();
         Native.SDL_GetMouseState(out var x, out var y);
-        return (x, y);
+        return (ScaleX(x), ScaleY(y));
+    }
+
+    private float ScaleX(float x) => _logicalWidth == 0 || _width <= 0 ? x : x * _logicalWidth / _width;
+    private float ScaleY(float y) => _logicalHeight == 0 || _height <= 0 ? y : y * _logicalHeight / _height;
+
+    /// <summary>
+    /// Makes the window resizable while the renderer keeps a fixed back buffer (Blitz3D scaled window).
+    /// Zero sizes restore an ordinary fixed-size window with unscaled input coordinates.
+    /// </summary>
+    public void SetScaled(int logicalWidth, int logicalHeight)
+    {
+        CheckAccess();
+        ArgumentOutOfRangeException.ThrowIfNegative(logicalWidth);
+        ArgumentOutOfRangeException.ThrowIfNegative(logicalHeight);
+        if ((logicalWidth == 0) != (logicalHeight == 0)) throw new ArgumentException("Scaled windows need both a width and a height.");
+        if (!Native.SDL_SetWindowResizable(_window, logicalWidth != 0)) throw Error("Set SDL window resizable");
+        _logicalWidth = logicalWidth;
+        _logicalHeight = logicalHeight;
     }
 
     public void WarpMouse(float x, float y)
     {
         CheckAccess();
         if (!float.IsFinite(x) || !float.IsFinite(y)) throw new ArgumentOutOfRangeException(nameof(x), "Mouse coordinates must be finite.");
+        if (_logicalWidth != 0 && _logicalHeight != 0)
+        {
+            x = x * _width / _logicalWidth;
+            y = y * _height / _logicalHeight;
+        }
         Native.SDL_WarpMouseInWindow(_window, x, y);
     }
 
@@ -369,6 +395,8 @@ public sealed partial class SdlWindowBackend : IWindowBackend
         [return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_SetWindowTitle(nint window, [MarshalAs(UnmanagedType.LPUTF8Str)] string title);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_SetWindowSize(nint window, int width, int height);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_SetWindowResizable(nint window, [MarshalAs(UnmanagedType.I1)] bool resizable);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_ShowWindow(nint window);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]

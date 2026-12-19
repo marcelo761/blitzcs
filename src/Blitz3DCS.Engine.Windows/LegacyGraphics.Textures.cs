@@ -11,7 +11,9 @@ public static partial class LegacyGraphics
     private const int TextureRenderTarget = 4096;
     private const int TextureDepthTarget = 8192;
     private const int TextureTargetFlags = TextureRenderTarget | TextureDepthTarget;
-    private const int SupportedTextureFlags = 1 | 2 | 4 | 8 | 16 | 32 | 256 | TextureTargetFlags;
+    private const int SphereMapTexture = 64;
+    private const int CubeMapTexture = 128;
+    // 512 (force high color) selects 16-bit storage on 1990s cards; textures here are always 32-bit.
     private static readonly Dictionary<int, TextureRep> Textures = [];
     private static readonly Dictionary<int, BufferTextureState> TextureBuffers = [];
     private static readonly Dictionary<int, BufferState> TestBuffers = [];
@@ -109,6 +111,7 @@ public static partial class LegacyGraphics
         catch (ArgumentException) { return 0; }
         catch (InvalidOperationException) { return 0; }
 
+        if ((flags & CubeMapTexture) != 0) return LoadCubeTexture(file, flags, image);
         var texture = CreateTexture(image.Width, image.Height, flags);
         GetTexture(texture).SourceName = file;
         try
@@ -122,6 +125,54 @@ public static partial class LegacyGraphics
             FreeTexture(texture);
             throw;
         }
+    }
+
+    /// <summary>
+    /// A cube map file holds its six faces side by side, left to right in face order (cachedtexture.cpp:58-70);
+    /// an image whose width is not a multiple of six loads nothing.
+    /// </summary>
+    private static int LoadCubeTexture(string file, int flags, DecodedImage image)
+    {
+        var faceWidth = image.Width / 6;
+        if (faceWidth == 0 || faceWidth * 6 != image.Width) return 0;
+        var texture = CreateTexture(faceWidth, image.Height, flags);
+        var rep = GetTexture(texture);
+        rep.SourceName = file;
+        try
+        {
+            var cube = rep.Frames[0].SampledResource;
+            var face = new byte[checked(faceWidth * image.Height * 4)];
+            for (var index = 0; index < 6; index++)
+            {
+                for (var row = 0; row < image.Height; row++)
+                    image.Rgba8.AsSpan(checked((row * image.Width + index * faceWidth) * 4), faceWidth * 4)
+                        .CopyTo(face.AsSpan(row * faceWidth * 4));
+                RequireRenderer().UpdateTexturePixels(cube.CubeFace(index), 0, 0, faceWidth, image.Height, face);
+            }
+            return texture;
+        }
+        catch
+        {
+            FreeTexture(texture);
+            throw;
+        }
+    }
+
+    /// <summary>Selects the face of a cube map that TextureBuffer and buffer commands work on.</summary>
+    public static void SetCubeFace(int texture, int face)
+    {
+        CheckThreadIfStarted();
+        var rep = GetTexture(texture);
+        if ((uint)face > 5) throw new ArgumentOutOfRangeException(nameof(face), "Cube faces are numbered 0 to 5.");
+        if ((rep.Flags & CubeMapTexture) == 0) return;
+        rep.Frames[0].CubeFace = face;
+    }
+
+    /// <summary>Selects reflection (1), normal (2) or position (3) lookup, plus 4 for camera space.</summary>
+    public static void SetCubeMode(int texture, int mode)
+    {
+        CheckThreadIfStarted();
+        GetTexture(texture).CubeMode = mode;
     }
 
     /// <summary>Loads a row-major set of fixed-size frames from a texture image.</summary>
@@ -225,15 +276,26 @@ public static partial class LegacyGraphics
         {
             for (var frameIndex = 0; frameIndex < frames; frameIndex++)
             {
-                var gpu = renderer.CreateMutableTexture(width, height, mipmaps: (flags & 8) != 0,
-                    depth: (flags & TextureDepthTarget) != 0);
+                var cube = (flags & CubeMapTexture) != 0;
+                var gpu = cube
+                    ? renderer.CreateCubeTexture(width, height)
+                    : renderer.CreateMutableTexture(width, height, mipmaps: (flags & 8) != 0,
+                        depth: (flags & TextureDepthTarget) != 0);
                 var bufferHandle = _nextTextureBufferHandle;
                 _nextTextureBufferHandle = checked(bufferHandle - 1);
                 var frame = new TextureFrame(gpu, bufferHandle);
                 frame.Index = frameIndex;
                 framesToCreate.Add(frame);
                 // Alpha textures begin transparent; opaque textures begin black.
-                renderer.ClearTexture(gpu, 0, 0, 0, (flags & 2) != 0 ? 0 : 1, clearColor: true, clearDepth: (flags & TextureDepthTarget) != 0);
+                if (cube)
+                {
+                    for (var face = 0; face < 6; face++)
+                        renderer.ClearTexture(gpu.CubeFace(face), 0, 0, 0, (flags & 2) != 0 ? 0 : 1, clearColor: true, clearDepth: false);
+                    // cachedtexture.cpp leaves a new cube map on face 1, the front.
+                    frame.CubeFace = 1;
+                }
+                else
+                    renderer.ClearTexture(gpu, 0, 0, 0, (flags & 2) != 0 ? 0 : 1, clearColor: true, clearDepth: (flags & TextureDepthTarget) != 0);
                 addedBuffers.Add(bufferHandle);
             }
 
@@ -250,7 +312,7 @@ public static partial class LegacyGraphics
         catch
         {
             foreach (var handle in addedBuffers) TextureBuffers.Remove(handle);
-            foreach (var frame in framesToCreate) frame.Resource.Dispose();
+            foreach (var frame in framesToCreate) frame.SampledResource.Dispose();
             throw;
         }
     }
@@ -326,8 +388,8 @@ public static partial class LegacyGraphics
     public static void TextureBlend(int texture, int blend)
     {
         CheckThreadIfStarted();
-        if (blend is not (0 or 1 or 2 or 3 or 5 or 6))
-            throw new NotSupportedException($"Texture blend mode {blend} is not implemented; supported modes are 0, 1, 2, 3, 5, and 6.");
+        if (blend is not (>= 0 and <= 6))
+            throw new NotSupportedException($"Texture blend mode {blend} is not implemented; supported modes are 0 to 6.");
         GetTexture(texture).Blend = blend;
     }
 
@@ -368,8 +430,6 @@ public static partial class LegacyGraphics
         return BackBufferHandle;
     }
 
-    public static int FrontBuffer() => throw new NotSupportedException(
-        "FrontBuffer is not implemented by the flip-model D3D11 renderer; use BackBuffer.");
 
     /// <summary>Returns the handle currently selected by SetBuffer.</summary>
     public static int GraphicsBuffer()
@@ -511,6 +571,7 @@ public static partial class LegacyGraphics
             renderer.CopyTextureRegion(source.IsBackBuffer ? null : source.Frame!.Resource,
                 destination.IsBackBuffer ? null : destination.Frame!.Resource,
                 clipped.SourceX, clipped.SourceY, clipped.DestinationX, clipped.DestinationY, clipped.Width, clipped.Height);
+            ShowIfFrontBuffer(destination);
             return;
         }
 
@@ -521,8 +582,11 @@ public static partial class LegacyGraphics
         if (destination.LockedPixels is { } destinationPixels)
             PastePixels(copiedPixels, destinationPixels, destination.Width, clipped);
         else
+        {
             renderer.UpdateTexturePixels(destination.IsBackBuffer ? null : destination.Frame!.Resource,
                 clipped.DestinationX, clipped.DestinationY, clipped.Width, clipped.Height, copiedPixels);
+            ShowIfFrontBuffer(destination);
+        }
     }
 
     /// <summary>Clears the selected texture buffer or the D3D11 backbuffer.</summary>
@@ -532,10 +596,22 @@ public static partial class LegacyGraphics
         if (!clearColor && !clearDepth) return;
         var target = GetBuffer(_selectedBuffer);
         EnsureBufferUnlocked(target);
+        if (clearColor && target.HasViewport && !ViewportCoversBuffer(target))
+        {
+            // gxCanvas::cls fills only the canvas viewport.
+            ClearViewportColor(target, red, green, blue);
+            clearColor = false;
+            if (!clearDepth)
+            {
+                ShowIfFrontBuffer(target);
+                return;
+            }
+        }
         if (target.IsBackBuffer)
             RequireRenderer().Clear(red, green, blue, clearColor, clearDepth);
         else
             RequireRenderer().ClearTexture(target.Frame!.Resource, red, green, blue, 1, clearColor, clearDepth);
+        ShowIfFrontBuffer(target);
     }
 
     /// <summary>Acquires an immutable material view of a texture frame.</summary>
@@ -566,13 +642,14 @@ public static partial class LegacyGraphics
         Filters.Reset();
         Textures.Clear();
         BackBufferState.Instance.DiscardLock();
+        FrontBufferState.Instance.DiscardLock();
         foreach (var buffer in TestBuffers.Values) buffer.DiscardLock();
         TestBuffers.Clear();
         _selectedBuffer = BackBufferHandle;
         // Any outstanding binding has already been released by the graphics material owner.
         foreach (var rep in TextureBuffers.Values.Select(buffer => buffer.Rep).Distinct().ToArray())
         {
-            foreach (var frame in rep.Frames) frame.Resource.Dispose();
+            foreach (var frame in rep.Frames) frame.SampledResource.Dispose();
             rep.Disposed = true;
         }
         TextureBuffers.Clear();
@@ -603,8 +680,10 @@ public static partial class LegacyGraphics
 
     internal static void ValidateTextureFlags(int flags)
     {
-        if (flags < 0 || (flags & ~SupportedTextureFlags) != 0)
-            throw new NotSupportedException($"Texture flags 0x{flags:X} include unsupported options; implemented flags are color (1), alpha (2), black mask (4), mipmaps (8), clamp U (16), clamp V (32), store in video memory (256), FastExt render target (4096), and FastExt render target with depth (8192).");
+        // Blitz3D hands the flags to the driver unchecked, so bits it does not define are ignored, not refused.
+        // A negative mask would also select the FastExt render target bits, which have no Blitz3D meaning.
+        if (flags < 0)
+            throw new NotSupportedException($"Texture flags 0x{flags:X} are negative; flags are a mask of color (1), alpha (2), black mask (4), mipmaps (8), clamp U (16), clamp V (32), sphere map (64), cube map (128), store in video memory (256), high color (512), FastExt render target (4096), and FastExt render target with depth (8192).");
     }
 
     internal static byte[] ArgbToRgbaPixels(ReadOnlySpan<int> argb)
@@ -682,6 +761,11 @@ public static partial class LegacyGraphics
             _ = RequireRenderer();
             return BackBufferState.Instance;
         }
+        if (buffer == FrontBufferHandle)
+        {
+            _ = RequireRenderer();
+            return FrontBufferState.Instance;
+        }
         if (TextureBuffers.TryGetValue(buffer, out var state) && !state.Rep.Disposed) return state;
         if (TestBuffers.TryGetValue(buffer, out var testBuffer)) return testBuffer;
         throw new ArgumentException($"Buffer handle {buffer} is invalid or has been freed.", nameof(buffer));
@@ -751,7 +835,7 @@ public static partial class LegacyGraphics
         {
             // The canvas destructor ends an outstanding LockBuffer; the locked pixel copy dies with the buffer.
             if (TextureBuffers.Remove(frame.BufferHandle, out var buffer)) buffer.DiscardLock();
-            frame.Resource.Dispose();
+            frame.SampledResource.Dispose();
         }
         rep.Disposed = true;
     }
@@ -784,8 +868,10 @@ public static partial class LegacyGraphics
             _frame = frame;
         }
 
-        internal D3D11Texture Resource => _frame.Resource;
+        internal D3D11Texture Resource => _frame.SampledResource;
         internal TextureRep Rep => _rep;
+        internal int TexGen => (_rep.Flags & CubeMapTexture) != 0 ? 2 + (_rep.CubeMode & 7)
+            : (_rep.Flags & SphereMapTexture) != 0 ? 1 : 0;
         internal int Frame => _frame.Index;
         internal int Blend => _rep.Blend;
         internal bool UseAlpha => (_rep.Flags & 2) != 0;
@@ -851,6 +937,10 @@ public static partial class LegacyGraphics
 
     internal abstract class BufferState : PixelBufferLock
     {
+        // gxCanvas origin and viewport (gxcanvas.cpp:272-284): each buffer keeps its own 2D drawing state.
+        public int OriginX, OriginY;
+        public bool HasViewport;
+        public int ViewportX, ViewportY, ViewportWidth, ViewportHeight;
         public abstract bool IsBackBuffer { get; }
         public abstract int Width { get; }
         public abstract int Height { get; }
@@ -871,9 +961,17 @@ public static partial class LegacyGraphics
                 sourceX, sourceY, destinationX, destinationY, 1, 1);
 
         internal int ReadUnlockedPixel(int x, int y) => ReadPixelUnlocked(x, y);
-        internal void WriteUnlockedPixel(int x, int y, ReadOnlySpan<byte> rgba) => WritePixelUnlocked(x, y, rgba);
+        internal void WriteUnlockedPixel(int x, int y, ReadOnlySpan<byte> rgba)
+        {
+            WritePixelUnlocked(x, y, rgba);
+            ShowIfFrontBuffer(this);
+        }
         internal void CopyUnlockedPixelTo(BufferState destination, int sourceX, int sourceY,
-            int destinationX, int destinationY) => CopyPixelUnlockedTo(destination, sourceX, sourceY, destinationX, destinationY);
+            int destinationX, int destinationY)
+        {
+            CopyPixelUnlockedTo(destination, sourceX, sourceY, destinationX, destinationY);
+            ShowIfFrontBuffer(destination);
+        }
     }
 
     private sealed class BackBufferState : BufferState
@@ -912,6 +1010,8 @@ public static partial class LegacyGraphics
         public Vector2 Position { get; set; }
         public float Rotation { get; set; }
         public int CoordinateSet { get; set; }
+        // gxCanvas starts cube maps reflecting in world space (CUBEMODE_REFLECTION|CUBESPACE_WORLD).
+        public int CubeMode { get; set; } = 1;
         public Matrix3x2 UvTransform { get; private set; } = Matrix3x2.Identity;
         public void UpdateTransform()
         {
@@ -937,7 +1037,11 @@ public static partial class LegacyGraphics
 
     internal sealed class TextureFrame(D3D11Texture resource, int bufferHandle)
     {
-        public D3D11Texture Resource { get; } = resource;
+        /// <summary>What buffer commands draw on: the texture, or a cube map's selected face.</summary>
+        public D3D11Texture Resource => resource.IsCube ? resource.CubeFace(CubeFace) : resource;
+        /// <summary>What materials sample: the texture, or the whole cube map.</summary>
+        public D3D11Texture SampledResource => resource;
+        public int CubeFace { get; set; }
         public int BufferHandle { get; } = bufferHandle;
         public int Index { get; set; }
     }

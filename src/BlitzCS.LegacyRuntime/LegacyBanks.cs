@@ -5,7 +5,7 @@ namespace BlitzCS.LegacyRuntime;
 /// <summary>Optional legacy bank commands backed by a process-owned managed store.</summary>
 /// <remarks>An embedding host must call CloseBanks at the end of its program lifetime.
 /// Independent embedded programs can instead bind wrappers over separate BankStore instances.</remarks>
-public static class LegacyBanks
+public static partial class LegacyBanks
 {
     private static readonly BankStore Store = new();
 

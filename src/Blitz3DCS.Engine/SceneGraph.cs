@@ -500,6 +500,12 @@ public sealed partial class SceneGraph
         internal CollisionEntityState? CollisionState;
         public int Slot;
         public bool InRoots;
+        public bool Captured;
+        public SceneVector3 CapturedPosition;
+        public SceneVector3 CapturedScale;
+        public Rotation CapturedRotation;
+        public SceneTransform RenderTransform;
+        public int RenderStamp;
     }
 
     private readonly record struct Matrix3(SceneVector3 I, SceneVector3 J, SceneVector3 K)

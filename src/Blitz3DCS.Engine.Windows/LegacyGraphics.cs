@@ -20,14 +20,33 @@ public static partial class LegacyGraphics
     private static int _width;
     private static int _height;
     private static (int R, int G, int B) _clsColor;
+    private static bool _autoSuspend;
 
-    /// <summary>Opens a 32-bit display. Mode 1 uses fullscreen and modes 0 and 2 use a window.</summary>
+    /// <summary>Blitz3D debug builds open Graphics3D mode 0 in a window; BlitzCS programs are release builds by default.</summary>
+    internal static bool DebugGraphicsMode { get; set; } = Environment.GetEnvironmentVariable("BLITZCS_DEBUG") == "1";
+
+    /// <summary>
+    /// Opens a 32-bit display with the original Graphics3D modes: 0 selects fullscreen in a release program
+    /// (windowed when BLITZCS_DEBUG=1, like a Blitz3D debug build), 1 is fullscreen, 2 is windowed, 3 is a
+    /// scaled window, 6 is an auto-suspending window and 7 is a scaled auto-suspending window.
+    /// Depths 16 and 24 are accepted like the original and use the 32-bit swap chain.
+    /// </summary>
     public static void Graphics3D(int width, int height, int depth = 0, int mode = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        if (depth is not (0 or 32)) throw new NotSupportedException("The graphics backend currently supports 32-bit color only.");
-        if (mode is not (0 or 1 or 2)) throw new NotSupportedException("The graphics backend supports default mode 0, fullscreen mode 1 and windowed mode 2.");
+        if (depth is not (0 or 16 or 24 or 32)) throw new NotSupportedException("Unable to set graphics mode: the color depth must be 0, 16, 24 or 32.");
+        var (fullscreen, scaled, autoSuspend) = mode switch
+        {
+            0 => (!DebugGraphicsMode, false, false),
+            1 => (true, false, false),
+            2 => (false, false, false),
+            3 => (false, true, false),
+            6 => (false, false, true),
+            7 => (false, true, true),
+            _ => throw new NotSupportedException("Illegal Graphics3D mode")
+        };
+        mode = fullscreen ? 1 : 2;
 
         if (_renderer is not null) EndGraphics();
         _scene = LegacyScene.Current;
@@ -41,10 +60,14 @@ public static partial class LegacyGraphics
                 window.Show();
                 window.EnterFullscreen(width, height);
             }
+            window.SetScaled(scaled ? width : 0, scaled ? height : 0);
             _renderer = new D3D11Renderer(width, height, InitialWindowTitle, window);
             _width = width;
             _height = height;
+            _autoSuspend = autoSuspend;
             RendererDevice.Open();
+            ResetBackBufferCanvas();
+            ResetLoaderMatrices();
             foreach (var camera in Cameras.Values) camera.Viewport = null;
         }
         catch
@@ -93,6 +116,8 @@ public static partial class LegacyGraphics
         {
             _renderer = null;
             _wireframe = false;
+            _autoSuspend = false;
+            ResetDriverState();
             _width = 0;
             _height = 0;
             _threadId = 0;
@@ -116,6 +141,7 @@ public static partial class LegacyGraphics
         var profileStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         RequireRenderer().Present(sync != 0);
         if (EngineProfile.Enabled) { EngineProfile.Add(EngineProfile.Present, profileStart); EngineProfile.EndFrame(); }
+        if (_autoSuspend) SuspendWhileInactive();
         if (EngineTrace.Entities || EngineTrace.Collision) TraceFrame();
     }
 
@@ -184,6 +210,8 @@ public static partial class LegacyGraphics
             Spatial.Forget(current);
             Md2Models.Remove(current);
             ForgetLightState(current);
+            ForgetMirror(current);
+            ForgetBsp(current);
             Cameras.Remove(current);
             if (!MeshEntities.Remove(current, out var mesh)) continue;
             NoteMeshRemoved(mesh);
@@ -369,6 +397,7 @@ public static partial class LegacyGraphics
         var renderer = RequireRenderer();
         var scene = RequireScene();
         if (target is not null) renderer.SetSceneTarget(target);
+        scene.BeginRenderTween(tween);
         try
         {
             foreach (var camera in ActiveCameras(scene))
@@ -379,7 +408,18 @@ public static partial class LegacyGraphics
                 RenderCamera(renderer, scene, camera, viewport, target);
             }
         }
-        finally { if (target is not null) renderer.SetSceneTarget(null); }
+        finally
+        {
+            scene.BeginRenderTween(1);
+            if (target is not null) renderer.SetSceneTarget(null);
+        }
+    }
+
+    /// <summary>Stores the current pose of every visible entity for a later RenderWorld tween.</summary>
+    public static void CaptureWorld()
+    {
+        CheckThreadIfStarted();
+        RequireScene().CaptureWorld();
     }
 
     private static void RenderCamera(D3D11Renderer renderer, SceneGraph scene, CameraState camera,
@@ -389,12 +429,14 @@ public static partial class LegacyGraphics
         renderer.ClearViewport(camera.ClearColor.R, camera.ClearColor.G, camera.ClearColor.B,
             camera.ClearColorEnabled, camera.ClearDepthEnabled);
 
-        var cameraWorld = ToWorldMatrix(scene.GetWorldTransform(camera.Entity));
+        var cameraWorld = ToWorldMatrix(scene.GetRenderTransform(camera.Entity));
         if (!Matrix4x4.Invert(cameraWorld, out var view))
             throw new InvalidOperationException("The camera transform is not invertible.");
         var projection = CreateCameraProjection(camera, viewport.Width, viewport.Height);
         var skinStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
-        PrepareAnimatedGeometry(view * projection);
+        var mirrors = MirrorEntities.Count == 0 ? VisibleMirrorScratch : VisibleMirrors(scene);
+        // A reflected pass sees what the camera's frustum does not, so mirrors skin every visible model.
+        PrepareAnimatedGeometry(mirrors.Count == 0 ? view * projection : null);
         if (EngineProfile.Enabled) EngineProfile.Add(EngineProfile.Skinning, skinStart);
         if (EngineProfile.Enabled && EngineProfile.CensusDue()) EngineProfile.Emit(BuildSceneCensus(scene));
         var lightStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
@@ -407,12 +449,14 @@ public static partial class LegacyGraphics
             lights[index] = new D3D11Light(light.Type, light.Position, light.Direction, light.Color,
                 light.Range, light.LinearAttenuation, light.InnerConeRadians, light.OuterConeRadians);
         }
-        renderer.SetSceneLighting(AmbientLightForRendering, new Vector3(cameraWorld.M41, cameraWorld.M42, cameraWorld.M43), lights[..lightCount]);
         if (EngineProfile.Enabled)
         {
             EngineProfile.AddSince(EngineProfile.RtLights, lightStart);
             EngineProfile.Count(EngineProfile.RtLightCount, lightCount);
         }
+        DrawMirrorPasses(renderer, scene, camera, cameraWorld, projection, target, mirrors,
+            AmbientLightForRendering, lights[..lightCount]);
+        renderer.SetSceneLighting(AmbientLightForRendering, new Vector3(cameraWorld.M41, cameraWorld.M42, cameraWorld.M43), lights[..lightCount]);
 
         DrawSceneMeshes(renderer, scene, camera, cameraWorld, view, projection, target);
     }
@@ -549,6 +593,9 @@ public static partial class LegacyGraphics
         CloseImages();
         CloseAnimatedGpuMeshes();
         AnimatedModels.Clear();
+        ResetAnimationKeys();
+        MirrorEntities.Clear();
+        Bsps.Clear();
         ResetLightStateForTesting();
         MeshEntities.Clear();
         Terrains.Clear();
@@ -596,6 +643,8 @@ public static partial class LegacyGraphics
         CheckThreadIfStarted();
         _ = LegacyScene.Current.GetParent(entity);
         if (LightEntities.ContainsKey(entity)) return "Light";
+        if (MirrorEntities.Contains(entity)) return "Mirror";
+        if (Bsps.ContainsKey(entity)) return "BSP";
         if (entity == Spatial.Listener) return "Listener";
         if (Md2Models.ContainsKey(entity)) return "MD2";
         if (Terrains.ContainsKey(entity)) return "Terrain";

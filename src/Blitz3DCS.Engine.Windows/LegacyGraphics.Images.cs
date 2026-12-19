@@ -614,6 +614,7 @@ public static partial class LegacyGraphics
         UpdateMovieImage(image);
         EnsureSelectedBufferUnlocked();
         var target = GetBuffer(ResolveBufferHandle(0));
+        using var canvas = BeginCanvas(target, ref x, ref y);
         var clipped = ClipImageRect(sourceX, sourceY, sourceWidth, sourceHeight, x, y,
             state.Width, state.Height, state.HandleX, state.HandleY, target.Width, target.Height);
         if (clipped.Width == 0 || clipped.Height == 0) return;
@@ -640,6 +641,7 @@ public static partial class LegacyGraphics
         UpdateMovieImage(image);
         EnsureSelectedBufferUnlocked();
         var target = GetBuffer(ResolveBufferHandle(0));
+        using var canvas = BeginCanvas(target, ref x, ref y);
         if (target.Width <= 0 || target.Height <= 0) return;
 
         var destination = target.IsBackBuffer ? null : target.Frame!.Resource;
@@ -712,6 +714,7 @@ public static partial class LegacyGraphics
         var state = GetImage(image);
         if ((uint)frame >= (uint)state.Frames) throw new ArgumentOutOfRangeException(nameof(frame));
         var target = GetBuffer(ResolveBufferHandle(0));
+        using var canvas = BeginCanvas(target, ref x, ref y);
         var destination = target.IsBackBuffer ? null : target.Frame!.Resource;
         using var binding = AcquireTextureBinding(state.Texture, frame);
         RequireRenderer().DrawTextureRegion(binding.Resource, 0, 0, state.Width, state.Height,

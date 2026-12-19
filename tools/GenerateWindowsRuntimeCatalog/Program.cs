@@ -46,15 +46,14 @@ foreach (var item in baseCatalog.RootElement.GetProperty("functions").EnumerateA
 
 // Generic commands are registered before Windows adapters, which own native
 // window handles and graphics-aware scene operations with the same BASIC names.
-foreach (var type in new[] { typeof(LegacyStrings), typeof(NativeAudio), typeof(LegacySystem), typeof(LegacyScene), typeof(LegacyMath), typeof(LegacyTimers), typeof(LegacyFiles), typeof(LegacyStreams), typeof(LegacyCompression), typeof(LegacyZip), typeof(LegacyErrors), typeof(LegacyWindowBindings), typeof(LegacyKernel32Bindings), typeof(LegacyInput), typeof(LegacyGraphics) })
+foreach (var type in new[] { typeof(LegacyStrings), typeof(NativeAudio), typeof(LegacySystem), typeof(LegacyScene), typeof(LegacyMath), typeof(LegacyTimers), typeof(LegacyFiles), typeof(LegacyStreams), typeof(LegacyCompression), typeof(LegacyZip), typeof(LegacyErrors), typeof(LegacyNetwork), typeof(LegacyWindowBindings), typeof(LegacyKernel32Bindings), typeof(LegacyInput), typeof(LegacyGraphics) })
 {
     foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
     {
         if (method.IsSpecialName) continue;
         // FunctionPointer__Followup is called by compiled code, never by name from BASIC.
         if (method.Name.EndsWith("__Followup", StringComparison.Ordinal)) continue;
-        if (type == typeof(NativeAudio) && method.Name != nameof(NativeAudio.PlayMusic)) continue;
-        if (type == typeof(LegacyGraphics) && method.Name == nameof(LegacyGraphics.FrontBuffer)) continue;
+        if (type == typeof(NativeAudio) && method.Name is not (nameof(NativeAudio.PlayMusic) or nameof(NativeAudio.PlayCDTrack))) continue;
         if (type == typeof(LegacyFiles) && method.Name == nameof(LegacyFiles.AssetPath)) continue;
         if (type == typeof(LegacyErrors) && method.Name != nameof(LegacyErrors.ErrorLog)) continue;
         var parameters = method.GetParameters();
@@ -125,6 +124,24 @@ foreach (var method in typeof(FSOUND).GetMethods(BindingFlags.Public | BindingFl
         function["defaults"] = JsonSerializer.SerializeToNode(defaults.Select(p => p.DefaultValue).ToArray());
     }
     functions["FSOUND_" + method.Name] = function;
+}
+
+// Blitz3D registers these commands without a result. Where the managed adapter returns a status Int32, bind it as
+// Void so the compiler discards the value and rejects use in an expression exactly like the original compiler.
+using (var profile = JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, "profiles", "blitz3d.json"))))
+{
+    foreach (var historical in profile.RootElement.GetProperty("functions").EnumerateArray())
+    {
+        if (historical.GetProperty("returnType").GetString() != "Void") continue;
+        if (!functions.TryGetValue(historical.GetProperty("name").GetString()!, out var bound)) continue;
+        var declared = bound["returnType"]?.GetValue<string>();
+        if (declared == "Void") continue;
+        if (declared is not (null or "Integer"))
+            throw new InvalidDataException($"{bound["name"]} returns {declared}; only an Int32 status can be discarded for a historical Void command.");
+        bound["returnType"] = "Void";
+        // The CLI discards the result only when the bound method actually returns Int32.
+        bound["bindingAdaptation"] = "discard-integer-return";
+    }
 }
 
 Directory.CreateDirectory(output);

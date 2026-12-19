@@ -13,6 +13,10 @@ internal interface IWindowBackend : IDisposable
     nint GetWin32WindowHandle() => throw new PlatformNotSupportedException("This window backend does not expose a Win32 HWND.");
     void SetTitle(string title) => throw new NotSupportedException("This window backend cannot change the window title.");
     void SetSize(int width, int height) => throw new NotSupportedException("This window backend cannot resize the window.");
+    void SetScaled(int logicalWidth, int logicalHeight)
+    {
+        if (logicalWidth != 0 || logicalHeight != 0) throw new NotSupportedException("This window backend cannot scale the window.");
+    }
     void EnterFullscreen(int width, int height) => throw new NotSupportedException("This window backend cannot enter fullscreen.");
     void ExitFullscreen() { }
     void Show() => throw new NotSupportedException("This window backend cannot show the window.");
@@ -97,6 +101,9 @@ public sealed class WindowHost : IDisposable
     }
 
     public void ExitFullscreen() { CheckAccess(); _backend.ExitFullscreen(); }
+
+    /// <summary>Selects a resizable window whose fixed-size back buffer is stretched (zero sizes disable it).</summary>
+    public void SetScaled(int logicalWidth, int logicalHeight) { CheckAccess(); _backend.SetScaled(logicalWidth, logicalHeight); }
     public void Show() { CheckAccess(); _backend.Show(); }
     public void Hide() { CheckAccess(); _backend.Hide(); }
     public void ShowPointer() { CheckAccess(); _backend.ShowPointer(); }

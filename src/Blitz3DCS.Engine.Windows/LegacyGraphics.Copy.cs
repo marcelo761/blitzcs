@@ -27,6 +27,12 @@ public static partial class LegacyGraphics
         for (var index = 0; index < sourceIds.Length; index++)
         {
             CopyLightState(sourceIds[index], copyIds[index]);
+            if (MirrorEntities.Contains(sourceIds[index])) MirrorEntities.Add(copyIds[index]);
+            if (Bsps.TryGetValue(sourceIds[index], out var bsp))
+            {
+                bsp.References++;
+                Bsps.Add(copyIds[index], bsp);
+            }
             if (!MeshEntities.TryGetValue(sourceIds[index], out var mesh)) continue;
             // MD2 frames mutate positions. Give each playback cursor its own geometry.
             bool independent = Md2Models.TryGetValue(sourceIds[index], out var animation);

@@ -52,6 +52,8 @@ public sealed class D3D11Texture : IDisposable
     internal nint Handle => handle != 0 ? handle : throw new ObjectDisposedException(nameof(D3D11Texture));
     internal bool HasDepth { get; set; }
     internal bool BelongsTo(VulkanRenderer renderer) => ReferenceEquals(owner, renderer);
+    public bool IsCube => false;
+    public D3D11Texture CubeFace(int blitzFace) => throw new InvalidOperationException("Texture is not a cube map.");
 
     public void Dispose()
     {
@@ -103,6 +105,22 @@ internal sealed unsafe class VulkanRenderer : IDisposable
     D3D11Texture? sceneTarget;
     (int X, int Y, int Width, int Height) windowViewport;
     public float TextureLodBias { get; set; }
+    /// <summary>Clips 2D blits to the drawing viewport, applied here to the rectangles before they reach the device.</summary>
+    public BlitClip BlitClip { get; set; }
+    /// <summary>Device loss surfaces as a Vulkan error instead of a lost state.</summary>
+    public bool IsDeviceLost => false;
+    /// <summary>Vulkan exposes no scanline wait; presentation already synchronizes with vsync.</summary>
+    public void WaitForVerticalBlank() { }
+    public D3D11Texture FrontBuffer => throw Unsupported("FrontBuffer");
+    public void PresentFrontBuffer() => throw Unsupported("FrontBuffer");
+    public bool FlippedWinding
+    {
+        get => false;
+        set { if (value) throw Unsupported("CreateMirror"); }
+    }
+    public D3D11Texture CreateCubeTexture(int width, int height) => throw Unsupported("Cube map textures (flag 128)");
+    private static NotSupportedException Unsupported(string feature) =>
+        new($"{feature} is not implemented by the Vulkan provider; it is available with Direct3D 11 on Windows.");
     public VulkanRenderer(int w, int h, string title, WindowHost sharedWindow)
     {
         window = sharedWindow; width = w; height = h;
@@ -245,6 +263,18 @@ internal sealed unsafe class VulkanRenderer : IDisposable
             DrawTextureRegions(snapshot, regions, tint, alphaBlend, destination);
             return;
         }
+        if (BlitClip.Active)
+        {
+            if (BlitClip.IsEmpty) return;
+            var clipped = new List<D3D11TextureRegion>(regions.Length);
+            foreach (var region in regions)
+                if (ClipRegion(region, BlitClip) is { } kept) clipped.Add(kept);
+            var saved = BlitClip;
+            BlitClip = default;
+            try { DrawTextureRegions(source, CollectionsMarshal.AsSpan(clipped), tint, alphaBlend, destination); }
+            finally { BlitClip = saved; }
+            return;
+        }
         float w = destination?.Width ?? width, h = destination?.Height ?? height, sw = source.Width, sh = source.Height;
         Vector4* rects = stackalloc Vector4[512];
         while (!regions.IsEmpty)
@@ -260,6 +290,25 @@ internal sealed unsafe class VulkanRenderer : IDisposable
             }
             Check(vk_blit(source.Handle, destination?.Handle ?? 0, alphaBlend ? 1 : 0, rects, n)); regions = regions[n..];
         }
+    }
+    /// <summary>Intersects a blit with the clip rectangle, moving the source edges by the same proportion.</summary>
+    internal static D3D11TextureRegion? ClipRegion(D3D11TextureRegion region, BlitClip clip)
+    {
+        float left = Math.Max(region.DestinationX, clip.X), top = Math.Max(region.DestinationY, clip.Y);
+        float right = Math.Min(region.DestinationX + region.DestinationWidth, clip.X + clip.Width);
+        float bottom = Math.Min(region.DestinationY + region.DestinationHeight, clip.Y + clip.Height);
+        if (right <= left || bottom <= top || region.DestinationWidth <= 0 || region.DestinationHeight <= 0) return null;
+        if (left == region.DestinationX && top == region.DestinationY &&
+            right == region.DestinationX + region.DestinationWidth && bottom == region.DestinationY + region.DestinationHeight) return region;
+        var scaleX = region.SourceWidth / region.DestinationWidth;
+        var scaleY = region.SourceHeight / region.DestinationHeight;
+        var sourceLeft = (int)MathF.Round(region.SourceX + (left - region.DestinationX) * scaleX);
+        var sourceTop = (int)MathF.Round(region.SourceY + (top - region.DestinationY) * scaleY);
+        var sourceRight = (int)MathF.Round(region.SourceX + (right - region.DestinationX) * scaleX);
+        var sourceBottom = (int)MathF.Round(region.SourceY + (bottom - region.DestinationY) * scaleY);
+        if (sourceRight <= sourceLeft || sourceBottom <= sourceTop) return null;
+        return new D3D11TextureRegion(sourceLeft, sourceTop, sourceRight - sourceLeft, sourceBottom - sourceTop,
+            left, top, right - left, bottom - top);
     }
     public D3D11Mesh CreateMesh(ReadOnlySpan<D3D11Vertex> v, ReadOnlySpan<uint> i) => CreateResizableMesh(v, i, v.Length, (uint)i.Length, false);
     public D3D11Mesh CreateDynamicMesh(ReadOnlySpan<D3D11Vertex> v, ReadOnlySpan<uint> i) => CreateMesh(v, i);
@@ -294,6 +343,13 @@ internal sealed unsafe class VulkanRenderer : IDisposable
     {
         if (layers.Length > 8 || indexCount > mesh.Count) throw new ArgumentOutOfRangeException(nameof(layers));
         var state = lightingDrawState ?? D3D11LightingDrawState.Default;
+        if ((state.Effects & 0x8000) != 0 || state.ConditionalAmbient != Vector3.Zero)
+            throw Unsupported("Emissive BSP lighting (BSPLighting 0, BSPAmbientLight)");
+        foreach (var layer in layers)
+        {
+            if (layer.TexGen != 0) throw Unsupported("Sphere and cube map texture coordinates");
+            if (layer.Blend == 4) throw Unsupported("TextureBlend 4 (DOT3)");
+        }
         var color = materialColor ?? Vector4.One;
         var matrices = MemoryMarshal.Cast<Vector4, Matrix4x4>(scene.AsSpan(0, 16));
         matrices[0] = wvp; matrices[1] = world ?? Matrix4x4.Identity; matrices[2] = worldView ?? Matrix4x4.Identity;

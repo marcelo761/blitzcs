@@ -126,7 +126,7 @@ public sealed unsafe partial class D3D11Renderer
         BuildTransformConstants(out _queuedTransforms[index], worldViewProjection, worldView, world, normal);
         ref var material = ref _queuedMaterials[index];
         material = default;
-        BuildMaterialConstants(ref material, layers, color, clampRegion: false, fog, state.Effects, state.Shininess);
+        BuildMaterialConstants(ref material, layers, color, clampRegion: false, fog, state.Effects, state.Shininess, state.ConditionalAmbient);
         mesh.QueueEpoch = _queueEpoch;
         _queueCount = index + 1;
         if (D3D11FrameCounters.Enabled) { D3D11FrameCounters.Add(D3D11FrameCounters.MeshDraws); D3D11FrameCounters.Add(D3D11FrameCounters.Triangles, indexCount / 3); }
@@ -156,11 +156,12 @@ public sealed unsafe partial class D3D11Renderer
     {
         Array.Clear(_pixelShaderResources);
         Array.Clear(_pixelSamplers);
+        Array.Clear(_cubeDesired);
         var textures = _queuedTextures.AsSpan(first * StageSlots, draw.Stages);
         for (var stage = 0; stage < textures.Length; stage++)
         {
             if (textures[stage] is not { } texture) continue;
-            _pixelShaderResources[stage] = texture.ShaderResourceView;
+            BindStageTexture(stage, texture);
             _pixelSamplers[stage] = _textureSamplers[(draw.SamplerBits >> (2 * stage)) & 3]!;
         }
         BindPixelResources();
@@ -491,6 +492,10 @@ public sealed unsafe partial class D3D11Renderer
         vertex = ReplaceOnce(vertex, ", WorldViewProjection);", ", instance.WorldViewProjection);");
         vertex = ReplaceOnce(vertex, ", WorldView).z", ", instance.WorldView).z");
         vertex = ReplaceOnce(vertex, "EvaluateLighting(input, output.Color", "EvaluateInstanceLighting(input, instance, output.Color");
+        vertex = ReplaceOnce(vertex, "(float3x3)WorldView)", "(float3x3)instance.WorldView)");
+        vertex = ReplaceOnce(vertex, ", WorldView).xyz", ", instance.WorldView).xyz");
+        vertex = ReplaceOnce(vertex, "(float3x3)World)", "(float3x3)instance.World)");
+        vertex = ReplaceOnce(vertex, ", World).xyz", ", instance.World).xyz");
 
         foreach (var derived in new[] { lighting, vertex })
             if (Regex.IsMatch(derived, @"(?<![\w.])(WorldViewProjection|WorldView|World|NormalMatrix|MaterialColor)\b"))

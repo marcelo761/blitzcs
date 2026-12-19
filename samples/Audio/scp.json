@@ -1069,6 +1069,23 @@
       "method": "FreeBank"
     },
     {
+      "name": "CallDLL",
+      "returnType": "Integer",
+      "parameters": [
+        "String",
+        "String",
+        "Integer",
+        "Integer"
+      ],
+      "defaults": [
+        0,
+        0
+      ],
+      "assembly": "../../src/BlitzCS.LegacyRuntime/bin/Release/net10.0/BlitzCS.LegacyRuntime.dll",
+      "type": "BlitzCS.LegacyRuntime.LegacyBanks",
+      "method": "CallDLL"
+    },
+    {
       "name": "BankSize",
       "returnType": "Integer",
       "parameters": [

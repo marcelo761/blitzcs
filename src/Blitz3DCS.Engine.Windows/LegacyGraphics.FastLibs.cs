@@ -163,7 +163,7 @@ public static partial class LegacyGraphics
             BumpTextures.Add(texture);
             SetBumpMatrix(texture);
         }
-        else if (blend is 0 or 1 or 2 or 3 or 5 or 6 || blend == FastExtAlphaModulate)
+        else if (blend is >= 0 and <= 6 || blend == FastExtAlphaModulate)
         {
             TextureBlend(texture, blend == FastExtAlphaModulate ? 2 : blend);
             BumpTextures.Remove(texture);

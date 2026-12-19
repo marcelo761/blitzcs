@@ -17,7 +17,8 @@ public readonly record struct D3D11Light(
     float OuterConeRadians);
 
 /// <summary>Per-mesh legacy lighting and rasterization settings.</summary>
-public readonly record struct D3D11LightingDrawState(int Effects, float Shininess, int Blend = 0, int DepthMode = 0, bool Wireframe = false)
+public readonly record struct D3D11LightingDrawState(int Effects, float Shininess, int Blend = 0, int DepthMode = 0, bool Wireframe = false,
+    System.Numerics.Vector3 ConditionalAmbient = default)
 {
     /// <summary>Preserves the renderer's historical vertex-colored, unlit default.</summary>
     public static D3D11LightingDrawState Default => new(Effects: 35, Shininess: 0);
@@ -26,12 +27,30 @@ public readonly record struct D3D11LightingDrawState(int Effects, float Shinines
 public sealed unsafe partial class D3D11Renderer
 {
     private const int MaximumLightingLights = 8;
-    private const int SupportedEffects = 0x403f;
+    private const int SupportedEffects = 0xc03f;
     private ID3D11BlendState? _multiplyBlendState;
     private ID3D11BlendState? _additiveBlendState;
     private ID3D11RasterizerState? _noCullRasterizerState;
     private ID3D11RasterizerState? _wireframeRasterizerState;
     private ID3D11RasterizerState? _wireframeNoCullRasterizerState;
+    private ID3D11RasterizerState? _flippedRasterizerState;
+    private ID3D11RasterizerState? _flippedWireframeRasterizerState;
+    private bool _flippedWinding;
+
+    /// <summary>
+    /// Culls the other face, as gxScene::setFlippedTris does while a mirror pass draws the reflected world:
+    /// reflection reverses every triangle's screen winding.
+    /// </summary>
+    public bool FlippedWinding
+    {
+        get => _flippedWinding;
+        set
+        {
+            if (_flippedWinding == value) return;
+            CheckAccess();
+            _flippedWinding = value;
+        }
+    }
     private ID3D11DepthStencilState? _readOnlyDepthState;
     private ID3D11DepthStencilState? _disabledDepthState;
 
@@ -130,9 +149,16 @@ public sealed unsafe partial class D3D11Renderer
         BindVsConstantBuffer(2, _lightingBuffer!);
         BindPsConstantBuffer(2, _lightingBuffer!);
         var noCull = (state.Effects & 16) != 0;
-        BindRasterizerState(state.Wireframe
-            ? noCull ? _wireframeNoCullRasterizerState : _wireframeRasterizerState
-            : noCull ? _noCullRasterizerState : null);
+        if (_flippedWinding && !noCull)
+        {
+            _flippedRasterizerState ??= _device!.CreateRasterizerState(new RasterizerDescription(CullMode.Front, FillMode.Solid));
+            _flippedWireframeRasterizerState ??= _device!.CreateRasterizerState(new RasterizerDescription(CullMode.Front, FillMode.Wireframe));
+            BindRasterizerState(state.Wireframe ? _flippedWireframeRasterizerState : _flippedRasterizerState);
+        }
+        else
+            BindRasterizerState(state.Wireframe
+                ? noCull ? _wireframeNoCullRasterizerState : _wireframeRasterizerState
+                : noCull ? _noCullRasterizerState : null);
         var blend = state.Blend switch
         {
             2 => _multiplyBlendState,

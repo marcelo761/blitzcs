@@ -101,7 +101,9 @@ public static partial class LegacyGraphics
         var font = CurrentFont();
         if (centerX != 0) x -= StringWidth(text) / 2;
         if (centerY != 0) y -= font.Atlas.LineHeight / 2;
-        var destination = GetBuffer(ResolveBufferHandle(0)).Frame?.Resource;
+        var target = GetBuffer(ResolveBufferHandle(0));
+        using var canvas = BeginCanvas(target, ref x, ref y);
+        var destination = target.Frame?.Resource;
         Span<byte> characters = text.Length <= 1024 ? stackalloc byte[text.Length] : new byte[text.Length];
         var length = GdiFontAtlas.Ansi.GetBytes(text.AsSpan(), characters);
         var renderer = RequireRenderer();
