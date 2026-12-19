@@ -103,7 +103,8 @@ public sealed class LegacyGraphicsSystemWindowsSmokeTests
             if (RuntimeInformation.ProcessArchitecture == Architecture.X64)
                 VerifyNativeDevice(device.Token);
             Assert.Equal(1, LegacyGraphics.CountGfxDrivers());
-            Assert.Equal("Direct3D 11", LegacyGraphics.GfxDriverName(1));
+            var vulkan = typeof(LegacyGraphics).Assembly.GetReferencedAssemblies().Any(name => name.Name == "Blitz3DCS.Graphics.Vulkan");
+            Assert.Equal(vulkan ? "Vulkan" : "Direct3D 11", LegacyGraphics.GfxDriverName(1));
             Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.GfxDriverName(2));
             LegacyGraphics.HidePointer();
             LegacyGraphics.ShowPointer();

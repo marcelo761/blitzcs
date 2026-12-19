@@ -40,4 +40,4 @@ public readonly record struct BlitClip(bool Active, int X, int Y, int Width, int
     public bool IsEmpty => Active && (Width <= 0 || Height <= 0);
 }
 
-public static class D3D11Capabilities { public static bool SupportsWindowed3D => OperatingSystem.IsLinux(); }
+public static class D3D11Capabilities { public static bool SupportsWindowed3D => OperatingSystem.IsLinux() || OperatingSystem.IsWindows(); }

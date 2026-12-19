@@ -18,6 +18,9 @@ struct Tex {
     U w, h, levels;
     bool dirty = false;
     SDL_GPUTexture *depthAttachment{};
+    // A cube map samples six ordinary face textures; faces copy into it when they changed since the last draw.
+    bool cube = false, changed = true;
+    Tex *faces[6]{};
 };
 struct Mesh {
     SDL_GPUBuffer *v, *i;
@@ -28,10 +31,10 @@ struct Context {
     SDL_Window *win{};
     SDL_GPUCommandBuffer *cmd{};
     SDL_GPURenderPass *pass{};
-    Tex back{}, white{}, ms{}, z{};
+    Tex back{}, white{}, whiteCube{}, ms{}, z{};
     SDL_GPUShader *shaders[4]{};
     SDL_GPUSampler *samplers[4]{};
-    SDL_GPUGraphicsPipeline *pipes[2048]{};
+    SDL_GPUGraphicsPipeline *pipes[4096]{};
     Tex *target{}, *sceneTarget{};
     bool scene{}, msNeedsRestore{}, vsync = true, claimed{};
     SDL_GPUSampleCount samples{};
@@ -69,18 +72,23 @@ void submit() {
     }
 }
 Tex texture(U w, U h, U levels = 1, bool isDepth = false,
-            SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_1) {
+            SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_1, bool cube = false) {
     SDL_GPUTextureCreateInfo info{};
+    info.type = cube ? SDL_GPU_TEXTURETYPE_CUBE : SDL_GPU_TEXTURETYPE_2D;
     info.format = isDepth ? depth : rgba;
     info.width = w;
     info.height = h;
-    info.layer_count_or_depth = 1;
+    info.layer_count_or_depth = cube ? 6 : 1;
     info.num_levels = levels;
     info.sample_count = samples;
-    info.usage = isDepth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET : SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-    if (!isDepth && samples == SDL_GPU_SAMPLECOUNT_1)
+    info.usage = isDepth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
+                 : cube  ? SDL_GPU_TEXTUREUSAGE_SAMPLER
+                         : SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    if (!isDepth && !cube && samples == SDL_GPU_SAMPLECOUNT_1)
         info.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    return {check(SDL_CreateGPUTexture(c.dev, &info)), w, h, levels};
+    Tex t{check(SDL_CreateGPUTexture(c.dev, &info)), w, h, levels};
+    t.cube = cube;
+    return t;
 }
 void release(Tex &t) {
     if (t.gpu)
@@ -124,6 +132,7 @@ void begin(Tex *t, bool scene, bool clear = false, bool clearZ = false, SDL_FCol
     if (scene)
         SDL_SetGPUViewport(c.pass, &c.viewport);
     t->dirty = t->levels > 1;
+    t->changed = true;
 }
 void mip(Tex *t) {
     if (t->dirty) {
@@ -144,17 +153,18 @@ SDL_GPUTransferBuffer *transfer(U n, const void *data) {
     }
     return b;
 }
-void upload(Tex *t, U x, U y, U w, U h, const void *data) {
+void upload(Tex *t, U x, U y, U w, U h, const void *data, U layer = 0) {
     endPass();
     U n = w * h * 4;
     auto buf = transfer(n, data);
     SDL_GPUTextureTransferInfo src{buf, 0, w, h};
-    SDL_GPUTextureRegion dst{t->gpu, 0, 0, x, y, 0, w, h, 1};
+    SDL_GPUTextureRegion dst{t->gpu, 0, layer, x, y, 0, w, h, 1};
     auto p = check(SDL_BeginGPUCopyPass(cmd()));
     SDL_UploadToGPUTexture(p, &src, &dst, false);
     SDL_EndGPUCopyPass(p);
     SDL_ReleaseGPUTransferBuffer(c.dev, buf);
     t->dirty = t->levels > 1;
+    t->changed = true;
     if (t == &c.back && c.ms.gpu)
         c.msNeedsRestore = true;
     if ((c.bytes += n) > 64 * 1024 * 1024)
@@ -184,9 +194,10 @@ template <size_t N> SDL_GPUShader *shader(const unsigned char (&data)[N], bool f
 }
 SDL_GPUGraphicsPipeline *pipeline(bool mesh, int blend, bool multisampled, int depthMode = 2,
                                   bool twoSided = true, bool wire = false, bool hasDepth = true,
-                                  bool viewportClear = false, bool writeColor = true) {
+                                  bool viewportClear = false, bool writeColor = true, bool flipped = false) {
     int key = blend | (depthMode << 2) | (mesh << 4) | (twoSided << 5) | (wire << 6) |
-              (multisampled << 7) | (!hasDepth << 8) | (viewportClear << 9) | (!writeColor << 10);
+              (multisampled << 7) | (!hasDepth << 8) | (viewportClear << 9) | (!writeColor << 10) |
+              (flipped << 11);
     if (c.pipes[key])
         return c.pipes[key];
     SDL_GPUGraphicsPipelineCreateInfo p{};
@@ -223,7 +234,8 @@ SDL_GPUGraphicsPipeline *pipeline(bool mesh, int blend, bool multisampled, int d
     }
     if (mesh) {
         p.vertex_input_state = {&vb, 1, a, 5};
-        p.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
+        // Mirror passes reflect the view, which reverses the winding of every triangle.
+        p.rasterizer_state.front_face = flipped ? SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE : SDL_GPU_FRONTFACE_CLOCKWISE;
         p.rasterizer_state.cull_mode = twoSided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
         p.rasterizer_state.fill_mode = wire ? SDL_GPU_FILLMODE_LINE : SDL_GPU_FILLMODE_FILL;
     }
@@ -238,6 +250,19 @@ void drawBlit(Tex *s, int blend, const float *rects, int n, bool multisampled) {
     for (int i = 0; i < n; i++) {
         SDL_PushGPUVertexUniformData(cmd(), 0, rects + i * 16, 64);
         SDL_DrawGPUPrimitives(c.pass, 4, 1, 0, 0);
+    }
+}
+void syncCube(Tex *cube) {
+    for (U face = 0; face < 6; face++) {
+        auto f = cube->faces[face];
+        if (!f || !f->changed)
+            continue;
+        endPass();
+        SDL_GPUTextureLocation src{f->gpu, 0, 0, 0, 0, 0}, dst{cube->gpu, 0, face, 0, 0, 0};
+        auto p = check(SDL_BeginGPUCopyPass(cmd()));
+        SDL_CopyGPUTextureToTexture(p, &src, &dst, cube->w, cube->h, 1, false);
+        SDL_EndGPUCopyPass(p);
+        f->changed = false;
     }
 }
 // CopyRect and pixel uploads write directly to the single-sample backbuffer.
@@ -275,6 +300,7 @@ void vk_close() {
     release(c.z);
     release(c.ms);
     release(c.white);
+    release(c.whiteCube);
     if (c.claimed)
         SDL_ReleaseWindowFromGPUDevice(c.dev, c.win);
     SDL_DestroyGPUDevice(c.dev);
@@ -291,7 +317,7 @@ int vk_open(SDL_Window *window, U w, U h) try {
             w, h);
     c.viewport = {0, 0, float(w), float(h), 0, 1};
     c.shaders[0] = shader(mesh_vert, false, 0);
-    c.shaders[1] = shader(mesh_frag, true, 8);
+    c.shaders[1] = shader(mesh_frag, true, 16);
     c.shaders[2] = shader(blit_vert, false, 0);
     c.shaders[3] = shader(blit_frag, true, 1);
     for (int i = 0; i < 4; i++) {
@@ -310,6 +336,9 @@ int vk_open(SDL_Window *window, U w, U h) try {
     c.white = texture(1, 1);
     U white = 0xffffffff;
     upload(&c.white, 0, 0, 1, 1, &white);
+    c.whiteCube = texture(1, 1, 1, false, SDL_GPU_SAMPLECOUNT_1, true);
+    for (U face = 0; face < 6; face++)
+        upload(&c.whiteCube, 0, 0, 1, 1, &white, face);
     begin(nullptr, true, true, true);
     return 1;
 }
@@ -408,6 +437,13 @@ Tex *vk_texture(U w, U h, U levels, const void *data) try {
     return t;
 }
 FAIL(nullptr)
+Tex *vk_cube(U w, U h) try { return new Tex(texture(w, h, 1, false, SDL_GPU_SAMPLECOUNT_1, true)); }
+FAIL(nullptr)
+// Face index in Vulkan layer order (+X, -X, +Y, -Y, +Z, -Z); the face stays owned by the caller.
+void vk_cube_face(Tex *cube, int face, Tex *texture) {
+    cube->faces[face] = texture;
+    texture->changed = true;
+}
 int vk_texture_depth(Tex *t) try {
     if (!t->depthAttachment)
         t->depthAttachment = texture(t->w, t->h, 1, true).gpu;
@@ -473,6 +509,7 @@ int vk_copy(Tex *s, Tex *d, U sx, U sy, U dx, U dy, U w, U h) try {
     SDL_EndGPUCopyPass(p);
     release(tmp);
     d->dirty = d->levels > 1;
+    d->changed = true;
     if (d == &c.back && c.ms.gpu)
         c.msNeedsRestore = true;
     return 1;
@@ -501,22 +538,31 @@ int vk_update(Mesh *m, const void *v, U nv, const void *i, U ni) try {
 }
 FAIL(0)
 int vk_draw(Mesh *m, U count, Tex **textures, int *filters, const float *vs, const float *fs, int blend,
-            int depthMode, int twoSided, int wire) try {
-    SDL_GPUTextureSamplerBinding samplers[8];
+            int depthMode, int twoSided, int wire, int flipped) try {
+    // Bindings 0-7 are 2D stages and 8-15 the same stages as cube maps; each stage uses one of the pair.
+    SDL_GPUTextureSamplerBinding samplers[16];
     for (int i = 0; i < 8; i++) {
         auto t = textures[i] ? textures[i] : &c.white;
-        mip(t);
-        samplers[i] = {t->gpu, c.samplers[filters[i]]};
+        if (t->cube) {
+            syncCube(t);
+            samplers[i] = {c.white.gpu, c.samplers[filters[i]]};
+            samplers[8 + i] = {t->gpu, c.samplers[filters[i]]};
+        } else {
+            mip(t);
+            samplers[i] = {t->gpu, c.samplers[filters[i]]};
+            samplers[8 + i] = {c.whiteCube.gpu, c.samplers[filters[i]]};
+        }
     }
     begin(c.sceneTarget, true);
     const bool hasDepth = !c.sceneTarget || c.sceneTarget->depthAttachment;
     const bool multisampled = !c.sceneTarget && c.ms.gpu;
-    SDL_BindGPUGraphicsPipeline(c.pass, pipeline(true, blend, multisampled, depthMode, twoSided, wire, hasDepth));
+    SDL_BindGPUGraphicsPipeline(c.pass, pipeline(true, blend, multisampled, depthMode, twoSided, wire, hasDepth,
+                                                false, true, flipped != 0));
     SDL_GPUBufferBinding vb{m->v, 0}, ib{m->i, 0};
     SDL_BindGPUVertexBuffers(c.pass, 0, &vb, 1);
     SDL_BindGPUIndexBuffer(c.pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-    SDL_BindGPUFragmentSamplers(c.pass, 0, samplers, 8);
-    SDL_PushGPUVertexUniformData(cmd(), 0, vs, 52 * 16);
+    SDL_BindGPUFragmentSamplers(c.pass, 0, samplers, 16);
+    SDL_PushGPUVertexUniformData(cmd(), 0, vs, 53 * 16);
     SDL_PushGPUFragmentUniformData(cmd(), 0, fs, 26 * 16);
     SDL_DrawGPUIndexedPrimitives(c.pass, count, 1, 0, 0, 0);
     return 1;

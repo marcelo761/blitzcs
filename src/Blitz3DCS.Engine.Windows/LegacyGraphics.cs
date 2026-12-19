@@ -434,7 +434,7 @@ public static partial class LegacyGraphics
             throw new InvalidOperationException("The camera transform is not invertible.");
         var projection = CreateCameraProjection(camera, viewport.Width, viewport.Height);
         var skinStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
-        var mirrors = MirrorEntities.Count == 0 ? VisibleMirrorScratch : VisibleMirrors(scene);
+        var mirrors = VisibleMirrors(scene);
         // A reflected pass sees what the camera's frustum does not, so mirrors skin every visible model.
         PrepareAnimatedGeometry(mirrors.Count == 0 ? view * projection : null);
         if (EngineProfile.Enabled) EngineProfile.Add(EngineProfile.Skinning, skinStart);

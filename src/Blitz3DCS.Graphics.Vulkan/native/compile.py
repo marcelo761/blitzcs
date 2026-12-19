@@ -3,7 +3,12 @@ import ctypes as c
 from pathlib import Path
 import sys
 
-lib = c.CDLL('libshaderc_shared.so.1')
+import os
+if os.name == 'nt':
+    # The LunarG Vulkan SDK installer sets VULKAN_SDK; shaderc ships in its Bin folder.
+    lib = c.CDLL(str(Path(os.environ['VULKAN_SDK']) / 'Bin' / 'shaderc_shared.dll'))
+else:
+    lib = c.CDLL('libshaderc_shared.so.1')
 def bind(name, result, *args):
     fn = getattr(lib, 'shaderc_' + name)
     fn.restype, fn.argtypes = result, args

@@ -233,6 +233,9 @@ public sealed class LegacyGraphicsCanvasTests
             Assert.True(LegacyGraphics.ReadPixelForTesting(16, 22).R < 50);
 
             LegacyScene.ShowEntity(mirror);
+            LegacyGraphics.RenderWorld();
+            Assert.True(LegacyGraphics.ReadPixelForTesting(16, 22).R > 200);
+            // Freeing a mirror drawn in the previous frame removes its reflection from the next one.
             LegacyGraphics.FreeEntity(mirror);
             LegacyGraphics.RenderWorld();
             Assert.True(LegacyGraphics.ReadPixelForTesting(16, 22).R < 50);
@@ -358,7 +361,7 @@ public sealed class LegacyGraphicsCanvasTests
             LegacyGraphics.EntityTexture(quad, texture);
             LegacyGraphics.RenderWorld();
             // 4 * ((1 - .5)(.749 - .5) + ~0 + ~0) = .498 in red, green and blue.
-            AssertColor((127, 127, 127), LegacyGraphics.ReadPixelForTesting(16, 16));
+            AssertColor((127, 127, 127), CenterColor());
         });
     }
 
@@ -399,15 +402,15 @@ public sealed class LegacyGraphicsCanvasTests
                 Assert.Equal("BSP", LegacyGraphics.EntityClass(level));
 
                 LegacyGraphics.RenderWorld();
-                AssertColor((64, 128, 255), LegacyGraphics.ReadPixelForTesting(16, 16));
+                AssertColor((64, 128, 255), CenterColor());
 
                 LegacyGraphics.BSPAmbientLight(level, 50, 50, 50);
                 LegacyGraphics.RenderWorld();
-                AssertColor((114, 178, 255), LegacyGraphics.ReadPixelForTesting(16, 16));
+                AssertColor((114, 178, 255), CenterColor());
 
                 LegacyGraphics.BSPLighting(level, 0);
                 LegacyGraphics.RenderWorld();
-                AssertColor((255, 50, 50), LegacyGraphics.ReadPixelForTesting(16, 16));
+                AssertColor((255, 50, 50), CenterColor());
 
                 File.WriteAllBytes(file, [1, 2, 3, 4]);
                 Assert.Equal(0, LegacyGraphics.LoadBSP(file));
@@ -417,11 +420,11 @@ public sealed class LegacyGraphicsCanvasTests
         });
     }
 
-    private static void AssertColor((int R, int G, int B) expected, Blitz3DCS.Graphics.D3D11.Rgba32 actual)
+    private static void AssertColor((int R, int G, int B) expected, int actual)
     {
-        Assert.InRange(actual.R, expected.R - 3, expected.R + 3);
-        Assert.InRange(actual.G, expected.G - 3, expected.G + 3);
-        Assert.InRange(actual.B, expected.B - 3, expected.B + 3);
+        Assert.InRange((actual >> 16) & 255, expected.R - 3, expected.R + 3);
+        Assert.InRange((actual >> 8) & 255, expected.G - 3, expected.G + 3);
+        Assert.InRange(actual & 255, expected.B - 3, expected.B + 3);
     }
 
     /// <summary>A version 46 BSP: one node, two leaves sharing one lightmapped quad at Blitz z = 10.</summary>

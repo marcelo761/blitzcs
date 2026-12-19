@@ -179,6 +179,8 @@ public sealed partial class SdlWindowBackend : IWindowBackend
         // A renderer may repeat the size when attaching to a fullscreen window.
         if (IsFullscreen && width == _width && height == _height) return;
         if (!Native.SDL_SetWindowSize(_window, width, height)) throw Error("Set SDL window size");
+        // The request is asynchronous on some platforms, notably right after a display mode change.
+        _ = Native.SDL_SyncWindow(_window);
         if (!Native.SDL_GetWindowSize(_window, out _width, out _height)) throw Error("Get SDL window size");
     }
 

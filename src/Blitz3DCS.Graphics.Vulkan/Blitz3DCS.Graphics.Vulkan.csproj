@@ -5,5 +5,6 @@
     <Compile Include="../Blitz3DCS.Graphics.D3D11/D3D11Vertex.cs;../Blitz3DCS.Graphics.D3D11/D3D11FrameCounters.cs;../Blitz3DCS.Graphics.D3D11/D3D11Fog.cs;../Blitz3DCS.Graphics.D3D11/D3D11TextureLayer.cs;../Blitz3DCS.Graphics.D3D11/D3D11TextureRegion.cs" />
     <Using Include="Blitz3DCS.Graphics.Vulkan" />
     <InternalsVisibleTo Include="Blitz3DCS.Engine.Windows" />
+    <InternalsVisibleTo Include="Blitz3DCS.Engine.Windows.Tests" />
   </ItemGroup>
 </Project>

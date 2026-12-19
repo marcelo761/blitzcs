@@ -164,7 +164,7 @@ The complete verification script additionally needs **Python 3**, a **C compiler
 
 The [managed CI workflow](.github/workflows/managed.yml) builds the CLI and runs compiler, scene graph, graphics contract, CLI, original-runtime host, and native interop tests on Linux and Windows. The Linux job also builds the managed Vulkan provider. GPU checks run separately on a machine with a display.
 
-The December 17 retro-compatibility change passed [Windows and Ubuntu CI](https://github.com/marcelo761/blitzcs/actions/runs/50195902743). On native Windows, the [modern cube sample](samples/ModernRuntime/README.md) compiled and ran as a self-contained x86 and x64 app. The local Direct3D 11 renderer and Windows engine suites passed 46 and 289 tests respectively, with GPU tests enabled. The managed Vulkan provider and the native C++ source compiled. A graphical Vulkan run of the new viewport path remains pending.
+The December 17 retro-compatibility change passed [Windows and Ubuntu CI](https://github.com/marcelo761/blitzcs/actions/runs/50195902743). On native Windows, the [modern cube sample](samples/ModernRuntime/README.md) compiled and ran as a self-contained x86 and x64 app. The local Direct3D 11 renderer and Windows engine suites passed 46 and 289 tests respectively, with GPU tests enabled. The managed Vulkan provider and the native C++ source compiled. A graphical Vulkan run of the new viewport path remains pending on Linux. On December 19 it ran on Windows; see [the Windows Vulkan run](docs/linux-vulkan.md#windows-x64-build-of-the-native-library).
 
 On December 19 the full Windows Release suite ran locally with GPU tests enabled (`BLITZCS_RUN_D3D11_SMOKE=1`) on uncommitted changes. The build had no warnings. The Windows engine suite passed 306 tests, the Direct3D 11 suite 46, the CLI suite 601 (21 skipped) and the compiler suite 403. The other managed suites passed. The deprecated BCSBRE Win32 suite failed three `HostDirectDrawBridgeTests` and its test host crashed, exactly as on the unchanged `62664bc` checkout. One audio timing test (`BufferedAudioStreamTests`) failed in some runs on both checkouts and passed in others. The Linux Vulkan provider compiled; no Linux GPU run was made.
 
@@ -232,36 +232,36 @@ Place the game's `GFX`, `SFX`, `Data`, `Loadingscreens` and `Saves` folders and 
 
 ## Project maturity
 
-**81% estimated engineering maturity** at the December 17 checkpoint ([`5dca795`](https://github.com/marcelo761/blitzcs/commit/5dca795a30916c01ab8d8130fbd4737ada5190cb)), up from **79%** on December 15 using the same eight components.
+**84% estimated engineering maturity** at the December 19 checkpoint, up from **81%** on December 17 using the same eight components.
 
 | Component | Estimated maturity |
 | --- | ---: |
 | BlitzBasic compiler | 🟢 95% |
 | BASIC/C# integration | 🟢 90% |
-| Runtime and memory management | 🟢 85% |
-| Direct3D 11 | 🟢 90% |
-| Vulkan | 🟠 75% |
+| Runtime and memory management | 🟢 90% |
+| Direct3D 11 | 🟢 95% |
+| Vulkan | 🟠 80% |
 | Audio | 🟠 80% |
-| Overall Blitz3D compatibility | 🟠 70% |
+| Overall Blitz3D compatibility | 🟠 75% |
 | Distribution and automation | 🟠 65% |
 
 <details>
 <summary>How the maturity scores were calculated</summary>
 
-Start with the [December 15 estimates](https://github.com/marcelo761/blitzcs/blob/9d604b8/README.md#project-maturity). For this checkpoint, move a component by one five-point step when the commits and validation show a material capability added or lost. Retain the baseline when the evidence only shows maintenance, wider test coverage, or a build without the runtime validation needed to establish a capability. The five-point step is an estimation convention. Each step needs a documented reason, and commit volume alone carries no weight.
+Start with the [December 17 estimates](https://github.com/marcelo761/blitzcs/blob/5dca795/README.md#project-maturity). For this checkpoint, move a component by one five-point step when the commits and validation show a material capability added or lost. Retain the baseline when the evidence only shows maintenance, wider test coverage, or a build without the runtime validation needed to establish a capability. The five-point step is an estimation convention. Each step needs a documented reason, and commit volume alone carries no weight.
 
-| Component | Dec 15 | Change | Dec 17 | Reason |
+| Component | Dec 17 | Change | Dec 19 | Reason |
 | --- | ---: | ---: | ---: | --- |
-| BlitzBasic compiler | 90% | +5 | 95% | The compiler gained scoped labels and a working `Goto`/`Gosub`/`Return` path. [Compiler change](https://github.com/marcelo761/blitzcs/commit/db33c66) |
-| BASIC/C# integration | 90% | 0 | 90% | The typed bridge and hosted compilation were already in the baseline. |
-| Runtime and memory management | 85% | 0 | 85% | The new resource fixes address specific graphics paths. The broader memory and lifetime assessment stays at its baseline. |
-| Direct3D 11 | 85% | +5 | 90% | Multiple ordered cameras, viewport-local clearing and color/depth render targets are implemented and covered by Windows tests. [Rendering changes](https://github.com/marcelo761/blitzcs/pull/7) |
-| Vulkan | 75% | 0 | 75% | The provider builds with the updated viewport path. A GPU run of that path is still pending, and the earlier Vulkan validation remains part of the baseline. |
-| Audio | 80% | 0 | 80% | Playback and PCM evidence still support the existing estimate. |
-| Overall Blitz3D compatibility | 65% | +5 | 70% | The seeded SCP:CB 1.2.4 test progressed through map generation into rendered gameplay, with compatibility fixes in B3D loading and legacy texture behavior. [Compatibility changes](https://github.com/marcelo761/blitzcs/pull/7) |
-| Distribution and automation | 60% | +5 | 65% | The Windows publisher now stages dependencies in `runtime/`. The modern sample ran natively from both self-contained x86 and x64 packages. [Package layout](https://github.com/marcelo761/blitzcs/commit/fc636f9) |
+| BlitzBasic compiler | 95% | 0 | 95% | No compiler capability changed after the previous checkpoint. |
+| BASIC/C# integration | 90% | 0 | 90% | The typed bridge and hosted compilation are unchanged. |
+| Runtime and memory management | 85% | +5 | 90% | The runtime gained Multiplay sessions over TCP with LAN discovery and `CallDLL` bank calls, both covered by tests. The broader memory and lifetime assessment is unchanged. [Runtime change](https://github.com/marcelo761/blitzcs/commit/c62f0ab) |
+| Direct3D 11 | 90% | +5 | 95% | Mirrors, `FrontBuffer`, sphere and cube maps, DOT3 blending, `RenderWorld` tweening, and Quake 3 BSP lighting are implemented and pass GPU tests on Windows. [Rendering change](https://github.com/marcelo761/blitzcs/commit/c62f0ab) |
+| Vulkan | 75% | +5 | 80% | The provider ran on a GPU for the first time since the viewport changes, on Windows with an AMD Radeon RX 6600 (Vulkan 1.4.315), and gained the features previously exclusive to Direct3D 11 (front buffer, mirrors, sphere and cube maps, DOT3, BSP lighting). All 306 engine tests passed with GPU tests enabled in three consecutive runs. No Linux GPU run followed. [Windows Vulkan run](docs/linux-vulkan.md#windows-x64-build-of-the-native-library) |
+| Audio | 80% | 0 | 80% | Opening files with Unicode paths is a fix. `PlayCDTrack` has not been run against a physical CD drive. [Unicode paths](https://github.com/marcelo761/blitzcs/commit/8911c61) |
+| Overall Blitz3D compatibility | 70% | +5 | 75% | All 534 historical commands are bound with exact signatures on Windows x86 and x64, and each newly bound command has a behavioral test. No game was run again on this runtime, so the step reflects command behavior, not application validation. [Coverage change](https://github.com/marcelo761/blitzcs/commit/c62f0ab) |
+| Distribution and automation | 65% | 0 | 65% | Single-file self-contained publishing was added without a recorded run of the produced executables. [Single-file publishing](https://github.com/marcelo761/blitzcs/commit/62664bc) |
 
-The unweighted mean rose from **78.75%** (630 ÷ 8) to **81.25%** (650 ÷ 8). The chart rounds the overall estimate to a whole percent. Catalog coverage and test results are reported separately.
+The unweighted mean rose from **81.25%** (650 ÷ 8) to **83.75%** (670 ÷ 8). The chart rounds the overall estimate to a whole percent. Catalog coverage and test results are reported separately.
 
 </details>
 
@@ -280,7 +280,7 @@ Auditing the regenerated general Windows x86 and Windows x64 catalogs on Decembe
 - The modern x86 and x64 packages have run on native Windows. Windows Smart App Control can block newly generated unsigned binaries. Signing and distribution policy are publisher responsibilities. See [Windows Smart App Control](docs/windows-build.md#windows-smart-app-control).
 - The adapter supports nested `LockBuffer` calls. It still rejects unmatched unlocks, fast pixel access without a lock and drawing into a locked buffer. `CloseDir` ignores unknown handles. `CloseFile` and `CloseTCPStream` accept zero after a failed open and reject invalid nonzero handles.
 - Collisions follow the original per-object update order, but objects are visited in the engine's persistent root order, which differs from creation order after entities are freed. Picking uses a spatial index that is bit-identical to a full scan except for a ray exactly tangent to a sphere and moving away.
-- Some commands fail explicitly instead of approximating: keyed or skinned animation in X models, copying part of an animated hierarchy, and copying a camera hierarchy. On Linux the Vulkan provider also refuses the features listed in [its limits](docs/linux-vulkan.md#compatibility-details).
+- Some commands fail explicitly instead of approximating: keyed or skinned animation in X models, copying part of an animated hierarchy, and copying a camera hierarchy. See [the Vulkan provider's details](docs/linux-vulkan.md#compatibility-details) for its differences.
 - Behavior that differs from the original by design or by measurement: Multiplay uses its own TCP relay and UDP LAN discovery on port 2357 (override with `BLITZCS_NET_PORT`) instead of DirectPlay, so it cannot join original Blitz3D games and has no host migration; `StartNetGame` asks Yes (host) / No (join the first LAN game) / Cancel in a message box. `RenderWorld` tweening interpolates entity transforms but not bone poses or entity alpha. `LoadBSP` builds the level as a mesh with lightmaps and subdivided patches but draws every face instead of culling by visibility clusters. Sphere and cube map normals assume uniform entity scale. `FrontBuffer` is emulated by copying the presented frame; drawing to it presents immediately. Video playback uses Media Foundation and could not decode the game's AVI files under Proton; the game's startup videos are disabled in its options.
 - Direct array/object interoperability is outside the public primitive `BB.` bridge. Floating-point boundaries, encodings and other historical corner cases still need broader differential coverage. `Print` targets the console on the language-only path, while original Blitz3D draws to a graphical surface.
 - Experimental alternatives exist but are not the supported path: the [original-runtime provider](providers/OriginalBlitz3D/README.md) runs generated managed BASIC inside the unmodified Blitz3D `runtime.dll`, and the deprecated BCSBRE translates legacy PE32 libraries (see [Windows native status](docs/windows-native-status.md)).
