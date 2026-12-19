@@ -4,20 +4,23 @@ namespace Blitz3DCS.Audio.Tests;
 
 internal static class AudioTestRuntimeHelper
 {
-    internal static string ExpectedSdlFileName => OperatingSystem.IsWindows() ? "SDL3.dll" : "libSDL3.so.0";
-    internal static string ExpectedSndfileFileName => OperatingSystem.IsWindows() ? "sndfile.dll" : "libsndfile.so.1";
+    internal static string ExpectedFmodFileName => OperatingSystem.IsWindows() ? "fmodcore.dll" : "libfmod.so";
 
-    internal static string ResolveSdl3RuntimePath() => ResolveNativeLibrary(
-        ExpectedSdlFileName,
-        ["/usr/lib64/libSDL3.so.0", "/usr/lib/x86_64-linux-gnu/libSDL3.so.0"],
-        "SDL3 runtime is required by this integration test.");
+    internal static string ResolveFmodRuntimePath()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var local = Path.Combine(AppContext.BaseDirectory, ExpectedFmodFileName);
+            if (File.Exists(local)) return local;
+            throw new FileNotFoundException($"FMOD Core runtime is required by this integration test. Expected '{local}'.", local);
+        }
 
-    internal static string ResolveSndfileRuntimePath() => ResolveNativeLibrary(
-        ExpectedSndfileFileName,
-        ["/usr/lib64/libsndfile.so.1", "/usr/lib/x86_64-linux-gnu/libsndfile.so.1"],
-        "libsndfile runtime is required by this integration test.");
+        string[] candidates = ["/usr/lib64/libfmod.so", "/usr/lib/x86_64-linux-gnu/libfmod.so"];
+        return candidates.FirstOrDefault(File.Exists)
+            ?? throw new FileNotFoundException("FMOD Core runtime (libfmod.so) is required by this integration test.");
+    }
 
-    internal static ProcessStartInfo CreateProgramStartInfo(string outputAssembly, string workingDirectory, string sdlAudioDriver)
+    internal static ProcessStartInfo CreateProgramStartInfo(string outputAssembly, string workingDirectory)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -35,21 +38,6 @@ internal static class AudioTestRuntimeHelper
             start.ArgumentList.Add("run");
         }
         start.ArgumentList.Add(outputAssembly);
-        start.Environment["SDL_AUDIODRIVER"] = sdlAudioDriver;
         return start;
-    }
-
-    private static string ResolveNativeLibrary(string windowsFileName, string[] linuxCandidates, string missingMessage)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            var local = Path.Combine(AppContext.BaseDirectory, windowsFileName);
-            if (File.Exists(local))
-                return local;
-            throw new FileNotFoundException($"{missingMessage} Expected '{local}'.", local);
-        }
-
-        return linuxCandidates.FirstOrDefault(File.Exists)
-            ?? throw new FileNotFoundException(missingMessage);
     }
 }

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Blitz3DCS.Audio;
 
-/// <summary>Maps the Unix sonames used in P/Invoke declarations to packaged Windows DLLs.</summary>
+/// <summary>Maps P/Invoke names used by Blitz3DCS.Audio to packaged FMOD Core libraries.</summary>
 internal static class NativeAudioImportResolver
 {
     private static readonly object Gate = new();
@@ -22,14 +22,18 @@ internal static class NativeAudioImportResolver
 
     internal static string? WindowsFileName(string importName) => importName switch
     {
-        "libSDL3.so.0" => "SDL3.dll",
-        "libsndfile.so.1" => "sndfile.dll",
+        "fmodcore" => "fmodcore.dll",
         _ => null,
     };
 
     private static nint Resolve(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
     {
-        if (!OperatingSystem.IsWindows()) return 0;
+        if (!OperatingSystem.IsWindows())
+        {
+            if (libraryName == "fmodcore" && NativeLibrary.TryLoad("libfmod.so", assembly, searchPath, out var unixHandle))
+                return unixHandle;
+            return 0;
+        }
         var fileName = WindowsFileName(libraryName);
         if (fileName is null) return 0;
 

@@ -18,14 +18,18 @@ public static partial class NativeAudio
     private static readonly Dictionary<string, int> Songs = new(StringComparer.Ordinal);
     private static long _musicSession = -1;
 
-    private sealed class MusicChannel(int stream)
+    private sealed class MusicChannel(int handle, bool module = false)
     {
-        internal readonly int Stream = stream;
+        internal readonly int Handle = handle;
+        // MusicChannel (an FMUSIC song) ignores setPitch and setPan; a StreamChannel honours them.
+        internal readonly bool Module = module;
         internal int Token = -1;
     }
 
+    private static bool IsModuleChannel(int channel) => Music(channel) is { Module: true };
+
     /// <summary>Wraps a played FSOUND channel in a Blitz channel handle, as <c>allocSoundChannel</c> does.</summary>
-    public static int AdoptChannel(int token) => AdoptChannel(token, static playing => FSOUND.IsPlaying(playing) != 0);
+    public static int AdoptChannel(int token) => AdoptChannel(token, static playing => Fmod375.FSOUND_IsPlaying(playing) != 0);
 
     internal static int AdoptChannel(int token, Func<int, bool> isPlaying)
     {
@@ -94,15 +98,15 @@ public static partial class NativeAudio
     }
 
     // gxAudio's destructor frees every song, so a closed and reopened FSOUND session starts with none.
-    private static bool MusicChannelsAreCurrent() => _musicSession == FSOUND.Runtime.Session;
+    private static bool MusicChannelsAreCurrent() => _musicSession == Fmod375.Session;
 
     /// <summary>
     /// gxAudio::playFile: a lower-cased name containing .raw, .wav, .mp2, .mp3, .ogg, .wma or .asf opens a stream
-    /// channel; any other name is an FMUSIC module, which this runtime does not play, so it returns 0 as a failed load.
+    /// channel; any other name is loaded as an FMUSIC song (MOD, S3M, XM, IT or MIDI), which loops until stopped.
     /// </summary>
     public static int PlayMusic(string file)
     {
-        if (!FSOUND.Runtime.IsInitialized && FSOUND.Init(44100, 64, 0) == 0) return 0;
+        if (!EnsureAudioInitialized()) return 0;
         var key = file.ToLowerInvariant();
         lock (ChannelGate)
         {
@@ -110,24 +114,36 @@ public static partial class NativeAudio
             {
                 MusicChannels.Clear();
                 Songs.Clear();
-                _musicSession = FSOUND.Runtime.Session;
+                _musicSession = Fmod375.Session;
             }
             if (Songs.TryGetValue(key, out var existing))
             {
                 var channel = MusicChannels[existing - MusicChannelBase];
-                FSOUND.StreamStop(channel.Stream);
-                channel.Token = FSOUND.StreamPlay(-1, channel.Stream);
+                if (channel.Module)
+                {
+                    Fmod375.FMUSIC_StopSong(channel.Handle);
+                    Fmod375.FMUSIC_PlaySong(channel.Handle);
+                }
+                else
+                {
+                    Fmod375.FSOUND_Stream_Stop(channel.Handle);
+                    channel.Token = Fmod375.FSOUND_Stream_Play(Fmod375.Free, channel.Handle);
+                }
                 return existing;
             }
             string[] streamed = [".raw", ".wav", ".mp2", ".mp3", ".ogg", ".wma", ".asf"];
-            if (!streamed.Any(key.Contains)) return 0;
-            var stream = FSOUND.StreamOpen(file, 0);
-            if (stream <= 0) return 0;
-            var music = new MusicChannel(stream) { Token = FSOUND.StreamPlay(-1, stream) };
+            bool module = !streamed.Any(key.Contains);
+            var handle = module
+                ? Fmod375.FMUSIC_LoadSong(file)
+                : Fmod375.FSOUND_Stream_Open(file, (int)Fmod375.Mode2D, 0, 0);
+            if (handle <= 0) return 0;
+            var music = new MusicChannel(handle, module);
+            if (module) Fmod375.FMUSIC_PlaySong(handle);
+            else music.Token = Fmod375.FSOUND_Stream_Play(Fmod375.Free, handle);
             MusicChannels.Add(music);
-            var handle = MusicChannelBase + MusicChannels.Count - 1;
-            Songs[key] = handle;
-            return handle;
+            var result = MusicChannelBase + MusicChannels.Count - 1;
+            Songs[key] = result;
+            return result;
         }
     }
 }

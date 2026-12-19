@@ -78,13 +78,20 @@ public static partial class LegacyGraphics
             var surfaces = entity.Geometry.SurfaceStates;
             // A BSP level is drawn through Q3BSPRep::render's cluster and frustum culling instead of as a whole mesh.
             var bspOrder = Bsps.Count == 0 || isSprite ? null : CullBsp(id, surfaces, world, cameraWorld, wvp);
-            if (bspOrder is null && !isSprite && entity.Plane is null && !IsMeshVisible(entity, wvp)) { if (EngineProfile.Enabled) _tally.CullFrustum++; continue; }
+            // A terrain is refined for this camera (TerrainRep::render); it has no geometry of its own to cull.
+            TerrainView? terrainView = null;
+            if (entity.Geometry.Terrain is { } terrain && !isSprite)
+            {
+                terrainView = RefineTerrain(id, terrain, world, cameraWorld, wvp);
+                if (terrainView is null) { if (EngineProfile.Enabled) _tally.CullFrustum++; continue; }
+            }
+            else if (bspOrder is null && !isSprite && entity.Plane is null && !IsMeshVisible(entity, wvp)) { if (EngineProfile.Enabled) _tally.CullFrustum++; continue; }
             var surfaceCount = bspOrder?.Count ?? entity.SurfaceHandles.Count;
             for (var position = 0; position < surfaceCount; position++)
             {
                 var index = bspOrder?[position] ?? position;
                 var surface = optimized ? surfaces[index] : Surfaces[entity.SurfaceHandles[index]];
-                if (surface.Indices.Count == 0 && entity.Plane is null) continue;
+                if (surface.Indices.Count == 0 && entity.Plane is null && terrainView is null) continue;
                 var material = entity.Material;
                 ValidateComposedMaterial(surface.Material, material);
                 var stages = 0;
@@ -107,7 +114,7 @@ public static partial class LegacyGraphics
                     Array.Resize(ref _sceneDraws, _sceneDraws.Length * 2);
                 _sceneDraws[_sceneDrawCount++] = new SceneDraw(entity, surface, index, world, wvp, color, blend,
                     entity.Order, distanceSquared, entityIndex,
-                    bspOrder is null ? null : Bsps[id].Views[id][index]);
+                    bspOrder is null ? null : Bsps[id].Views[id][index], terrainView);
             }
         }
     }
@@ -204,7 +211,9 @@ public static partial class LegacyGraphics
             if (sampled) _tally.StateTicks += (EngineProfile.Now() - stateStart) * StateSampleStride;
             if (EngineProfile.Enabled) CountDrawState(in draw, surfaceMaterial.Effects | material.Effects);
             D3D11Mesh gpuMesh;
-            if (draw.BspView is { } bspView)
+            if (draw.TerrainView is { } terrainView)
+                gpuMesh = TerrainGpuMesh(renderer, terrainView);
+            else if (draw.BspView is { } bspView)
                 gpuMesh = BspGpuMesh(renderer, draw.Surface, bspView);
             else if (draw.Entity.Plane is { } plane)
                 gpuMesh = PlaneGpuMesh(renderer, plane);
@@ -226,7 +235,8 @@ public static partial class LegacyGraphics
             var color = ClampDrawColor(draw.Color);
             renderer.DrawMesh(gpuMesh, draw.WorldViewProjection, RenderLayers, stickyBlend == 1, color, fog,
                 draw.World * view, state, draw.World, draw.Entity.Plane is { } activePlane ? (uint)activePlane.Grid.IndexCount : null);
-            _trianglesRendered += draw.BspView is { } renderedBsp ? renderedBsp.Indices.Count / 3
+            _trianglesRendered += draw.TerrainView is { } renderedTerrain ? renderedTerrain.Indices.Count / 3
+                : draw.BspView is { } renderedBsp ? renderedBsp.Indices.Count / 3
                 : draw.Entity.Plane is { } renderedPlane ? renderedPlane.Grid.IndexCount / 3 : draw.Surface.Indices.Count / 3;
         }
         // The renderer queues mesh draws (one constant-buffer Map per flush, instancing of consecutive compatible
@@ -272,7 +282,7 @@ public static partial class LegacyGraphics
 
     private readonly record struct SceneDraw(MeshEntity Entity, SurfaceState Surface, int SurfaceIndex,
         Matrix4x4 World, Matrix4x4 WorldViewProjection, Vector4 Color, int Blend, int Order,
-        float DistanceSquared, int EntityIndex, BspSurfaceView? BspView = null)
+        float DistanceSquared, int EntityIndex, BspSurfaceView? BspView = null, TerrainView? TerrainView = null)
     {
         internal int Category => Order > 0 ? 0 : Order < 0 ? 3 : Blend == 0 ? 1 : 2;
     }

@@ -111,11 +111,11 @@ public static partial class LegacyGraphics
         return DisplayScanLine.Read(LegacyInput.CurrentWindow.GetWin32WindowHandle());
     }
 
-    private static void RecordTerrainStats(int surface)
+    // TerrainRep::render keeps the most vertices and triangles any terrain render produced.
+    private static void RecordTerrainStats(int vertices, int triangles)
     {
-        var state = GetSurface(surface);
-        _terrainMaxVertices = Math.Max(_terrainMaxVertices, state.Vertices.Count);
-        _terrainMaxTriangles = Math.Max(_terrainMaxTriangles, state.Indices.Count / 3);
+        _terrainMaxVertices = Math.Max(_terrainMaxVertices, vertices);
+        _terrainMaxTriangles = Math.Max(_terrainMaxTriangles, triangles);
     }
 
     /// <summary>Graphics modes 6 and 7 suspend the program while another application is active.</summary>

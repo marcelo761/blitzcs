@@ -1,0 +1,81 @@
+# Global state before and after FSOUND_Init, with the no-sound output.
+FSOUND_GetError
+FSOUND_GetOutput
+FSOUND_GetDriver
+FSOUND_GetMixer
+FSOUND_GetOutputRate
+FSOUND_GetMaxChannels
+FSOUND_GetSFXMasterVolume
+FSOUND_GetSpeakerMode
+FSOUND_GetChannelsPlaying
+FSOUND_GetMaxSamples
+FSOUND_DSP_GetBufferLength
+FSOUND_SetOutput 99
+FSOUND_SetOutput 0
+FSOUND_GetOutput
+FSOUND_GetNumDrivers
+FSOUND_GetDriverName 0
+FSOUND_GetDriverName 1
+FSOUND_GetDriverName -1
+FSOUND_GetDriverCaps 0 &caps:u1
+FSOUND_SetDriver 5
+FSOUND_GetDriver
+FSOUND_SetDriver 0
+FSOUND_SetMixer 99
+FSOUND_SetMixer 5
+FSOUND_GetMixer
+FSOUND_SetBufferSize 10
+FSOUND_SetBufferSize 1000
+FSOUND_SetBufferSize 200
+FSOUND_SetMinHardwareChannels 4
+FSOUND_SetMaxHardwareChannels 8
+FSOUND_SetHWND 0
+FSOUND_SetSpeakerMode 3
+FSOUND_GetSpeakerMode
+FSOUND_SetSpeakerMode 4
+FSOUND_SetPanSeperation 0.5f
+FSOUND_SetSFXMasterVolume 100
+FSOUND_GetSFXMasterVolume
+FSOUND_Init 0 32 0
+FSOUND_Init 44100 -1 0
+FSOUND_Init 400000 32 0
+FSOUND_Init 22050 1000 0
+FSOUND_Close
+FSOUND_Init 22050 16 0
+FSOUND_GetError
+FSOUND_GetOutput
+FSOUND_GetOutputRate
+FSOUND_GetMaxChannels
+FSOUND_GetMixer
+FSOUND_GetSFXMasterVolume
+FSOUND_GetSpeakerMode
+FSOUND_GetMaxSamples
+FSOUND_DSP_GetBufferLength
+FSOUND_DSP_GetBufferLengthTotal
+FSOUND_GetNumHWChannels &a:i1 &b:i1 &c:i1
+FSOUND_Init 44100 32 0
+FSOUND_GetOutputRate
+FSOUND_SetOutput 1
+FSOUND_SetMixer 1
+FSOUND_SetBufferSize 100
+FSOUND_SetDriver 0
+FSOUND_SetSFXMasterVolume 300
+FSOUND_GetSFXMasterVolume
+FSOUND_SetSFXMasterVolume -5
+FSOUND_GetSFXMasterVolume
+FSOUND_SetSFXMasterVolume 200
+FSOUND_GetSFXMasterVolume
+FSOUND_GetVersion
+FSOUND_Close
+FSOUND_Close
+FSOUND_GetError
+FSOUND_GetOutput
+FSOUND_GetOutputRate
+FSOUND_GetMaxChannels
+FSOUND_GetSFXMasterVolume
+FSOUND_SetOutput 13
+FSOUND_Init 48000 8 0
+FSOUND_GetOutput
+FSOUND_GetDriverName 0
+FSOUND_GetOutputRate
+FSOUND_Close

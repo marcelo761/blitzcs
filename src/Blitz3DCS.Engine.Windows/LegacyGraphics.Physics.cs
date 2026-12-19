@@ -17,13 +17,12 @@ public static partial class LegacyGraphics
         var scene = RequireScene();
         var t0 = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         UpdateAnimations(scene, elapsed);
-        UpdateMd2(elapsed);
+        UpdateMd2(scene, elapsed);
         var t1 = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         PrepareCollisionGeometry(scene);
         var t2 = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         scene.UpdateWorld(elapsed);
-        if (Spatial.Active) Spatial.Update(UpdateListener, static (id, p, v) =>
-            Blitz3DCS.Audio.FSOUND.SetChannel3D(id, p.X, p.Y, p.Z, v.X, v.Y, v.Z) != 0);
+        if (Spatial.Active) Spatial.Update(UpdateListener, static (id, p, v) => SetChannel3D(id, p, v));
         if (EngineProfile.Enabled)
         {
             var t3 = EngineProfile.Now();
@@ -99,7 +98,7 @@ public static partial class LegacyGraphics
     /// <summary>Re-evaluates one mesh against the full-rebuild predicate and adjusts the selected set.</summary>
     private static void ReevaluateSelection(SceneGraph scene, MeshEntity mesh)
     {
-        var wanted = mesh.Plane is null && scene.RequiresPolygonCollision(mesh.Entity);
+        var wanted = mesh.Plane is null && !IsMd2(mesh) && scene.RequiresPolygonCollision(mesh.Entity);
         var selected = mesh.SelectionIndex >= 0;
         if (wanted == selected) return;
         if (wanted)
@@ -123,7 +122,7 @@ public static partial class LegacyGraphics
             PendingSelectionMeshes.Clear();
             foreach (var mesh in MeshEntities.Values)
             {
-                if (mesh.Plane is not null || !scene.RequiresPolygonCollision(mesh.Entity)) continue;
+                if (mesh.Plane is not null || IsMd2(mesh) || !scene.RequiresPolygonCollision(mesh.Entity)) continue;
                 SelectMesh(mesh);
             }
             EngineStats.Add(EngineStats.ColPrepSel);
@@ -176,7 +175,12 @@ public static partial class LegacyGraphics
         _collisionPrepMeshTotal++;
         var geometry = mesh.Geometry;
         var version = GeometryVersion(geometry);
-        if (geometry.CollisionVersion != version && geometry.FixedCollisionTriangles is { } fixedTriangles)
+        if (geometry.CollisionVersion != version && geometry.Terrain is { } terrain)
+        {
+            geometry.CollisionTriangles = terrain.CollisionTriangles();
+            geometry.CollisionVersion = version;
+        }
+        else if (geometry.CollisionVersion != version && geometry.FixedCollisionTriangles is { } fixedTriangles)
         {
             geometry.CollisionTriangles = fixedTriangles;
             geometry.CollisionVersion = version;
@@ -253,7 +257,7 @@ public static partial class LegacyGraphics
         var mismatch = 0;
         foreach (var mesh in MeshEntities.Values)
         {
-            var wanted = mesh.Plane is null && scene.RequiresPolygonCollision(mesh.Entity);
+            var wanted = mesh.Plane is null && !IsMd2(mesh) && scene.RequiresPolygonCollision(mesh.Entity);
             if (wanted != (mesh.SelectionIndex >= 0) || (wanted && !ReferenceEquals(PolygonCollisionMeshes[mesh.SelectionIndex], mesh))) mismatch++;
         }
         return mismatch + Math.Abs(PolygonCollisionMeshes.Count - MeshEntities.Values.Count(m => m.SelectionIndex >= 0));

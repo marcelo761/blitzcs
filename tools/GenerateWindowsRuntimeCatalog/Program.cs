@@ -46,13 +46,14 @@ foreach (var item in baseCatalog.RootElement.GetProperty("functions").EnumerateA
 
 // Generic commands are registered before Windows adapters, which own native
 // window handles and graphics-aware scene operations with the same BASIC names.
-foreach (var type in new[] { typeof(LegacyStrings), typeof(NativeAudio), typeof(LegacySystem), typeof(LegacyScene), typeof(LegacyMath), typeof(LegacyTimers), typeof(LegacyFiles), typeof(LegacyStreams), typeof(LegacyCompression), typeof(LegacyZip), typeof(LegacyErrors), typeof(LegacyNetwork), typeof(LegacyWindowBindings), typeof(LegacyKernel32Bindings), typeof(LegacyInput), typeof(LegacyGraphics) })
+foreach (var type in new[] { typeof(LegacyStrings), typeof(Fmod375), typeof(NativeAudio), typeof(LegacySystem), typeof(LegacyScene), typeof(LegacyMath), typeof(LegacyTimers), typeof(LegacyFiles), typeof(LegacyStreams), typeof(LegacyCompression), typeof(LegacyZip), typeof(LegacyErrors), typeof(LegacyNetwork), typeof(LegacyWindowBindings), typeof(LegacyKernel32Bindings), typeof(LegacyInput), typeof(LegacyGraphics) })
 {
     foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
     {
         if (method.IsSpecialName) continue;
         // FunctionPointer__Followup is called by compiled code, never by name from BASIC.
         if (method.Name.EndsWith("__Followup", StringComparison.Ordinal)) continue;
+        if (type == typeof(Fmod375) && !Fmod375.IsExport(method.Name)) continue;
         if (type == typeof(NativeAudio) && method.Name is not (nameof(NativeAudio.PlayMusic) or nameof(NativeAudio.PlayCDTrack))) continue;
         if (type == typeof(LegacyFiles) && method.Name == nameof(LegacyFiles.AssetPath)) continue;
         if (type == typeof(LegacyErrors) && method.Name != nameof(LegacyErrors.ErrorLog)) continue;
@@ -97,35 +98,6 @@ var conflictingAssemblyPaths = functions.Values
 if (conflictingAssemblyPaths.Length != 0)
     throw new InvalidDataException($"Runtime catalog bindings reference multiple files named {string.Join(", ", conflictingAssemblyPaths)}.");
 
-// These scalar FSOUND adapters expose the spatial mixer without placing CLR
-// structs in the BASIC-facing command signature. Keep the legacy FSOUND_ names.
-var spatialAudioCommands = new HashSet<string>(StringComparer.Ordinal)
-{
-    "PlaySample3D", "SetChannel3D", "SetChannel2D", "SetListener3D", "SetSpatialSettings"
-};
-var audioAssembly = functions["FSOUND_Init"]["assembly"]!.GetValue<string>();
-foreach (var method in typeof(FSOUND).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
-{
-    if (!spatialAudioCommands.Contains(method.Name)) continue;
-    var parameters = method.GetParameters();
-    var function = new JsonObject
-    {
-        ["name"] = "FSOUND_" + method.Name,
-        ["assembly"] = audioAssembly,
-        ["type"] = typeof(FSOUND).FullName,
-        ["method"] = method.Name,
-        ["parameters"] = new JsonArray(parameters.Select(p => (JsonNode?)JsonValue.Create(ParameterType(p))).ToArray()),
-        ["returnType"] = ScalarType(method.ReturnType)
-    };
-    var defaults = parameters.SkipWhile(p => !p.HasDefaultValue).ToArray();
-    if (defaults.Length > 0)
-    {
-        if (defaults.Any(p => !p.HasDefaultValue)) throw new InvalidDataException($"Non-trailing default argument on {method.Name}.");
-        function["defaults"] = JsonSerializer.SerializeToNode(defaults.Select(p => p.DefaultValue).ToArray());
-    }
-    functions["FSOUND_" + method.Name] = function;
-}
-
 // Blitz3D registers these commands without a result. Where the managed adapter returns a status Int32, bind it as
 // Void so the compiler discards the value and rejects use in an expression exactly like the original compiler.
 using (var profile = JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, "profiles", "blitz3d.json"))))
@@ -165,14 +137,14 @@ foreach (var (target, rid) in targets)
             Path.Combine(nativeRoot, "blitzvk.dll"),
             Path.Combine(nativeRoot, "SDL3_ttf.dll"),
             Path.Combine(nativeRoot, "sdl3", rid, "SDL3.dll"),
-            Path.Combine(nativeRoot, "libsndfile", rid, "sndfile.dll")
+            Path.Combine(nativeRoot, "fmod", rid, "fmodcore.dll")
         }
         : new[] { Path.Combine(nativeRoot, "libblitzvk.so") };
 #else
     var native = new[]
     {
         Path.Combine(nativeRoot, "sdl3", rid, "SDL3.dll"),
-        Path.Combine(nativeRoot, "libsndfile", rid, "sndfile.dll")
+        Path.Combine(nativeRoot, "fmod", rid, "fmodcore.dll")
     };
 #endif
     foreach (var path in native)

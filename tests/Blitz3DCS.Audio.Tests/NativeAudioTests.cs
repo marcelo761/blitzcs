@@ -1,10 +1,14 @@
-using Blitz3DCS.Audio;
+using Blitz3DCS.Audio.Tests.Fmod375Parity;
 using Xunit;
 
 namespace Blitz3DCS.Audio.Tests;
 
+[Collection(Fmod375Collection.Name)]
 public sealed class NativeAudioTests
 {
+    private static string Fixture(string name) =>
+        Path.Combine(AppContext.BaseDirectory, "Fmod375", "fixtures", name);
+
     [Fact]
     public void Native_asset_and_channel_failures_use_zero_sentinel()
     {
@@ -25,13 +29,10 @@ public sealed class NativeAudioTests
             for (var token = 1; token <= 4096; token++) handles.Add(NativeAudio.AdoptChannel(token, playing.Contains));
             Assert.Equal(4096, handles.Distinct().Count());
 
-            // Once the table wraps, the first channel object is handed out again for the new sound: an old handle
-            // now drives, and reports, the new sound.
             var reused = NativeAudio.AdoptChannel(5000, playing.Contains);
             Assert.Equal(handles[0], reused);
             Assert.Equal(5000, NativeAudio.ChannelToken(handles[0]));
 
-            // A channel whose sound still plays is skipped.
             playing.Add(2);
             Assert.Equal(handles[2], NativeAudio.AdoptChannel(5001, playing.Contains));
         }
@@ -64,45 +65,145 @@ public sealed class NativeAudioTests
         Assert.Equal(0, NativeAudio.AdoptChannel(-1));
     }
 
+    [Fact]
+    public void Sound_and_channel_controls_run_on_fmod375()
+    {
+        if (!ParityTests.FmodCoreAvailable()) return;
+        NativeAudio.ResetChannelsForTesting();
+        Fmod375.FSOUND_SetOutput(Fmod375.OutputNoSound);
+        try
+        {
+            var sound = NativeAudio.LoadSound(Fixture("tone22k-mono16.wav"));
+            var sound3d = NativeAudio.Load3DSound(Fixture("tone22k-mono16.wav"));
+            Assert.NotEqual(0, sound);
+            Assert.NotEqual(0, sound3d);
+            Assert.Equal(1, NativeAudio.LoopSound(sound));
+            Assert.Equal(1, NativeAudio.SoundVolume(sound, 0.5f));
+            Assert.Equal(1, NativeAudio.SoundPan(sound, -1f));
+            Assert.Equal(1, NativeAudio.SoundPitch(sound, 11025));
+
+            var channel = NativeAudio.PlaySound(sound);
+            Assert.NotEqual(0, channel);
+            Assert.Equal(1, NativeAudio.ChannelPlaying(channel));
+            var token = NativeAudio.ChannelToken(channel);
+            Assert.Equal(127, Fmod375.FSOUND_GetVolume(token));
+            Assert.Equal(0, Fmod375.FSOUND_GetPan(token));
+            Assert.Equal(11025, Fmod375.FSOUND_GetFrequency(token));
+
+            Assert.Equal(1, NativeAudio.ChannelVolume(channel, 0.5f));
+            Assert.Equal(127, Fmod375.FSOUND_GetVolume(token));
+            Assert.Equal(1, NativeAudio.ChannelPan(channel, 1f));
+            Assert.Equal(255, Fmod375.FSOUND_GetPan(token));
+            Assert.Equal(1, NativeAudio.ChannelPitch(channel, 22050));
+            Assert.Equal(22050, Fmod375.FSOUND_GetFrequency(token));
+
+            Assert.Equal(1, NativeAudio.PauseChannel(channel));
+            Assert.Equal(1, Fmod375.FSOUND_GetPaused(token));
+            Assert.Equal(1, NativeAudio.ResumeChannel(channel));
+            Assert.Equal(0, Fmod375.FSOUND_GetPaused(token));
+
+            Assert.Equal(1, NativeAudio.StopChannel(channel));
+            Assert.Equal(0, NativeAudio.ChannelPlaying(channel));
+            Assert.Equal(1, NativeAudio.FreeSound(sound));
+            Assert.Equal(1, NativeAudio.FreeSound(sound3d));
+        }
+        finally
+        {
+            Fmod375.FSOUND_Close();
+            NativeAudio.ResetChannelsForTesting();
+        }
+    }
+
     [Theory]
     [InlineData("theme.mid")]
     [InlineData("theme.xm")]
     [InlineData("theme.flac")]
-    public void Play_music_returns_zero_for_names_fmod_would_open_as_modules(string file)
+    public void Play_music_returns_zero_for_missing_files(string file)
     {
+        if (!ParityTests.FmodCoreAvailable()) return;
         NativeAudio.ResetChannelsForTesting();
-        Assert.Equal(0, NativeAudio.PlayMusic(Path.Combine(Path.GetTempPath(), "blitzcs-missing-" + Guid.NewGuid() + "-" + file)));
+        Fmod375.FSOUND_SetOutput(Fmod375.OutputNoSound);
+        try
+        {
+            Assert.Equal(0, NativeAudio.PlayMusic(Path.Combine(Path.GetTempPath(), "blitzcs-missing-" + Guid.NewGuid() + "-" + file)));
+        }
+        finally
+        {
+            Fmod375.FSOUND_Close();
+            NativeAudio.ResetChannelsForTesting();
+        }
+    }
+
+    [Fact]
+    public void Play_music_loads_modules_and_ignores_pitch_and_pan()
+    {
+        if (!ParityTests.FmodCoreAvailable()) return;
+        var path = Path.Combine(Path.GetTempPath(), "blitzcs-" + Guid.NewGuid() + ".song");
+        File.Copy(Fixture("song.mod"), path, overwrite: true);
+        NativeAudio.ResetChannelsForTesting();
+        Fmod375.FSOUND_SetOutput(Fmod375.OutputNoSound);
+        try
+        {
+            var channel = NativeAudio.PlayMusic(path);
+            Assert.NotEqual(0, channel);
+            Assert.Equal(1, NativeAudio.ChannelPlaying(channel));
+            Assert.Equal(1, NativeAudio.ChannelPitch(channel, 11025));
+            Assert.Equal(1, NativeAudio.ChannelPan(channel, -1f));
+            Assert.Equal(1, NativeAudio.ChannelVolume(channel, 0.5f));
+            Assert.Equal(1, NativeAudio.PauseChannel(channel));
+            Assert.Equal(1, NativeAudio.ResumeChannel(channel));
+            Assert.Equal(1, NativeAudio.StopChannel(channel));
+            Assert.Equal(0, NativeAudio.ChannelPlaying(channel));
+        }
+        finally
+        {
+            Fmod375.FSOUND_Close();
+            NativeAudio.ResetChannelsForTesting();
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Play_music_returns_zero_for_a_file_that_is_neither_stream_nor_module()
+    {
+        if (!ParityTests.FmodCoreAvailable()) return;
+        var path = Path.Combine(Path.GetTempPath(), "blitzcs-" + Guid.NewGuid() + ".mid");
+        File.WriteAllBytes(path, new byte[2000]);
+        NativeAudio.ResetChannelsForTesting();
+        Fmod375.FSOUND_SetOutput(Fmod375.OutputNoSound);
+        try { Assert.Equal(0, NativeAudio.PlayMusic(path)); }
+        finally
+        {
+            Fmod375.FSOUND_Close();
+            NativeAudio.ResetChannelsForTesting();
+            File.Delete(path);
+        }
     }
 
     [Fact]
     public void Play_music_streams_and_restarts_the_cached_channel_for_the_same_name()
     {
-        var path = PlaybackFunctionalTests.WriteWave(new short[8000], channels: 1, sampleRate: 8000);
-        var previous = Environment.GetEnvironmentVariable("SDL_AUDIO_DRIVER");
-        Environment.SetEnvironmentVariable("SDL_AUDIO_DRIVER", "dummy");
+        if (!ParityTests.FmodCoreAvailable()) return;
+        var path = Fixture("tone.ogg");
         NativeAudio.ResetChannelsForTesting();
+        Fmod375.FSOUND_SetOutput(Fmod375.OutputNoSound);
         try
         {
             var first = NativeAudio.PlayMusic(path);
             Assert.NotEqual(0, first);
             Assert.Equal(1, NativeAudio.ChannelPlaying(first));
 
-            // StreamChannel::stop forgets the FSOUND channel, so the handle reports stopped.
             NativeAudio.StopChannel(first);
             Assert.Equal(0, NativeAudio.ChannelPlaying(first));
 
-            // gxAudio::playFile looks the lower-cased name up and restarts the same channel object.
             var again = NativeAudio.PlayMusic(path.ToUpperInvariant() == path ? path : path.ToLowerInvariant());
             Assert.Equal(first, again);
             Assert.Equal(1, NativeAudio.ChannelPlaying(first));
-            Assert.Equal(1, FSOUND.Statistics.Assets);
         }
         finally
         {
-            FSOUND.Close();
+            Fmod375.FSOUND_Close();
             NativeAudio.ResetChannelsForTesting();
-            Environment.SetEnvironmentVariable("SDL_AUDIO_DRIVER", previous);
-            File.Delete(path);
         }
     }
 }

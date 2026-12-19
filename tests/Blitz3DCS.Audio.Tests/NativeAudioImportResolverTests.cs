@@ -4,17 +4,18 @@ namespace Blitz3DCS.Audio.Tests;
 
 public sealed class NativeAudioImportResolverTests
 {
-    [Theory]
-    [InlineData("libSDL3.so.0", "SDL3.dll")]
-    [InlineData("libsndfile.so.1", "sndfile.dll")]
-    public void Windows_imports_resolve_to_official_runtime_names(string importName, string expectedFileName)
+    [Fact]
+    public void Windows_imports_resolve_to_fmodcore_dll()
     {
-        Assert.Equal(expectedFileName, NativeAudioImportResolver.WindowsFileName(importName));
+        Assert.Equal("fmodcore.dll", NativeAudioImportResolver.WindowsFileName("fmodcore"));
     }
 
-    [Fact]
-    public void Unknown_imports_are_left_to_the_platform_loader()
+    [Theory]
+    [InlineData("unrelated-native.dll")]
+    [InlineData("libsndfile.so.1")]
+    [InlineData("libSDL3.so.0")]
+    public void Non_fmod_imports_are_left_to_the_platform_loader(string importName)
     {
-        Assert.Null(NativeAudioImportResolver.WindowsFileName("unrelated-native.dll"));
+        Assert.Null(NativeAudioImportResolver.WindowsFileName(importName));
     }
 }

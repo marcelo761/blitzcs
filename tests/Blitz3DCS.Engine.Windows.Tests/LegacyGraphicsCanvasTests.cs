@@ -66,14 +66,23 @@ public sealed class LegacyGraphicsCanvasTests
     }
 
     [CanvasSmokeFact]
-    public void Terrain_statistics_report_the_largest_terrain_built()
+    public void Terrain_statistics_report_the_largest_terrain_render()
     {
         WithDisplay(() =>
         {
-            var terrain = LegacyGraphics.CreateTerrain(4);
-            var surface = LegacyGraphics.GetSurface(terrain, 1);
-            Assert.Equal(LegacyGraphics.CountVertices(surface), (int)LegacyGraphics.Stats3D(1));
-            Assert.Equal(LegacyGraphics.CountTriangles(surface), (int)LegacyGraphics.Stats3D(2));
+            // TerrainRep::render refines per camera: a bumpy terrain splits beyond its two base triangles.
+            var terrain = LegacyGraphics.CreateTerrain(16);
+            for (var z = 0; z <= 16; z++)
+                for (var x = 0; x <= 16; x++)
+                    LegacyGraphics.ModifyTerrain(terrain, x, z, ((x * 7 + z * 13) % 5) / 5f);
+            var camera = LegacyGraphics.CreateCamera();
+            LegacyScene.PositionEntity(camera, 8, 6, -4);
+            LegacyScene.RotateEntity(camera, 45, 0, 0);
+            LegacyGraphics.RenderWorld();
+            var triangles = LegacyGraphics.TrisRendered();
+            Assert.True(triangles > 2, $"rendered {triangles} triangles");
+            Assert.True(LegacyGraphics.Stats3D(2) >= triangles);
+            Assert.True(LegacyGraphics.Stats3D(1) >= 4);
             LegacyGraphics.UpdateWorld();
             Assert.Equal(0f, LegacyGraphics.Stats3D(0));
         });

@@ -1,0 +1,100 @@
+FSOUND_Sample_Load -> null err=2
+FSOUND_SetOutput -> 1 err=2
+FSOUND_Init -> 1 err=0
+FSOUND_Sample_Get -> null err=0
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_Sample_Get -> ptr err=0
+FSOUND_Sample_Get -> null err=0
+FSOUND_Sample_Get -> null err=14
+FSOUND_Sample_GetName -> "" err=0
+FSOUND_Sample_GetLength -> 22050 err=0
+FSOUND_Sample_GetMode -> 305 err=0
+FSOUND_Sample_GetDefaults -> 1 err=0 &f=22050 &v=255 &p=128 &r=255
+FSOUND_Sample_GetDefaultsEx -> 1 err=0 &f=22050 &v=255 &p=128 &r=255 &vf=0 &vv=0 &vp=0
+FSOUND_Sample_GetLoopPoints -> 1 err=0 &ls=0 &le=22049
+FSOUND_Sample_GetMinMaxDistance -> 1 err=0 &mn=1 &mx=1e+06
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_Sample_Get -> ptr err=0
+FSOUND_Sample_GetName -> "" err=0
+FSOUND_Sample_GetLength -> 22050 err=0
+FSOUND_Sample_GetMode -> 337 err=0
+FSOUND_Sample_GetDefaults -> 1 err=0 &f=44100 &v=255 &p=-1 &r=255
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_Sample_Get -> ptr err=0
+FSOUND_Sample_GetMode -> 297 err=0
+FSOUND_Sample_GetLength -> 2000 err=0
+FSOUND_Sample_GetDefaults -> 1 err=0 &f=8000 &v=255 &p=128 &r=255
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_Sample_GetMode -> 305 err=0
+FSOUND_Sample_GetLength -> 2646 err=0
+FSOUND_Sample_GetDefaults -> 1 err=0 &f=22050 &v=255 &p=128 &r=255
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_Sample_GetMode -> 305 err=0
+FSOUND_Sample_GetLength -> 46080 err=0
+FSOUND_Sample_GetDefaults -> 1 err=0 &f=44100 &v=255 &p=128 &r=255
+FSOUND_Sample_Load -> null err=9
+FSOUND_Sample_Load -> null err=10
+FSOUND_Sample_Load -> null err=10
+FSOUND_Sample_Load -> null err=9
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_Sample_GetMode -> 65841 err=0
+FSOUND_Sample_GetLength -> 4410 err=0
+FSOUND_Sample_GetDefaults -> 1 err=0 &f=44100 &v=255 &p=128 &r=255
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_Sample_GetMode -> 306 err=0
+FSOUND_Sample_GetLoopPoints -> 1 err=0 &ls=0 &le=22049
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_Sample_GetMode -> 305 err=0
+FSOUND_Sample_Load -> null err=10
+FSOUND_Sample_GetLength -> 0 err=14
+FSOUND_Sample_SetDefaults -> 1 err=0
+FSOUND_Sample_GetDefaults -> 1 err=0 &f=11025 &v=128 &p=64 &r=10
+FSOUND_Sample_SetDefaults -> 1 err=0
+FSOUND_Sample_GetDefaults -> 1 err=0 &f=11025 &v=128 &p=64 &r=10
+FSOUND_Sample_SetDefaults -> 1 err=0
+FSOUND_Sample_GetDefaults -> 1 err=0 &f=11025 &v=255 &p=255 &r=255
+FSOUND_Sample_SetDefaultsEx -> 1 err=0
+FSOUND_Sample_GetDefaultsEx -> 1 err=0 &f=22050 &v=255 &p=128 &r=128 &vf=100 &vv=10 &vp=20
+FSOUND_Sample_SetMode -> 1 err=0
+FSOUND_Sample_GetMode -> 306 err=0
+FSOUND_Sample_SetMode -> 1 err=0
+FSOUND_Sample_GetMode -> 308 err=0
+FSOUND_Sample_SetMode -> 1 err=0
+FSOUND_Sample_GetMode -> 308 err=0
+FSOUND_Sample_SetMode -> 1 err=0
+FSOUND_Sample_GetMode -> 8500 err=0
+FSOUND_Sample_SetMode -> 1 err=0
+FSOUND_Sample_GetMode -> 305 err=0
+FSOUND_Sample_SetMode -> 1 err=0
+FSOUND_Sample_GetMode -> 305 err=0
+FSOUND_Sample_SetLoopPoints -> 1 err=0
+FSOUND_Sample_GetLoopPoints -> 1 err=0 &ls=100 &le=1000
+FSOUND_Sample_SetLoopPoints -> 0 err=14
+FSOUND_Sample_GetLoopPoints -> 1 err=0 &ls=100 &le=1000
+FSOUND_Sample_SetLoopPoints -> 1 err=0
+FSOUND_Sample_GetLoopPoints -> 1 err=0 &ls=0 &le=22049
+FSOUND_Sample_SetMinMaxDistance -> 1 err=0
+FSOUND_Sample_GetMinMaxDistance -> 1 err=0 &mn=2 &mx=50
+FSOUND_Sample_SetMinMaxDistance -> 0 err=14
+FSOUND_Sample_GetMinMaxDistance -> 1 err=0 &mn=2 &mx=50
+FSOUND_Sample_SetMaxPlaybacks -> 1 err=0
+FSOUND_Sample_SetMaxPlaybacks -> 1 err=0
+FSOUND_Sample_Alloc -> ptr err=0
+FSOUND_Sample_GetMode -> 297 err=0
+FSOUND_Sample_GetLength -> 1000 err=0
+FSOUND_Sample_GetName -> "" err=0
+FSOUND_Sample_GetDefaults -> 1 err=0 &f=44100 &v=255 &p=128 &r=255
+FSOUND_Sample_Alloc -> ptr err=0
+FSOUND_Sample_GetMode -> 329 err=0
+FSOUND_Sample_GetDefaults -> 1 err=0 &f=22050 &v=100 &p=0 &r=5
+FSOUND_Sample_Lock -> 1 err=0 &p1=nz &p2=0 &l1=100 &l2=0
+FSOUND_Sample_Lock -> 0 err=14 &q1=0 &q2=0 &m1=0 &m2=0
+FSOUND_Sample_Alloc -> null err=14
+FSOUND_Sample_Free -> void err=0
+FSOUND_Sample_Get -> null err=0
+FSOUND_Sample_GetLength -> 22050 err=0
+FSOUND_GetMaxSamples -> 512 err=0
+FSOUND_Close -> void err=0
+FSOUND_Sample_Get -> null err=2

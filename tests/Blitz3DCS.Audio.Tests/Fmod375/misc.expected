@@ -1,0 +1,116 @@
+FSOUND_DSP_GetSFXUnit -> null err=2
+FSOUND_SetOutput -> 1 err=2
+FSOUND_Init -> 1 err=0
+FSOUND_DSP_GetClearUnit -> ptr err=0
+FSOUND_DSP_GetSFXUnit -> ptr err=0
+FSOUND_DSP_GetMusicUnit -> ptr err=0
+FSOUND_DSP_GetFFTUnit -> ptr err=0
+FSOUND_DSP_GetClipAndCopyUnit -> ptr err=0
+FSOUND_DSP_GetSFXUnit -> ptr err=0
+FSOUND_DSP_GetPriority -> 100 err=0
+FSOUND_DSP_GetActive -> 1 err=0
+FSOUND_DSP_GetFFTUnit -> ptr err=0
+FSOUND_DSP_GetPriority -> 900 err=0
+FSOUND_DSP_GetActive -> 0 err=0
+FSOUND_DSP_GetSpectrum -> ptr err=0
+FSOUND_DSP_SetActive -> void err=0
+FSOUND_DSP_GetSpectrum -> ptr err=0
+FSOUND_DSP_SetActive -> void err=0
+FSOUND_DSP_GetClearUnit -> ptr err=0
+FSOUND_DSP_GetPriority -> 0 err=0
+FSOUND_DSP_GetMusicUnit -> ptr err=0
+FSOUND_DSP_GetPriority -> 200 err=0
+FSOUND_DSP_GetClipAndCopyUnit -> ptr err=0
+FSOUND_DSP_GetPriority -> 1000 err=0
+FSOUND_DSP_Create -> ptr err=0
+FSOUND_DSP_GetPriority -> 300 err=0
+FSOUND_DSP_GetActive -> 0 err=0
+FSOUND_DSP_SetPriority -> void err=0
+FSOUND_DSP_GetPriority -> 50 err=0
+FSOUND_DSP_SetActive -> void err=0
+FSOUND_DSP_GetActive -> 1 err=0
+FSOUND_DSP_SetPriority -> void err=0
+FSOUND_DSP_GetPriority -> 0 err=0
+FSOUND_DSP_SetPriority -> void err=0
+FSOUND_DSP_GetPriority -> 5000 err=0
+FSOUND_DSP_SetActive -> void err=0
+FSOUND_DSP_Free -> void err=0
+FSOUND_DSP_Free -> void err=0
+FSOUND_DSP_GetPriority -> -1 err=0
+FSOUND_DSP_GetActive -> 0 err=0
+FSOUND_DSP_MixBuffers -> 1 err=0 &dst=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 &src=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+FSOUND_DSP_ClearMixBuffer -> void err=0
+FSOUND_DSP_GetBufferLengthTotal -> 4096 err=0
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_Sample_GetMode -> 1073457 err=0
+FSOUND_Sample_Load -> ptr err=0
+FSOUND_FX_Enable -> -1 err=14
+FSOUND_PlaySoundEx -> 4096 err=0
+FSOUND_FX_Enable -> -1 err=14
+FSOUND_FX_Enable -> -1 err=14
+FSOUND_FX_Enable -> -1 err=14
+FSOUND_FX_Disable -> 1 err=0
+FSOUND_PlaySound -> 4097 err=0
+FSOUND_FX_Enable -> -1 err=14
+FSOUND_PlaySoundEx -> 4098 err=0
+FSOUND_FX_Enable -> -1 err=14
+FSOUND_FX_SetChorus -> 1 err=0
+FSOUND_FX_SetEcho -> 0 err=14
+FSOUND_FX_SetGargle -> 0 err=14
+FSOUND_FX_SetParamEQ -> 0 err=14
+FSOUND_Reverb_SetProperties -> 1 err=0 &rv=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+FSOUND_Reverb_GetProperties -> 1 err=0 &rv=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+FSOUND_Reverb_SetChannelProperties -> 1 err=0 &rc=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+FSOUND_Reverb_GetChannelProperties -> 1 err=0 &rc=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+FSOUND_GetDriverCaps -> 0 err=1 &caps=0
+FSOUND_3D_SetAttributes -> 1 err=0 &pos=0,0,0 &vel=0,0,0
+FSOUND_3D_GetAttributes -> 0 err=0 &pos=0,0,0 &vel=0,0,0
+FSOUND_3D_GetMinMaxDistance -> 1 err=0 &mn=1 &mx=1e+06
+FSOUND_3D_SetMinMaxDistance -> 1 err=0
+FSOUND_3D_GetMinMaxDistance -> 1 err=0 &mn=2 &mx=20
+FSOUND_3D_SetMinMaxDistance -> 0 err=14
+FSOUND_3D_SetMinMaxDistance -> 0 err=14
+FSOUND_3D_SetMinMaxDistance -> 1 err=0
+FSOUND_3D_Listener_GetAttributes -> void err=0 &lp=0,0,0 &lv=0,0,0 &fx=0 &fy=0 &fz=1 &tx=0 &ty=1 &tz=0
+FSOUND_3D_Listener_SetCurrent -> void err=0
+FSOUND_3D_Listener_SetCurrent -> void err=0
+FSOUND_3D_SetDistanceFactor -> void err=0
+FSOUND_3D_SetDopplerFactor -> void err=0
+FSOUND_3D_SetRolloffFactor -> void err=0
+FSOUND_Record_GetNumDrivers -> 1 err=0
+FSOUND_Record_GetDriverName -> "No Sound Driver" err=0
+FSOUND_Record_GetDriver -> -1 err=0
+FSOUND_Record_SetDriver -> 0 err=17
+FSOUND_Record_GetPosition -> 0 err=0
+FSOUND_Record_StartSample -> 0 err=17
+FSOUND_Record_Stop -> 1 err=0
+FSOUND_CD_GetNumTracks -> 0 err=19
+FSOUND_CD_GetTrack -> 0 err=19
+FSOUND_CD_GetPaused -> 0 err=19
+FSOUND_CD_GetVolume -> -1 err=19
+FSOUND_CD_GetTrackTime -> 0 err=19
+FSOUND_CD_GetTrackLength -> 0 err=19
+FSOUND_CD_Play -> 0 err=19
+FSOUND_CD_Stop -> 0 err=19
+FSOUND_CD_SetPaused -> 0 err=19
+FSOUND_CD_SetVolume -> 0 err=19
+FSOUND_CD_SetPlayMode -> void err=19
+FSOUND_CD_SetTrackTime -> 0 err=19
+FSOUND_GetCPUUsage -> 2.78232e-08 err=0
+FSOUND_GetMemoryStats -> void err=0 &cur=nz &max=nz
+FSOUND_Stream_Net_GetBufferProperties -> 1 err=0 &bs=64000 &pb=95 &rb=95
+FSOUND_Stream_Net_SetBufferProperties -> 1 err=0
+FSOUND_Stream_Net_GetBufferProperties -> 1 err=0 &bs=64000 &pb=95 &rb=95
+FSOUND_Stream_Net_SetBufferProperties -> 1 err=0
+FSOUND_Stream_Net_SetBufferProperties -> 0 err=14
+FSOUND_Stream_Net_SetTimeout -> 1 err=14
+FSOUND_Stream_Net_SetProxy -> 1 err=0
+FSOUND_Stream_Net_GetLastServerStatus -> null err=0
+FSOUND_GetOutputHandle -> null err=0
+FSOUND_File_SetCallbacks -> void err=0
+FSOUND_SetMemorySystem -> 0 err=1
+FSOUND_Close -> void err=0
+FSOUND_CD_GetNumTracks -> 0 err=2
+FSOUND_Record_GetNumDrivers -> 0 err=2
+FSOUND_SetMemorySystem -> 1 err=2
+FSOUND_3D_Listener_GetAttributes -> void err=0 &lp=0,0,0 &lv=0,0,0 &fx=0 &fy=0 &fz=1 &tx=0 &ty=1 &tz=0

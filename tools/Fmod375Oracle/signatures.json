@@ -1,0 +1,1828 @@
+{
+ "FMUSIC_FreeSong": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetBPM": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetGlobalVolume": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetMasterVolume": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetName": {
+  "ret": "const char *",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetNumChannels": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetNumInstruments": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetNumOrders": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetNumPatterns": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetNumSamples": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetOpenState": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetOrder": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetPattern": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetPatternLength": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "int orderno"
+  ],
+  "stdcallBytes": 8
+ },
+ "FMUSIC_GetPaused": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetRealChannel": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "int modchannel"
+  ],
+  "stdcallBytes": 8
+ },
+ "FMUSIC_GetRow": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetSample": {
+  "ret": "FSOUND_SAMPLE *",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "int sampno"
+  ],
+  "stdcallBytes": 8
+ },
+ "FMUSIC_GetSpeed": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetTime": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetType": {
+  "ret": "int",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_GetUserData": {
+  "ret": "void *",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_IsFinished": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_IsPlaying": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_LoadSong": {
+  "ret": "FMUSIC_MODULE *",
+  "params": [
+   "const char *name"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_LoadSongEx": {
+  "ret": "FMUSIC_MODULE *",
+  "params": [
+   "const char *name_or_data",
+   "int offset",
+   "int length",
+   "unsigned int mode",
+   "const int *samplelist",
+   "int samplelistnum"
+  ],
+  "stdcallBytes": 24
+ },
+ "FMUSIC_OptimizeChannels": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "int maxchannels",
+   "int minvolume"
+  ],
+  "stdcallBytes": 12
+ },
+ "FMUSIC_PlaySong": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_SetInstCallback": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "FMUSIC_CALLBACK callback",
+   "int instrument"
+  ],
+  "stdcallBytes": 12
+ },
+ "FMUSIC_SetLooping": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "signed char looping"
+  ],
+  "stdcallBytes": 8
+ },
+ "FMUSIC_SetMasterSpeed": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mode",
+   "float speed"
+  ],
+  "stdcallBytes": 8
+ },
+ "FMUSIC_SetMasterVolume": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "int volume"
+  ],
+  "stdcallBytes": 8
+ },
+ "FMUSIC_SetOrder": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "int order"
+  ],
+  "stdcallBytes": 8
+ },
+ "FMUSIC_SetOrderCallback": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "FMUSIC_CALLBACK callback",
+   "int orderstep"
+  ],
+  "stdcallBytes": 12
+ },
+ "FMUSIC_SetPanSeperation": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "float pansep"
+  ],
+  "stdcallBytes": 8
+ },
+ "FMUSIC_SetPaused": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "signed char pause"
+  ],
+  "stdcallBytes": 8
+ },
+ "FMUSIC_SetReverb": {
+  "ret": "signed char",
+  "params": [
+   "signed char reverb"
+  ],
+  "stdcallBytes": 4
+ },
+ "FMUSIC_SetRowCallback": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "FMUSIC_CALLBACK callback",
+   "int rowstep"
+  ],
+  "stdcallBytes": 12
+ },
+ "FMUSIC_SetSample": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "int sampno",
+   "FSOUND_SAMPLE *sptr"
+  ],
+  "stdcallBytes": 12
+ },
+ "FMUSIC_SetUserData": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "void *userdata"
+  ],
+  "stdcallBytes": 8
+ },
+ "FMUSIC_SetZxxCallback": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod",
+   "FMUSIC_CALLBACK callback"
+  ],
+  "stdcallBytes": 8
+ },
+ "FMUSIC_StopAllSongs": {
+  "ret": "void",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FMUSIC_StopSong": {
+  "ret": "signed char",
+  "params": [
+   "FMUSIC_MODULE *mod"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_3D_GetAttributes": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "float *pos",
+   "float *vel"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_3D_GetMinMaxDistance": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "float *min",
+   "float *max"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_3D_Listener_GetAttributes": {
+  "ret": "void",
+  "params": [
+   "float *pos",
+   "float *vel",
+   "float *fx",
+   "float *fy",
+   "float *fz",
+   "float *tx",
+   "float *ty",
+   "float *tz"
+  ],
+  "stdcallBytes": 32
+ },
+ "FSOUND_3D_Listener_SetAttributes": {
+  "ret": "void",
+  "params": [
+   "const float *pos",
+   "const float *vel",
+   "float fx",
+   "float fy",
+   "float fz",
+   "float tx",
+   "float ty",
+   "float tz"
+  ],
+  "stdcallBytes": 32
+ },
+ "FSOUND_3D_Listener_SetCurrent": {
+  "ret": "void",
+  "params": [
+   "int current",
+   "int numlisteners"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_3D_SetAttributes": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "const float *pos",
+   "const float *vel"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_3D_SetDistanceFactor": {
+  "ret": "void",
+  "params": [
+   "float scale"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_3D_SetDopplerFactor": {
+  "ret": "void",
+  "params": [
+   "float scale"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_3D_SetMinMaxDistance": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "float min",
+   "float max"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_3D_SetRolloffFactor": {
+  "ret": "void",
+  "params": [
+   "float scale"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_CD_Eject": {
+  "ret": "signed char",
+  "params": [
+   "char drive"
+  ],
+  "stdcallBytes": 4,
+  "undocumented": true
+ },
+ "FSOUND_CD_GetNumTracks": {
+  "ret": "int",
+  "params": [
+   "char drive"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_CD_GetPaused": {
+  "ret": "signed char",
+  "params": [
+   "char drive"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_CD_GetTrack": {
+  "ret": "int",
+  "params": [
+   "char drive"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_CD_GetTrackLength": {
+  "ret": "int",
+  "params": [
+   "char drive",
+   "int track"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_CD_GetTrackTime": {
+  "ret": "int",
+  "params": [
+   "char drive"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_CD_GetVolume": {
+  "ret": "int",
+  "params": [
+   "char drive"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_CD_OpenTray": {
+  "ret": "signed char",
+  "params": [
+   "char drive",
+   "signed char open"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_CD_Play": {
+  "ret": "signed char",
+  "params": [
+   "char drive",
+   "int track"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_CD_SetPaused": {
+  "ret": "signed char",
+  "params": [
+   "char drive",
+   "signed char paused"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_CD_SetPlayMode": {
+  "ret": "void",
+  "params": [
+   "char drive",
+   "signed char mode"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_CD_SetTrackTime": {
+  "ret": "signed char",
+  "params": [
+   "char drive",
+   "unsigned int ms"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_CD_SetVolume": {
+  "ret": "signed char",
+  "params": [
+   "char drive",
+   "int volume"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_CD_Stop": {
+  "ret": "signed char",
+  "params": [
+   "char drive"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Close": {
+  "ret": "void",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_DSP_ClearMixBuffer": {
+  "ret": "void",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_DSP_Create": {
+  "ret": "FSOUND_DSPUNIT *",
+  "params": [
+   "FSOUND_DSPCALLBACK callback",
+   "int priority",
+   "void *userdata"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_DSP_Free": {
+  "ret": "void",
+  "params": [
+   "FSOUND_DSPUNIT *unit"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_DSP_GetActive": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_DSPUNIT *unit"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_DSP_GetBufferLength": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_DSP_GetBufferLengthTotal": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_DSP_GetClearUnit": {
+  "ret": "FSOUND_DSPUNIT *",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_DSP_GetClipAndCopyUnit": {
+  "ret": "FSOUND_DSPUNIT *",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_DSP_GetFFTUnit": {
+  "ret": "FSOUND_DSPUNIT *",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_DSP_GetMusicUnit": {
+  "ret": "FSOUND_DSPUNIT *",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_DSP_GetPriority": {
+  "ret": "int",
+  "params": [
+   "FSOUND_DSPUNIT *unit"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_DSP_GetSFXUnit": {
+  "ret": "FSOUND_DSPUNIT *",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_DSP_GetSpectrum": {
+  "ret": "float *",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_DSP_MixBuffers": {
+  "ret": "signed char",
+  "params": [
+   "void *destbuffer",
+   "void *srcbuffer",
+   "int len",
+   "int freq",
+   "int vol",
+   "int pan",
+   "unsigned int mode"
+  ],
+  "stdcallBytes": 28
+ },
+ "FSOUND_DSP_SetActive": {
+  "ret": "void",
+  "params": [
+   "FSOUND_DSPUNIT *unit",
+   "signed char active"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_DSP_SetPriority": {
+  "ret": "void",
+  "params": [
+   "FSOUND_DSPUNIT *unit",
+   "int priority"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_FX_Disable": {
+  "ret": "signed char",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_FX_Enable": {
+  "ret": "int",
+  "params": [
+   "int channel",
+   "unsigned int fxtype"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_FX_SetChorus": {
+  "ret": "signed char",
+  "params": [
+   "int fxid",
+   "float WetDryMix",
+   "float Depth",
+   "float Feedback",
+   "float Frequency",
+   "int Waveform",
+   "float Delay",
+   "int Phase"
+  ],
+  "stdcallBytes": 32
+ },
+ "FSOUND_FX_SetCompressor": {
+  "ret": "signed char",
+  "params": [
+   "int fxid",
+   "float Gain",
+   "float Attack",
+   "float Release",
+   "float Threshold",
+   "float Ratio",
+   "float Predelay"
+  ],
+  "stdcallBytes": 28
+ },
+ "FSOUND_FX_SetDistortion": {
+  "ret": "signed char",
+  "params": [
+   "int fxid",
+   "float Gain",
+   "float Edge",
+   "float PostEQCenterFrequency",
+   "float PostEQBandwidth",
+   "float PreLowpassCutoff"
+  ],
+  "stdcallBytes": 24
+ },
+ "FSOUND_FX_SetEcho": {
+  "ret": "signed char",
+  "params": [
+   "int fxid",
+   "float WetDryMix",
+   "float Feedback",
+   "float LeftDelay",
+   "float RightDelay",
+   "int PanDelay"
+  ],
+  "stdcallBytes": 24
+ },
+ "FSOUND_FX_SetFlanger": {
+  "ret": "signed char",
+  "params": [
+   "int fxid",
+   "float WetDryMix",
+   "float Depth",
+   "float Feedback",
+   "float Frequency",
+   "int Waveform",
+   "float Delay",
+   "int Phase"
+  ],
+  "stdcallBytes": 32
+ },
+ "FSOUND_FX_SetGargle": {
+  "ret": "signed char",
+  "params": [
+   "int fxid",
+   "int RateHz",
+   "int WaveShape"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_FX_SetI3DL2Reverb": {
+  "ret": "signed char",
+  "params": [
+   "int fxid",
+   "int Room",
+   "int RoomHF",
+   "float RoomRolloffFactor",
+   "float DecayTime",
+   "float DecayHFRatio",
+   "int Reflections",
+   "float ReflectionsDelay",
+   "int Reverb",
+   "float ReverbDelay",
+   "float Diffusion",
+   "float Density",
+   "float HFReference"
+  ],
+  "stdcallBytes": 52
+ },
+ "FSOUND_FX_SetParamEQ": {
+  "ret": "signed char",
+  "params": [
+   "int fxid",
+   "float Center",
+   "float Bandwidth",
+   "float Gain"
+  ],
+  "stdcallBytes": 16
+ },
+ "FSOUND_FX_SetWavesReverb": {
+  "ret": "signed char",
+  "params": [
+   "int fxid",
+   "float InGain",
+   "float ReverbMix",
+   "float ReverbTime",
+   "float HighFreqRTRatio"
+  ],
+  "stdcallBytes": 20
+ },
+ "FSOUND_File_SetCallbacks": {
+  "ret": "void",
+  "params": [
+   "FSOUND_OPENCALLBACK useropen",
+   "FSOUND_CLOSECALLBACK userclose",
+   "FSOUND_READCALLBACK userread",
+   "FSOUND_SEEKCALLBACK userseek",
+   "FSOUND_TELLCALLBACK usertell"
+  ],
+  "stdcallBytes": 20
+ },
+ "FSOUND_GetAmplitude": {
+  "ret": "int",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetCPUUsage": {
+  "ret": "float",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetChannelsPlaying": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetCurrentLevels": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "float *l",
+   "float *r"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_GetCurrentPosition": {
+  "ret": "unsigned int",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetCurrentSample": {
+  "ret": "FSOUND_SAMPLE *",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetDriver": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetDriverCaps": {
+  "ret": "signed char",
+  "params": [
+   "int id",
+   "unsigned int *caps"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_GetDriverName": {
+  "ret": "const char *",
+  "params": [
+   "int id"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetError": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetFrequency": {
+  "ret": "int",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetLoopMode": {
+  "ret": "unsigned int",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetMaxChannels": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetMaxSamples": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetMemoryStats": {
+  "ret": "void",
+  "params": [
+   "unsigned int *currentalloced",
+   "unsigned int *maxalloced"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_GetMixer": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetMute": {
+  "ret": "signed char",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetNumDrivers": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetNumHWChannels": {
+  "ret": "signed char",
+  "params": [
+   "int *num2d",
+   "int *num3d",
+   "int *total"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_GetNumHardwareChannels": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0,
+  "undocumented": true
+ },
+ "FSOUND_GetNumSubChannels": {
+  "ret": "int",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetOutput": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetOutputHandle": {
+  "ret": "void *",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetOutputRate": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetPan": {
+  "ret": "int",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetPaused": {
+  "ret": "signed char",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetPriority": {
+  "ret": "int",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetReserved": {
+  "ret": "signed char",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetSFXMasterVolume": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetSpeakerMode": {
+  "ret": "unsigned int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetSubChannel": {
+  "ret": "int",
+  "params": [
+   "int channel",
+   "int subchannel"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_GetSurround": {
+  "ret": "signed char",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_GetVersion": {
+  "ret": "float",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_GetVolume": {
+  "ret": "int",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Init": {
+  "ret": "signed char",
+  "params": [
+   "int mixrate",
+   "int maxsoftwarechannels",
+   "unsigned int flags"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_IsPlaying": {
+  "ret": "signed char",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_PlaySound": {
+  "ret": "int",
+  "params": [
+   "int channel",
+   "FSOUND_SAMPLE *sptr"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_PlaySoundEx": {
+  "ret": "int",
+  "params": [
+   "int channel",
+   "FSOUND_SAMPLE *sptr",
+   "FSOUND_DSPUNIT *dsp",
+   "signed char startpaused"
+  ],
+  "stdcallBytes": 16
+ },
+ "FSOUND_Record_GetDriver": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_Record_GetDriverName": {
+  "ret": "const char *",
+  "params": [
+   "int id"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Record_GetNumDrivers": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_Record_GetPosition": {
+  "ret": "int",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_Record_SetDriver": {
+  "ret": "signed char",
+  "params": [
+   "int outputtype"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Record_StartSample": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "signed char loop"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Record_Stop": {
+  "ret": "signed char",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_Reverb_GetChannelProperties": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "FSOUND_REVERB_CHANNELPROPERTIES *prop"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Reverb_GetProperties": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_REVERB_PROPERTIES *prop"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Reverb_SetChannelProperties": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "const FSOUND_REVERB_CHANNELPROPERTIES *prop"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Reverb_SetProperties": {
+  "ret": "signed char",
+  "params": [
+   "const FSOUND_REVERB_PROPERTIES *prop"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Sample_Alloc": {
+  "ret": "FSOUND_SAMPLE *",
+  "params": [
+   "int index",
+   "int length",
+   "unsigned int mode",
+   "int deffreq",
+   "int defvol",
+   "int defpan",
+   "int defpri"
+  ],
+  "stdcallBytes": 28
+ },
+ "FSOUND_Sample_Free": {
+  "ret": "void",
+  "params": [
+   "FSOUND_SAMPLE *sptr"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Sample_Get": {
+  "ret": "FSOUND_SAMPLE *",
+  "params": [
+   "int sampno"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Sample_GetDefaults": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "int *deffreq",
+   "int *defvol",
+   "int *defpan",
+   "int *defpri"
+  ],
+  "stdcallBytes": 20
+ },
+ "FSOUND_Sample_GetDefaultsEx": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "int *deffreq",
+   "int *defvol",
+   "int *defpan",
+   "int *defpri",
+   "int *varfreq",
+   "int *varvol",
+   "int *varpan"
+  ],
+  "stdcallBytes": 32
+ },
+ "FSOUND_Sample_GetLength": {
+  "ret": "unsigned int",
+  "params": [
+   "FSOUND_SAMPLE *sptr"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Sample_GetLoopPoints": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "int *loopstart",
+   "int *loopend"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Sample_GetMinMaxDistance": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "float *min",
+   "float *max"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Sample_GetMode": {
+  "ret": "unsigned int",
+  "params": [
+   "FSOUND_SAMPLE *sptr"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Sample_GetName": {
+  "ret": "const char *",
+  "params": [
+   "FSOUND_SAMPLE *sptr"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Sample_Load": {
+  "ret": "FSOUND_SAMPLE *",
+  "params": [
+   "int index",
+   "const char *name_or_data",
+   "unsigned int mode",
+   "int offset",
+   "int length"
+  ],
+  "stdcallBytes": 20
+ },
+ "FSOUND_Sample_Lock": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "int offset",
+   "int length",
+   "void **ptr1",
+   "void **ptr2",
+   "unsigned int *len1",
+   "unsigned int *len2"
+  ],
+  "stdcallBytes": 28
+ },
+ "FSOUND_Sample_SetDefaults": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "int deffreq",
+   "int defvol",
+   "int defpan",
+   "int defpri"
+  ],
+  "stdcallBytes": 20
+ },
+ "FSOUND_Sample_SetDefaultsEx": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "int deffreq",
+   "int defvol",
+   "int defpan",
+   "int defpri",
+   "int varfreq",
+   "int varvol",
+   "int varpan"
+  ],
+  "stdcallBytes": 32
+ },
+ "FSOUND_Sample_SetLoopPoints": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "int loopstart",
+   "int loopend"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Sample_SetMaxPlaybacks": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "int max"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Sample_SetMinMaxDistance": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "float min",
+   "float max"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Sample_SetMode": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "unsigned int mode"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Sample_Unlock": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "void *ptr1",
+   "void *ptr2",
+   "unsigned int len1",
+   "unsigned int len2"
+  ],
+  "stdcallBytes": 20
+ },
+ "FSOUND_Sample_Upload": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SAMPLE *sptr",
+   "void *srcdata",
+   "unsigned int mode"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_SetBufferSize": {
+  "ret": "signed char",
+  "params": [
+   "int len_ms"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_SetCurrentPosition": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "unsigned int offset"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_SetDriver": {
+  "ret": "signed char",
+  "params": [
+   "int driver"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_SetFrequency": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "int freq"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_SetFrequencyEx": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "int freq"
+  ],
+  "stdcallBytes": 8,
+  "undocumented": true
+ },
+ "FSOUND_SetHWND": {
+  "ret": "signed char",
+  "params": [
+   "void *hwnd"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_SetLoopMode": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "unsigned int loopmode"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_SetMaxHardwareChannels": {
+  "ret": "signed char",
+  "params": [
+   "int max"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_SetMemorySystem": {
+  "ret": "signed char",
+  "params": [
+   "void *pool",
+   "int poollen",
+   "FSOUND_ALLOCCALLBACK useralloc",
+   "FSOUND_REALLOCCALLBACK userrealloc",
+   "FSOUND_FREECALLBACK userfree"
+  ],
+  "stdcallBytes": 20
+ },
+ "FSOUND_SetMinHardwareChannels": {
+  "ret": "signed char",
+  "params": [
+   "int min"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_SetMixer": {
+  "ret": "signed char",
+  "params": [
+   "int mixer"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_SetMute": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "signed char mute"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_SetOutput": {
+  "ret": "signed char",
+  "params": [
+   "int outputtype"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_SetPan": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "int pan"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_SetPanSeperation": {
+  "ret": "void",
+  "params": [
+   "float pansep"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_SetPaused": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "signed char paused"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_SetPriority": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "int priority"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_SetReserved": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "signed char reserved"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_SetSFXMasterVolume": {
+  "ret": "void",
+  "params": [
+   "int volume"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_SetSpeakerMode": {
+  "ret": "void",
+  "params": [
+   "unsigned int speakermode"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_SetSurround": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "signed char surround"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_SetVolume": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "int vol"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_SetVolumeAbsolute": {
+  "ret": "signed char",
+  "params": [
+   "int channel",
+   "int vol"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_StopSound": {
+  "ret": "signed char",
+  "params": [
+   "int channel"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_AddSyncPoint": {
+  "ret": "FSOUND_SYNCPOINT *",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "unsigned int pcmoffset",
+   "const char *name"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Stream_Close": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_Create": {
+  "ret": "FSOUND_STREAM *",
+  "params": [
+   "FSOUND_STREAMCALLBACK callback",
+   "int length",
+   "unsigned int mode",
+   "int samplerate",
+   "void *userdata"
+  ],
+  "stdcallBytes": 20
+ },
+ "FSOUND_Stream_CreateDSP": {
+  "ret": "FSOUND_DSPUNIT *",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "FSOUND_DSPCALLBACK callback",
+   "int priority",
+   "void *userdata"
+  ],
+  "stdcallBytes": 16
+ },
+ "FSOUND_Stream_DeleteSyncPoint": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_SYNCPOINT *point"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_FindTagField": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "int type",
+   "const char *name",
+   "void **value",
+   "int *length"
+  ],
+  "stdcallBytes": 20
+ },
+ "FSOUND_Stream_GetLength": {
+  "ret": "int",
+  "params": [
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_GetLengthMs": {
+  "ret": "int",
+  "params": [
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_GetMode": {
+  "ret": "unsigned int",
+  "params": [
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_GetNumSubStreams": {
+  "ret": "int",
+  "params": [
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_GetNumSyncPoints": {
+  "ret": "int",
+  "params": [
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_GetNumTagFields": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "int *num"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Stream_GetOpenState": {
+  "ret": "int",
+  "params": [
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_GetPosition": {
+  "ret": "unsigned int",
+  "params": [
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_GetSample": {
+  "ret": "FSOUND_SAMPLE *",
+  "params": [
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_GetSyncPoint": {
+  "ret": "FSOUND_SYNCPOINT *",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "int index"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Stream_GetSyncPointInfo": {
+  "ret": "char *",
+  "params": [
+   "FSOUND_SYNCPOINT *point",
+   "unsigned int *pcmoffset"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Stream_GetTagField": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "int num",
+   "int *type",
+   "char **name",
+   "void **value",
+   "int *length"
+  ],
+  "stdcallBytes": 24
+ },
+ "FSOUND_Stream_GetTime": {
+  "ret": "int",
+  "params": [
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_Net_GetBufferProperties": {
+  "ret": "signed char",
+  "params": [
+   "int *buffersize",
+   "int *prebuffer_percent",
+   "int *rebuffer_percent"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Stream_Net_GetLastServerStatus": {
+  "ret": "char *",
+  "params": [],
+  "stdcallBytes": 0
+ },
+ "FSOUND_Stream_Net_GetStatus": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "int *status",
+   "int *bufferpercentused",
+   "int *bitrate",
+   "unsigned int *flags"
+  ],
+  "stdcallBytes": 20
+ },
+ "FSOUND_Stream_Net_SetBufferProperties": {
+  "ret": "signed char",
+  "params": [
+   "int buffersize",
+   "int prebuffer_percent",
+   "int rebuffer_percent"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Stream_Net_SetMetadataCallback": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "FSOUND_METADATACALLBACK callback",
+   "void *userdata"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Stream_Net_SetNetDataCallback": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "void *callback"
+  ],
+  "stdcallBytes": 8,
+  "undocumented": true
+ },
+ "FSOUND_Stream_Net_SetProxy": {
+  "ret": "signed char",
+  "params": [
+   "const char *proxy"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_Net_SetTimeout": {
+  "ret": "signed char",
+  "params": [
+   "int timeout"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_Open": {
+  "ret": "FSOUND_STREAM *",
+  "params": [
+   "const char *name_or_data",
+   "unsigned int mode",
+   "int offset",
+   "int length"
+  ],
+  "stdcallBytes": 16
+ },
+ "FSOUND_Stream_Play": {
+  "ret": "int",
+  "params": [
+   "int channel",
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Stream_PlayEx": {
+  "ret": "int",
+  "params": [
+   "int channel",
+   "FSOUND_STREAM *stream",
+   "FSOUND_DSPUNIT *dsp",
+   "signed char startpaused"
+  ],
+  "stdcallBytes": 16
+ },
+ "FSOUND_Stream_SetBufferSize": {
+  "ret": "signed char",
+  "params": [
+   "int ms"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Stream_SetEndCallback": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "FSOUND_STREAMCALLBACK callback",
+   "void *userdata"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Stream_SetLoopCount": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "int count"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Stream_SetLoopPoints": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "unsigned int loopstartpcm",
+   "unsigned int loopendpcm"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Stream_SetMode": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "unsigned int mode"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Stream_SetPCM": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "int pcm"
+  ],
+  "stdcallBytes": 8,
+  "undocumented": true
+ },
+ "FSOUND_Stream_SetPosition": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "unsigned int position"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Stream_SetSubStream": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "int index"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Stream_SetSubStreamSentence": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "const int *sentencelist",
+   "int numitems"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Stream_SetSyncCallback": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "FSOUND_STREAMCALLBACK callback",
+   "void *userdata"
+  ],
+  "stdcallBytes": 12
+ },
+ "FSOUND_Stream_SetTime": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream",
+   "int ms"
+  ],
+  "stdcallBytes": 8
+ },
+ "FSOUND_Stream_Stop": {
+  "ret": "signed char",
+  "params": [
+   "FSOUND_STREAM *stream"
+  ],
+  "stdcallBytes": 4
+ },
+ "FSOUND_Update": {
+  "ret": "void",
+  "params": [],
+  "stdcallBytes": 0
+ }
+}

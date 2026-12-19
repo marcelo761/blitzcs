@@ -46,7 +46,9 @@ public static partial class LegacyGraphics
             if (independent)
             {
                 AddMesh(sourceIds[index], copyIds[index]);
-                Md2Models.Add(copyIds[index], animation!.Copy());
+                var copiedAnimation = animation!.Copy();
+                Md2Models.Add(copyIds[index], copiedAnimation);
+                copiedAnimation.Write(GetSurface(copyIds[index], 1), VertexCoords, VertexNormal);
             }
             else copiedMesh.Geometry.References++;
             CopySpriteState(sourceIds[index], copyIds[index]);

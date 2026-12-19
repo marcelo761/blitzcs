@@ -18,8 +18,7 @@ public static partial class LegacyGraphics
         int mesh = CreateMesh(parent);
         try
         {
-            animation.Build(CreateSurface(mesh), AddVertex, AddTriangle);
-            UpdateNormals(mesh);
+            animation.Build(CreateSurface(mesh), AddVertex, AddTriangle, VertexNormal);
             Md2Models.Add(mesh, animation);
             return mesh;
         }
@@ -30,22 +29,24 @@ public static partial class LegacyGraphics
     {
         var animation = Md2Models[entity];
         animation.Start(mode, speed, first, last, transition);
-        animation.Write(GetSurface(entity, 1), VertexCoords);
-        UpdateNormals(entity);
+        animation.Write(GetSurface(entity, 1), VertexCoords, VertexNormal);
     }
 
     public static int MD2AnimLength(int entity) => Md2Models[entity].Length;
     public static float MD2AnimTime(int entity) => Md2Models[entity].Time;
     public static int MD2Animating(int entity) => Md2Models[entity].Playing ? 1 : 0;
 
-    private static void UpdateMd2(float elapsed)
+    // World::update animates enabled entities only.
+    private static void UpdateMd2(SceneGraph scene, float elapsed)
     {
         foreach (var (entity, animation) in Md2Models)
         {
-            if (!animation.Playing) continue;
+            if (!animation.Playing || !scene.IsVisibleInHierarchy(entity)) continue;
             animation.Advance(elapsed);
-            animation.Write(GetSurface(entity, 1), VertexCoords);
-            UpdateNormals(entity);
+            animation.Write(GetSurface(entity, 1), VertexCoords, VertexNormal);
         }
     }
+
+    /// <summary>An MD2 model has no Object::collide of its own, so polygon picks and collisions pass through it.</summary>
+    private static bool IsMd2(MeshEntity mesh) => Md2Models.Count != 0 && Md2Models.ContainsKey(mesh.Entity);
 }

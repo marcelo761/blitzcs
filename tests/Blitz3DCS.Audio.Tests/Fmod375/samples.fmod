@@ -1,0 +1,103 @@
+# Samples: loading, slots, defaults, modes and loop points.
+FSOUND_Sample_Load -1 "fixtures/tone22k-mono16.wav" 0 0 0
+FSOUND_SetOutput 13
+FSOUND_Init 44100 32 0
+FSOUND_Sample_Get 0
+$a = FSOUND_Sample_Load -1 "fixtures/tone22k-mono16.wav" 0 0 0
+FSOUND_Sample_Get 0
+FSOUND_Sample_Get 1
+# FSOUND_Sample_Get 256 (= GetMaxSamples) reads past the end of 3.75's sample table: it returns a stray
+# pointer and FSOUND_Sample_GetLength on it crashes the process (measured). Not covered: undefined behaviour.
+FSOUND_Sample_Get -1
+FSOUND_Sample_GetName $a
+FSOUND_Sample_GetLength $a
+FSOUND_Sample_GetMode $a
+FSOUND_Sample_GetDefaults $a &f:i1 &v:i1 &p:i1 &r:i1
+FSOUND_Sample_GetDefaultsEx $a &f:i1 &v:i1 &p:i1 &r:i1 &vf:i1 &vv:i1 &vp:i1
+FSOUND_Sample_GetLoopPoints $a &ls:i1 &le:i1
+FSOUND_Sample_GetMinMaxDistance $a &mn:f1 &mx:f1
+$b = FSOUND_Sample_Load 5 "fixtures/tone44k-stereo16.wav" 0 0 0
+FSOUND_Sample_Get 5
+FSOUND_Sample_GetName $b
+FSOUND_Sample_GetLength $b
+FSOUND_Sample_GetMode $b
+FSOUND_Sample_GetDefaults $b &f:i1 &v:i1 &p:i1 &r:i1
+$c = FSOUND_Sample_Load -1 "fixtures/tone8k-mono8.wav" 0 0 0
+FSOUND_Sample_Get 1
+FSOUND_Sample_GetMode $c
+FSOUND_Sample_GetLength $c
+FSOUND_Sample_GetDefaults $c &f:i1 &v:i1 &p:i1 &r:i1
+$d = FSOUND_Sample_Load -1 "fixtures/tone.ogg" 0 0 0
+FSOUND_Sample_GetMode $d
+FSOUND_Sample_GetLength $d
+FSOUND_Sample_GetDefaults $d &f:i1 &v:i1 &p:i1 &r:i1
+$e = FSOUND_Sample_Load -1 "fixtures/tone.mp3" 0 0 0
+FSOUND_Sample_GetMode $e
+FSOUND_Sample_GetLength $e
+FSOUND_Sample_GetDefaults $e &f:i1 &v:i1 &p:i1 &r:i1
+FSOUND_Sample_Load -1 "fixtures/missing.wav" 0 0 0
+FSOUND_Sample_Load -1 "fixtures/song.mod" 0 0 0
+FSOUND_Sample_Load -1 "fixtures/song.mid" 0 0 0
+FSOUND_Sample_Load -1 "" 0 0 0
+FSOUND_Sample_Load 300 "fixtures/tone22k-mono16.wav" 0 0 0
+FSOUND_Sample_Load -2 "fixtures/tone22k-mono16.wav" 0 0 0
+$r = FSOUND_Sample_Load -1 "fixtures/tone.raw" 0x10010 0 0
+FSOUND_Sample_GetMode $r
+FSOUND_Sample_GetLength $r
+FSOUND_Sample_GetDefaults $r &f:i1 &v:i1 &p:i1 &r:i1
+$m = FSOUND_Sample_Load -1 "fixtures/tone22k-mono16.wav" 2 0 0
+FSOUND_Sample_GetMode $m
+FSOUND_Sample_GetLoopPoints $m &ls:i1 &le:i1
+$h = FSOUND_Sample_Load -1 "fixtures/tone22k-mono16.wav" 0x1000 0 0
+FSOUND_Sample_GetMode $h
+$o = FSOUND_Sample_Load -1 "fixtures/tone22k-mono16.wav" 0 1000 2000
+FSOUND_Sample_GetLength $o
+FSOUND_Sample_SetDefaults $a 11025 128 64 10
+FSOUND_Sample_GetDefaults $a &f:i1 &v:i1 &p:i1 &r:i1
+FSOUND_Sample_SetDefaults $a -1 -1 -1 -1
+FSOUND_Sample_GetDefaults $a &f:i1 &v:i1 &p:i1 &r:i1
+FSOUND_Sample_SetDefaults $a 0 300 300 300
+FSOUND_Sample_GetDefaults $a &f:i1 &v:i1 &p:i1 &r:i1
+FSOUND_Sample_SetDefaultsEx $a 22050 255 128 128 100 10 20
+FSOUND_Sample_GetDefaultsEx $a &f:i1 &v:i1 &p:i1 &r:i1 &vf:i1 &vv:i1 &vp:i1
+FSOUND_Sample_SetMode $a 2
+FSOUND_Sample_GetMode $a
+FSOUND_Sample_SetMode $a 4
+FSOUND_Sample_GetMode $a
+FSOUND_Sample_SetMode $a 0x1000
+FSOUND_Sample_GetMode $a
+FSOUND_Sample_SetMode $a 0x2000
+FSOUND_Sample_GetMode $a
+FSOUND_Sample_SetMode $a 1
+FSOUND_Sample_GetMode $a
+FSOUND_Sample_SetMode $a 0x40
+FSOUND_Sample_GetMode $a
+FSOUND_Sample_SetLoopPoints $a 100 1000
+FSOUND_Sample_GetLoopPoints $a &ls:i1 &le:i1
+FSOUND_Sample_SetLoopPoints $a 1000 100
+FSOUND_Sample_GetLoopPoints $a &ls:i1 &le:i1
+FSOUND_Sample_SetLoopPoints $a 0 99999
+FSOUND_Sample_GetLoopPoints $a &ls:i1 &le:i1
+FSOUND_Sample_SetMinMaxDistance $a 2.0f 50.0f
+FSOUND_Sample_GetMinMaxDistance $a &mn:f1 &mx:f1
+FSOUND_Sample_SetMinMaxDistance $a 50.0f 2.0f
+FSOUND_Sample_GetMinMaxDistance $a &mn:f1 &mx:f1
+FSOUND_Sample_SetMaxPlaybacks $a 2
+FSOUND_Sample_SetMaxPlaybacks $a 0
+$x = FSOUND_Sample_Alloc -1 1000 0 44100 255 128 255
+FSOUND_Sample_GetMode $x
+FSOUND_Sample_GetLength $x
+FSOUND_Sample_GetName $x
+FSOUND_Sample_GetDefaults $x &f:i1 &v:i1 &p:i1 &r:i1
+$y = FSOUND_Sample_Alloc -1 1000 0x48 22050 100 0 5
+FSOUND_Sample_GetMode $y
+FSOUND_Sample_GetDefaults $y &f:i1 &v:i1 &p:i1 &r:i1
+FSOUND_Sample_Lock $x 0 100 &p1:p1 &p2:p1 &l1:u1 &l2:u1
+FSOUND_Sample_Lock $x 1900 200 &q1:p1 &q2:p1 &m1:u1 &m2:u1
+FSOUND_Sample_Alloc -1 0 0 44100 255 128 255
+FSOUND_Sample_Free $b
+FSOUND_Sample_Get 5
+FSOUND_Sample_GetLength $a
+FSOUND_GetMaxSamples
+FSOUND_Close
+FSOUND_Sample_Get 0

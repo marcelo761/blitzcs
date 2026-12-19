@@ -1,0 +1,117 @@
+# DSP units, FX, reverb, recording, CD and 3D on the no-sound output.
+FSOUND_DSP_GetSFXUnit
+FSOUND_SetOutput 13
+FSOUND_Init 44100 8 0
+~FSOUND_DSP_GetClearUnit
+~FSOUND_DSP_GetSFXUnit
+~FSOUND_DSP_GetMusicUnit
+~FSOUND_DSP_GetFFTUnit
+~FSOUND_DSP_GetClipAndCopyUnit
+$sfx = FSOUND_DSP_GetSFXUnit
+FSOUND_DSP_GetPriority $sfx
+FSOUND_DSP_GetActive $sfx
+$fft = FSOUND_DSP_GetFFTUnit
+FSOUND_DSP_GetPriority $fft
+FSOUND_DSP_GetActive $fft
+FSOUND_DSP_GetSpectrum
+FSOUND_DSP_SetActive $fft 1
+~FSOUND_DSP_GetSpectrum
+FSOUND_DSP_SetActive $fft 0
+$clr = FSOUND_DSP_GetClearUnit
+FSOUND_DSP_GetPriority $clr
+$mus = FSOUND_DSP_GetMusicUnit
+FSOUND_DSP_GetPriority $mus
+$cc = FSOUND_DSP_GetClipAndCopyUnit
+FSOUND_DSP_GetPriority $cc
+$u = FSOUND_DSP_Create 0 300 0
+FSOUND_DSP_GetPriority $u
+FSOUND_DSP_GetActive $u
+FSOUND_DSP_SetPriority $u 50
+FSOUND_DSP_GetPriority $u
+FSOUND_DSP_SetActive $u 1
+FSOUND_DSP_GetActive $u
+FSOUND_DSP_SetPriority $u -5
+FSOUND_DSP_GetPriority $u
+FSOUND_DSP_SetPriority $u 5000
+FSOUND_DSP_GetPriority $u
+FSOUND_DSP_SetActive $u 0
+FSOUND_DSP_Free $u
+FSOUND_DSP_Free 0
+FSOUND_DSP_GetPriority 0
+FSOUND_DSP_GetActive 0
+FSOUND_DSP_MixBuffers &dst:i64 &src:i64 32 22050 255 128 0x130
+FSOUND_DSP_ClearMixBuffer
+FSOUND_DSP_GetBufferLengthTotal
+$s = FSOUND_Sample_Load -1 "fixtures/tone22k-mono16.wav" 0x100000 0 0
+FSOUND_Sample_GetMode $s
+$n = FSOUND_Sample_Load -1 "fixtures/tone22k-mono16.wav" 0 0 0
+FSOUND_FX_Enable 0 0
+$p = FSOUND_PlaySoundEx 0 $s 0 1
+FSOUND_FX_Enable $p 0
+FSOUND_FX_Enable $p 3
+FSOUND_FX_Enable $p 9
+FSOUND_FX_Disable $p
+$q = FSOUND_PlaySound 1 $s
+FSOUND_FX_Enable $q 0
+$r = FSOUND_PlaySoundEx 2 $n 0 1
+FSOUND_FX_Enable $r 0
+FSOUND_FX_SetChorus 0 50.0f 10.0f 25.0f 1.1f 1 16.0f 3
+FSOUND_FX_SetEcho 0 50.0f 50.0f 500.0f 500.0f 0
+FSOUND_FX_SetGargle 0 20 0
+FSOUND_FX_SetParamEQ 0 8000.0f 12.0f 0.0f
+FSOUND_Reverb_SetProperties &rv:i30
+FSOUND_Reverb_GetProperties &rv:i30
+FSOUND_Reverb_SetChannelProperties 0 &rc:i20
+FSOUND_Reverb_GetChannelProperties 0 &rc:i20
+FSOUND_GetDriverCaps 0 &caps:u1
+FSOUND_3D_SetAttributes 0 &pos:f3 &vel:f3
+FSOUND_3D_GetAttributes 0 &pos:f3 &vel:f3
+FSOUND_3D_GetMinMaxDistance 0 &mn:f1 &mx:f1
+FSOUND_3D_SetMinMaxDistance 0 2.0f 20.0f
+FSOUND_3D_GetMinMaxDistance 0 &mn:f1 &mx:f1
+FSOUND_3D_SetMinMaxDistance 0 20.0f 2.0f
+FSOUND_3D_SetMinMaxDistance 99 1.0f 2.0f
+FSOUND_3D_SetMinMaxDistance $q 1.0f 2.0f
+FSOUND_3D_Listener_GetAttributes &lp:f3 &lv:f3 &fx:f1 &fy:f1 &fz:f1 &tx:f1 &ty:f1 &tz:f1
+FSOUND_3D_Listener_SetCurrent 1 2
+FSOUND_3D_Listener_SetCurrent 0 1
+FSOUND_3D_SetDistanceFactor 2.0f
+FSOUND_3D_SetDopplerFactor 0.5f
+FSOUND_3D_SetRolloffFactor 0.0f
+FSOUND_Record_GetNumDrivers
+FSOUND_Record_GetDriverName 0
+FSOUND_Record_GetDriver
+FSOUND_Record_SetDriver 0
+FSOUND_Record_GetPosition
+FSOUND_Record_StartSample $n 0
+FSOUND_Record_Stop
+FSOUND_CD_GetNumTracks 0
+FSOUND_CD_GetTrack 0
+FSOUND_CD_GetPaused 0
+FSOUND_CD_GetVolume 0
+FSOUND_CD_GetTrackTime 0
+FSOUND_CD_GetTrackLength 0 1
+FSOUND_CD_Play 0 1
+FSOUND_CD_Stop 0
+FSOUND_CD_SetPaused 0 1
+FSOUND_CD_SetVolume 0 100
+FSOUND_CD_SetPlayMode 0 1
+FSOUND_CD_SetTrackTime 0 1000
+FSOUND_GetCPUUsage
+FSOUND_GetMemoryStats &cur:p1 &max:p1
+FSOUND_Stream_Net_GetBufferProperties &bs:i1 &pb:i1 &rb:i1
+FSOUND_Stream_Net_SetBufferProperties 64000 95 95
+FSOUND_Stream_Net_GetBufferProperties &bs:i1 &pb:i1 &rb:i1
+FSOUND_Stream_Net_SetBufferProperties 100 95 95
+FSOUND_Stream_Net_SetBufferProperties 64000 101 95
+FSOUND_Stream_Net_SetTimeout 1000
+FSOUND_Stream_Net_SetProxy ""
+FSOUND_Stream_Net_GetLastServerStatus
+FSOUND_GetOutputHandle
+FSOUND_File_SetCallbacks 0 0 0 0 0
+FSOUND_SetMemorySystem 0 0 0 0 0
+FSOUND_Close
+FSOUND_CD_GetNumTracks 0
+FSOUND_Record_GetNumDrivers
+FSOUND_SetMemorySystem 0 0 0 0 0
+FSOUND_3D_Listener_GetAttributes &lp:f3 &lv:f3 &fx:f1 &fy:f1 &fz:f1 &tx:f1 &ty:f1 &tz:f1

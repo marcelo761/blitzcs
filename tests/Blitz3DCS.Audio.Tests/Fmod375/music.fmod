@@ -1,0 +1,119 @@
+# FMUSIC: loading modules and MIDI, song state, play/stop/pause, order/row/time and volumes.
+FMUSIC_LoadSong "fixtures/song.mod"
+FSOUND_SetOutput 13
+FSOUND_Init 44100 32 0
+$m = FMUSIC_LoadSong "fixtures/song.mod"
+FMUSIC_GetName $m
+FMUSIC_GetType $m
+FMUSIC_GetNumOrders $m
+FMUSIC_GetNumPatterns $m
+FMUSIC_GetNumInstruments $m
+FMUSIC_GetNumSamples $m
+FMUSIC_GetNumChannels $m
+FMUSIC_GetPatternLength $m 0
+FMUSIC_GetPatternLength $m 1
+FMUSIC_GetPatternLength $m 99
+FMUSIC_GetSpeed $m
+FMUSIC_GetBPM $m
+FMUSIC_GetGlobalVolume $m
+FMUSIC_GetMasterVolume $m
+FMUSIC_GetOrder $m
+FMUSIC_GetPattern $m
+FMUSIC_GetRow $m
+FMUSIC_GetTime $m
+FMUSIC_IsPlaying $m
+FMUSIC_IsFinished $m
+FMUSIC_GetPaused $m
+FMUSIC_GetOpenState $m
+FMUSIC_GetRealChannel $m 0
+FMUSIC_GetRealChannel $m 99
+~FMUSIC_GetSample $m 0
+FMUSIC_GetSample $m 99
+FMUSIC_GetUserData $m
+FMUSIC_SetUserData $m 1234
+FMUSIC_GetUserData $m
+FMUSIC_GetChannelsPlaying
+FMUSIC_PlaySong $m
+FMUSIC_IsPlaying $m
+FMUSIC_IsFinished $m
+FSOUND_GetChannelsPlaying
+FMUSIC_GetOrder $m
+FMUSIC_GetRow $m
+FMUSIC_GetSpeed $m
+FMUSIC_GetBPM $m
+repeat 10
+!FSOUND_Update
+FMUSIC_GetOrder $m
+FMUSIC_GetRow $m
+FMUSIC_GetTime $m
+FSOUND_GetChannelsPlaying
+FMUSIC_SetPaused $m 1
+FMUSIC_GetPaused $m
+FMUSIC_IsPlaying $m
+FMUSIC_SetPaused $m 0
+FMUSIC_SetMasterVolume $m 128
+FMUSIC_GetMasterVolume $m
+FMUSIC_SetMasterVolume $m 300
+FMUSIC_GetMasterVolume $m
+FMUSIC_SetMasterVolume $m -1
+FMUSIC_GetMasterVolume $m
+FMUSIC_SetMasterSpeed $m 2.0f
+FMUSIC_SetPanSeperation $m 0.5f
+FMUSIC_SetOrder $m 1
+FMUSIC_GetOrder $m
+FMUSIC_GetRow $m
+FMUSIC_SetOrder $m 99
+FMUSIC_GetOrder $m
+FMUSIC_SetLooping $m 0
+FMUSIC_OptimizeChannels $m 8 10
+FMUSIC_SetReverb 1
+FMUSIC_SetReverb 0
+FMUSIC_StopSong $m
+FMUSIC_IsPlaying $m
+FMUSIC_IsFinished $m
+FMUSIC_GetOrder $m
+FMUSIC_GetRow $m
+FMUSIC_StopSong $m
+FMUSIC_PlaySong $m
+FMUSIC_GetOrder $m
+FMUSIC_StopAllSongs
+FMUSIC_IsPlaying $m
+FMUSIC_FreeSong $m
+$s = FMUSIC_LoadSong "fixtures/song.s3m"
+FMUSIC_GetType $s
+FMUSIC_GetName $s
+FMUSIC_GetNumChannels $s
+FMUSIC_GetNumOrders $s
+FMUSIC_GetSpeed $s
+FMUSIC_GetBPM $s
+FMUSIC_GetGlobalVolume $s
+$x = FMUSIC_LoadSong "fixtures/song.xm"
+FMUSIC_GetType $x
+FMUSIC_GetName $x
+FMUSIC_GetNumChannels $x
+FMUSIC_GetNumInstruments $x
+FMUSIC_GetNumSamples $x
+FMUSIC_GetSpeed $x
+FMUSIC_GetBPM $x
+$i = FMUSIC_LoadSong "fixtures/song.it"
+FMUSIC_GetType $i
+FMUSIC_GetName $i
+FMUSIC_GetNumChannels $i
+FMUSIC_GetNumInstruments $i
+FMUSIC_GetNumSamples $i
+$d = FMUSIC_LoadSong "fixtures/song.mid"
+FMUSIC_GetType $d
+FMUSIC_GetName $d
+FMUSIC_GetNumChannels $d
+FMUSIC_GetNumOrders $d
+FMUSIC_GetSpeed $d
+FMUSIC_GetBPM $d
+FMUSIC_LoadSong "fixtures/tone.ogg"
+FMUSIC_LoadSong "fixtures/missing.mod"
+FMUSIC_LoadSongEx "fixtures/song.xm" 0 0 0 0 0
+FMUSIC_FreeSong $s
+FMUSIC_FreeSong $x
+FMUSIC_FreeSong $i
+FMUSIC_FreeSong $d
+FMUSIC_FreeSong 0
+FSOUND_Close

@@ -96,6 +96,7 @@ public static partial class LegacyGraphics
         if (_renderer is null) return;
         CloseAnimatedGpuMeshes();
         CloseBspGpuMeshes();
+        CloseTerrainGpuMeshes();
         CloseDrawing();
         CloseFonts();
         CloseMaterials();
@@ -208,7 +209,7 @@ public static partial class LegacyGraphics
         foreach (var current in subtree)
         {
             ForgetSpriteState(current);
-            Terrains.Remove(current);
+            ForgetTerrain(current);
             Spatial.Forget(current);
             Md2Models.Remove(current);
             ForgetLightState(current);
@@ -600,6 +601,7 @@ public static partial class LegacyGraphics
         CloseImages();
         CloseAnimatedGpuMeshes();
         CloseBspGpuMeshes();
+        CloseTerrainGpuMeshes();
         AnimatedModels.Clear();
         ResetAnimationKeys();
         MirrorEntities.Clear();
@@ -607,6 +609,7 @@ public static partial class LegacyGraphics
         ResetLightStateForTesting();
         MeshEntities.Clear();
         Terrains.Clear();
+        TerrainViews.Clear();
         Spatial.Clear();
         Md2Models.Clear();
         Cameras.Clear();
@@ -738,6 +741,8 @@ public static partial class LegacyGraphics
         public long CollisionVersion { get; set; } = -1;
         /// <summary>Collision triangles that replace the surfaces' own (a BSP level's MeshCollider).</summary>
         public SceneCollisionTriangle[]? FixedCollisionTriangles { get; set; }
+        /// <summary>A terrain's height field: its collision triangles come from TerrainRep::collide's tree.</summary>
+        public TerrainGrid? Terrain { get; set; }
         /// <summary>Member of the maintained collision-relevant set (owned by PrepareCollisionGeometry).</summary>
         public bool InCollisionSet { get; set; }
         /// <summary>Selected meshes sharing this geometry (copies share geometry).</summary>

@@ -1,0 +1,154 @@
+# Channels: handles, controls and their limits.
+FSOUND_SetOutput 13
+FSOUND_Init 44100 4 0
+$s = FSOUND_Sample_Load -1 "fixtures/tone22k-mono16.wav" 0 0 0
+$c = FSOUND_PlaySound -1 $s
+FSOUND_PlaySound -1 $s
+FSOUND_PlaySound 2 $s
+FSOUND_PlaySound 2 $s
+FSOUND_PlaySound -1 $s
+FSOUND_PlaySound -1 $s
+FSOUND_PlaySound 4 $s
+FSOUND_PlaySound -3 $s
+FSOUND_PlaySound -1 0
+FSOUND_GetChannelsPlaying
+FSOUND_IsPlaying 0
+FSOUND_IsPlaying 1
+FSOUND_IsPlaying 4096
+FSOUND_IsPlaying 4097
+FSOUND_IsPlaying 8192
+FSOUND_IsPlaying 8194
+FSOUND_IsPlaying 12290
+FSOUND_IsPlaying 4
+FSOUND_IsPlaying -1
+FSOUND_GetVolume 0
+FSOUND_GetPan 0
+FSOUND_GetFrequency 0
+FSOUND_GetPriority 0
+FSOUND_GetPaused 0
+FSOUND_GetMute 0
+FSOUND_GetReserved 0
+FSOUND_GetSurround 0
+FSOUND_GetLoopMode 0
+FSOUND_GetCurrentPosition 0
+FSOUND_GetCurrentSample 0
+FSOUND_GetNumSubChannels 0
+FSOUND_GetSubChannel 0 0
+FSOUND_GetAmplitude 0
+FSOUND_GetCurrentLevels 0 &l:f1 &r:f1
+FSOUND_SetVolume 0 100
+FSOUND_GetVolume 0
+FSOUND_SetVolume 0 300
+FSOUND_GetVolume 0
+FSOUND_SetVolume 0 -7
+FSOUND_GetVolume 0
+FSOUND_SetVolumeAbsolute 0 77
+FSOUND_GetVolume 0
+FSOUND_SetPan 0 0
+FSOUND_GetPan 0
+FSOUND_SetPan 0 255
+FSOUND_GetPan 0
+FSOUND_SetPan 0 300
+FSOUND_GetPan 0
+FSOUND_SetPan 0 -1
+FSOUND_GetPan 0
+FSOUND_SetPan 0 -5
+FSOUND_GetPan 0
+FSOUND_SetSurround 0 1
+FSOUND_GetSurround 0
+FSOUND_GetPan 0
+FSOUND_SetSurround 0 0
+FSOUND_SetFrequency 0 11025
+FSOUND_GetFrequency 0
+FSOUND_SetFrequency 0 0
+FSOUND_GetFrequency 0
+FSOUND_SetFrequency 0 -22050
+FSOUND_GetFrequency 0
+FSOUND_SetFrequency 0 1000000
+FSOUND_GetFrequency 0
+FSOUND_SetFrequency 0 22050
+FSOUND_SetPriority 0 10
+FSOUND_GetPriority 0
+FSOUND_SetPriority 0 300
+FSOUND_GetPriority 0
+FSOUND_SetPriority 0 -3
+FSOUND_GetPriority 0
+FSOUND_SetMute 0 1
+FSOUND_GetMute 0
+FSOUND_GetVolume 0
+FSOUND_SetMute 0 0
+FSOUND_SetReserved 0 1
+FSOUND_GetReserved 0
+FSOUND_SetReserved 0 0
+FSOUND_SetLoopMode 0 2
+FSOUND_GetLoopMode 0
+FSOUND_SetLoopMode 0 4
+FSOUND_GetLoopMode 0
+FSOUND_SetLoopMode 0 7
+FSOUND_GetLoopMode 0
+FSOUND_SetLoopMode 0 1
+FSOUND_SetCurrentPosition 0 1000
+FSOUND_GetCurrentPosition 0
+FSOUND_SetCurrentPosition 0 99999
+FSOUND_GetCurrentPosition 0
+FSOUND_SetPaused 0 1
+FSOUND_GetPaused 0
+FSOUND_IsPlaying 0
+FSOUND_SetPaused 0 0
+FSOUND_GetPaused 0
+FSOUND_SetCurrentPosition 0 0
+FSOUND_Update
+FSOUND_GetCurrentPosition 0
+FSOUND_Update
+FSOUND_GetCurrentPosition 0
+FSOUND_GetAmplitude 0
+FSOUND_GetCurrentLevels 0 &l:f1 &r:f1
+FSOUND_SetVolume -3 50
+FSOUND_GetVolume 0
+FSOUND_GetVolume 1
+FSOUND_SetPaused -3 1
+FSOUND_GetPaused 3
+FSOUND_SetPaused -3 0
+FSOUND_SetPan -3 10
+FSOUND_GetPan 2
+FSOUND_SetFrequency -3 8000
+FSOUND_GetFrequency 1
+FSOUND_SetMute -3 1
+FSOUND_GetMute 1
+FSOUND_SetMute -3 0
+FSOUND_SetVolume 99 1
+FSOUND_SetVolume 4 1
+FSOUND_StopSound 1
+FSOUND_IsPlaying 1
+FSOUND_GetVolume 1
+FSOUND_GetFrequency 1
+FSOUND_GetCurrentSample 1
+FSOUND_GetChannelsPlaying
+FSOUND_StopSound -3
+FSOUND_GetChannelsPlaying
+FSOUND_IsPlaying 0
+FSOUND_StopSound 99
+$e = FSOUND_PlaySoundEx -1 $s 0 1
+FSOUND_GetPaused 0
+FSOUND_IsPlaying 0
+FSOUND_GetCurrentSample 0
+FSOUND_StopSound 0
+FSOUND_Sample_SetDefaults $s 11025 64 0 50
+FSOUND_PlaySound 1 $s
+FSOUND_GetVolume 1
+FSOUND_GetPan 1
+FSOUND_GetFrequency 1
+FSOUND_GetPriority 1
+FSOUND_GetLoopMode 1
+FSOUND_SetReserved 2 1
+FSOUND_PlaySound -1 $s
+FSOUND_PlaySound -1 $s
+FSOUND_PlaySound -1 $s
+FSOUND_PlaySound -1 $s
+FSOUND_PlaySound 2 $s
+FSOUND_Sample_Free $s
+FSOUND_IsPlaying 0
+FSOUND_GetChannelsPlaying
+FSOUND_Close
+FSOUND_IsPlaying 0
+FSOUND_GetVolume 0

@@ -2,6 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Blitz3DCS.Audio</AssemblyName>
     <RootNamespace>Blitz3DCS.Audio</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup Condition="'$(BlitzVulkan)' == 'true'"><ProjectReference Include="../Blitz3DCS.Runtime/Blitz3DCS.Runtime.csproj" /></ItemGroup>
 </Project>

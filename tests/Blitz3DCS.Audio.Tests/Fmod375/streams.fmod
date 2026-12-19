@@ -1,0 +1,107 @@
+# Streams: open, length/time units, play, position, stop and close.
+FSOUND_Stream_Open "fixtures/tone22k-mono16.wav" 0 0 0
+FSOUND_SetOutput 13
+FSOUND_Init 44100 8 0
+$w = FSOUND_Stream_Open "fixtures/tone22k-mono16.wav" 0 0 0
+FSOUND_Stream_GetLength $w
+FSOUND_Stream_GetLengthMs $w
+FSOUND_Stream_GetMode $w
+FSOUND_Stream_GetPosition $w
+FSOUND_Stream_GetTime $w
+FSOUND_Stream_GetOpenState $w
+FSOUND_Stream_GetNumSubStreams $w
+FSOUND_Stream_GetNumSyncPoints $w
+FSOUND_Stream_GetNumTagFields $w &n:i1
+$ws = FSOUND_Stream_GetSample $w
+FSOUND_Sample_GetLength $ws
+FSOUND_Sample_GetMode $ws
+FSOUND_Sample_GetDefaults $ws &f:i1 &v:i1 &p:i1 &r:i1
+FSOUND_Sample_GetName $ws
+FSOUND_Sample_Get 0
+$c = FSOUND_Stream_Play -1 $w
+FSOUND_IsPlaying 0
+FSOUND_GetCurrentSample 0
+FSOUND_GetVolume 0
+FSOUND_GetPan 0
+FSOUND_GetFrequency 0
+FSOUND_GetPriority 0
+FSOUND_GetLoopMode 0
+FSOUND_GetChannelsPlaying
+FSOUND_Stream_GetPosition $w
+FSOUND_Update
+FSOUND_Stream_GetPosition $w
+FSOUND_Stream_GetTime $w
+FSOUND_GetCurrentPosition 0
+FSOUND_Update
+FSOUND_Stream_GetPosition $w
+FSOUND_Stream_GetTime $w
+FSOUND_GetCurrentPosition 0
+FSOUND_Stream_SetPosition $w 10000
+FSOUND_Stream_GetPosition $w
+FSOUND_Stream_SetPosition $w 999999
+FSOUND_Stream_GetPosition $w
+FSOUND_Stream_SetTime $w 500
+FSOUND_Stream_GetTime $w
+FSOUND_Stream_GetPosition $w
+FSOUND_Stream_SetTime $w 5000
+FSOUND_Stream_GetTime $w
+FSOUND_Stream_Play -1 $w
+FSOUND_Stream_PlayEx -1 $w 0 1
+FSOUND_Stream_Stop $w
+FSOUND_IsPlaying 0
+FSOUND_Stream_GetPosition $w
+FSOUND_Stream_Stop $w
+FSOUND_Stream_SetMode $w 2
+FSOUND_Stream_GetMode $w
+FSOUND_Stream_SetLoopPoints $w 100 2000
+FSOUND_Stream_SetLoopPoints $w 2000 100
+FSOUND_Stream_SetLoopCount $w 3
+FSOUND_Stream_Close $w
+FSOUND_Stream_GetLength 0
+$s = FSOUND_Stream_Open "fixtures/tone44k-stereo16.wav" 0 0 0
+FSOUND_Stream_GetLength $s
+FSOUND_Stream_GetLengthMs $s
+FSOUND_Stream_GetMode $s
+$ss = FSOUND_Stream_GetSample $s
+FSOUND_Sample_GetDefaults $ss &f:i1 &v:i1 &p:i1 &r:i1
+$o = FSOUND_Stream_Open "fixtures/tone.ogg" 0 0 0
+FSOUND_Stream_GetLength $o
+FSOUND_Stream_GetLengthMs $o
+FSOUND_Stream_GetMode $o
+FSOUND_Stream_GetNumTagFields $o &n:i1
+$m = FSOUND_Stream_Open "fixtures/tone.mp3" 0 0 0
+FSOUND_Stream_GetLength $m
+FSOUND_Stream_GetLengthMs $m
+FSOUND_Stream_GetMode $m
+$e = FSOUND_Stream_Open "fixtures/tone8k-mono8.wav" 1 0 0
+FSOUND_Stream_GetLength $e
+FSOUND_Stream_GetLengthMs $e
+FSOUND_Stream_GetMode $e
+$x = FSOUND_Stream_Open "fixtures/song.mid" 0 0 0
+$y = FSOUND_Stream_Open "fixtures/song.mod" 0 0 0
+$z = FSOUND_Stream_Open "fixtures/missing.ogg" 0 0 0
+$r = FSOUND_Stream_Open "fixtures/tone.raw" 0x10010 0 0
+FSOUND_Stream_GetLength $r
+FSOUND_Stream_GetLengthMs $r
+FSOUND_Stream_GetMode $r
+FSOUND_Stream_SetBufferSize 100
+FSOUND_Stream_SetBufferSize 10
+FSOUND_Stream_SetBufferSize 5000
+FSOUND_Stream_SetBufferSize 0
+$t = FSOUND_Stream_Open "fixtures/tone.ogg" 2 0 0
+FSOUND_Stream_Play 3 $t
+FSOUND_GetLoopMode 3
+FSOUND_Stream_AddSyncPoint $t 1000 "one"
+$sp = FSOUND_Stream_AddSyncPoint $t 2000 "two"
+FSOUND_Stream_GetNumSyncPoints $t
+FSOUND_Stream_GetSyncPointInfo $sp &po:u1
+~FSOUND_Stream_GetSyncPoint $t 0
+FSOUND_Stream_GetSyncPoint $t 5
+FSOUND_Stream_DeleteSyncPoint $sp
+FSOUND_Stream_GetNumSyncPoints $t
+FSOUND_Stream_SetSubStream $t 0
+FSOUND_Stream_SetSubStream $t 1
+FSOUND_Stream_Close $t
+FSOUND_IsPlaying 3
+FSOUND_Close
+FSOUND_Stream_Open "fixtures/tone22k-mono16.wav" 0 0 0

@@ -13,7 +13,7 @@ public sealed class LegacyModelParityTests
         Assert.Equal(40 / 255f, terrain.Height(0, 1));
         Assert.Equal(0, terrain.Height(-1, 1));
         var copy = terrain.Copy();
-        copy.Modify(1, 2, 0, 0, (_, _, _, _, _) => { }, (_, _, _, _, _) => { });
+        copy.SetHeight(2, 0, 0, false);
         Assert.Equal(0, copy.Height(0, 0));
         Assert.Equal(1, terrain.Height(0, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => new TerrainGrid(3));
@@ -42,7 +42,7 @@ public sealed class LegacyModelParityTests
         Assert.Equal(.5f, player.Time);
         Assert.Equal(0f, clone.Time);
         Vector3 first = default;
-        player.Write(1, (_, i, x, y, z) => { if (i == 0) first = new(x, y, z); });
+        player.Write(1, (_, i, x, y, z) => { if (i == 0) first = new(x, y, z); }, (_, _, _, _, _) => { });
         Assert.Equal(new Vector3(2, 0, 0), first);
         player.Advance(1);
         Assert.False(player.Playing);
