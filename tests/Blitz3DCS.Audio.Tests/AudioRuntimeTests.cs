@@ -49,14 +49,16 @@ public sealed class AudioRuntimeTests
     }
 
     [Fact]
-    public void Init_rejects_unimplemented_flags_and_preserves_sdl_error()
+    public void Init_accepts_any_flags_like_fmod_and_preserves_sdl_error()
     {
+        // FMOD 3.75 returned 1 with error 0 for flags 0x80 and 0x80000000 (docs/evidence/m14-fmod/init-semantics.json).
         var sdl = new FakeSdl { InitResult = false };
         using var runtime = new AudioRuntime(sdl);
         Assert.Equal((sbyte)0, runtime.FSOUND_Init(44100, 1, 0x80));
-        Assert.Equal("Unsupported FSOUND_Init flags; only flags=0 is currently implemented.", runtime.LastError);
-        Assert.Equal(0, sdl.InitCount);
-        Assert.Equal((sbyte)0, runtime.FSOUND_Init(44100, 1, 0));
+        Assert.Equal("fake SDL error", runtime.LastError);
+        Assert.Equal(1, sdl.InitCount);
+        Assert.Equal((sbyte)0, runtime.FSOUND_Init(44100, 1, 0x8000_0000));
+        Assert.Equal(2, sdl.InitCount);
         Assert.Equal("fake SDL error", runtime.LastError);
     }
 

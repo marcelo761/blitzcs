@@ -34,6 +34,9 @@ public sealed partial class SceneGraph
         _renderStamp++;
     }
 
+    /// <summary>The tween selected by <see cref="BeginRenderTween"/>.</summary>
+    public float RenderTween => _renderTween;
+
     /// <summary>Whether render transforms currently differ from world transforms.</summary>
     public bool IsTweening => _renderTween != 1;
 

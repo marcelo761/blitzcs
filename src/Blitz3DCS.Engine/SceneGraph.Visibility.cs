@@ -7,7 +7,7 @@ public sealed partial class SceneGraph
     {
         ArgumentNullException.ThrowIfNull(destination);
         destination.Clear();
-        // The maintained roots have the original dictionary slot order.
+        // The maintained roots follow the original Entity::_orphans order.
         // Skip whole hidden subtrees without first scanning every node.
         foreach (var root in _roots) Visit(root, destination);
 

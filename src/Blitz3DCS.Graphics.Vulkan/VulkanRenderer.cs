@@ -343,6 +343,12 @@ internal sealed unsafe class VulkanRenderer : IDisposable
         fixed (D3D11Vertex* vp = v) fixed (uint* ip = i) Check(vk_update(mesh.Handle, vp, v.Length, ip, i.Length));
         mesh.Count = (uint)i.Length; return true;
     }
+    public void UpdateResizableMeshIndices(D3D11Mesh mesh, ReadOnlySpan<uint> i)
+    {
+        if (!mesh.IsResizable || i.Length > mesh.IndexCapacity || i.Length % 3 != 0) throw new ArgumentOutOfRangeException(nameof(i));
+        if (i.Length > 0) fixed (uint* ip = i) Check(vk_update(mesh.Handle, null, 0, ip, i.Length));
+        mesh.Count = (uint)i.Length;
+    }
     public void UpdateMeshVertices(D3D11Mesh mesh, ReadOnlySpan<D3D11Vertex> v)
     {
         fixed (D3D11Vertex* vp = v) Check(vk_update(mesh.Handle, vp, v.Length, null, 0));
@@ -365,7 +371,7 @@ internal sealed unsafe class VulkanRenderer : IDisposable
         var matrices = MemoryMarshal.Cast<Vector4, Matrix4x4>(scene.AsSpan(0, 16));
         matrices[0] = wvp; matrices[1] = world ?? Matrix4x4.Identity; matrices[2] = worldView ?? Matrix4x4.Identity;
         matrices[3] = Matrix4x4.Invert(matrices[1], out var inv) ? Matrix4x4.Transpose(inv) : Matrix4x4.Identity;
-        scene[16] = color; scene[19].X = state.Effects; scene[19].Y = Math.Clamp(state.Shininess, 0, 1);
+        scene[16] = color; scene[19].X = state.Effects; scene[19].Y = state.Shininess;
         scene[52] = new(state.ConditionalAmbient, 0);
         // Fragment data: fog and parameters followed by 8 stages of 3 vectors each.
         nint* tex = stackalloc nint[8]; int* samplers = stackalloc int[8]; Vector4* fs = stackalloc Vector4[26];

@@ -119,7 +119,8 @@ public static partial class LegacyGraphics
             var changed = model.SkinDirty;
             for (var index = 0; index < model.Entities.Length; index++)
             {
-                var world = ToWorldMatrix(scene.GetWorldTransform(model.Entities[index]));
+                // MeshModel::render skins with each bone's render transform, so a RenderWorld tween moves bones too.
+                var world = ToWorldMatrix(scene.GetRenderTransform(model.Entities[index]));
                 model.CurrentWorld[index] = world;
                 changed |= world != model.PreviousWorld[index];
                 model.PreviousWorld[index] = world;
@@ -229,10 +230,38 @@ public static partial class LegacyGraphics
         foreach (var model in AnimatedModels.Values)
         {
             if (sourceIds.Contains(model.Root)) continue;
-            foreach (var mesh in model.Meshes)
-                if (mesh.Skin is not null && sourceIds.Contains(mesh.Entity))
-                    throw new NotSupportedException("Copy the complete animated model hierarchy to preserve its bone bindings.");
+            foreach (var (start, count) in CopiedModelSubtrees(model, sourceIds))
+                for (var i = start; i < start + count; i++)
+                    if (!sourceIds.Contains(model.Entities[i]))
+                        // Object::copy maps each bone through getLastCopy(); a bone moved out of the copied
+                        // hierarchy has no copy, so the source runtime has nothing valid to bind either.
+                        throw new InvalidOperationException("A copied skinned mesh has a bone outside the copied hierarchy.");
         }
+    }
+
+    /// <summary>
+    /// The model subtrees (preorder start and node count) whose root node is copied while its parent node is not and
+    /// that contain a skinned mesh. In the source runtime a skinned mesh owns the animator of its bones, so copying it
+    /// copies that animator.
+    /// </summary>
+    private static IEnumerable<(int Start, int Count)> CopiedModelSubtrees(AnimatedModel model, IReadOnlyCollection<int> sourceIds)
+    {
+        var parents = model.Pose.ParentIndices;
+        for (var index = 1; index < model.Entities.Length; index++)
+        {
+            if (!sourceIds.Contains(model.Entities[index]) || sourceIds.Contains(model.Entities[parents[index]])) continue;
+            var end = index + 1;
+            while (end < parents.Length && IsNodeDescendant(parents, end, index)) end++;
+            if (model.Meshes.Any(mesh => mesh.Skin is not null && mesh.NodeIndex >= index && mesh.NodeIndex < end))
+                yield return (index, end - index);
+        }
+    }
+
+    private static bool IsNodeDescendant(int[] parents, int node, int ancestor)
+    {
+        for (var current = parents[node]; current >= 0; current = parents[current])
+            if (current == ancestor) return true;
+        return false;
     }
 
     private static void CopyAnimatedModels(int[] sourceIds, int[] copyIds)
@@ -240,6 +269,12 @@ public static partial class LegacyGraphics
         var scene = RequireScene();
         var mapping = new Dictionary<int, int>(sourceIds.Length);
         for (var i = 0; i < sourceIds.Length; i++) mapping.Add(sourceIds[i], copyIds[i]);
+        foreach (var source in AnimatedModels.Values.ToArray())
+        {
+            if (mapping.ContainsKey(source.Root)) continue;
+            foreach (var (start, count) in CopiedModelSubtrees(source, sourceIds))
+                CopyAnimatedSubtree(source, start, count, mapping);
+        }
         foreach (var sourceId in sourceIds)
         {
             if (!AnimatedModels.TryGetValue(sourceId, out var source)) continue;
@@ -272,5 +307,42 @@ public static partial class LegacyGraphics
             }
             AnimatedModels.Add(copy.Root, copy);
         }
+    }
+
+    private static void CopyAnimatedSubtree(AnimatedModel source, int start, int count, Dictionary<int, int> mapping)
+    {
+        var scene = RequireScene();
+        var node = source.Pose.SourceNodes[start];
+        var model = new B3dModel(source.Model.Version, node, source.Model.Textures, source.Model.Brushes,
+            node.Animation ?? source.Model.Animation, source.Model.FileAnimation);
+        var pose = new B3dPose(model);
+        B3dAnimationEvaluator.EvaluateInto(model, 0, pose);
+        var entities = new int[count];
+        var locals = new SceneLocalPose[count];
+        var current = new Matrix4x4[count];
+        var previous = new Matrix4x4[count];
+        for (var i = 0; i < count; i++)
+        {
+            entities[i] = mapping[source.Entities[start + i]];
+            locals[i] = scene.GetLocalPose(entities[i]);
+            current[i] = previous[i] = ToWorldMatrix(scene.GetWorldTransform(entities[i]));
+        }
+        var meshes = new List<AnimatedMesh>();
+        var copy = new AnimatedModel(model, entities, pose, source.Playback.CopyFor(model), locals, current, previous, meshes)
+        { TransitionDest = pose.Nodes.ToArray() };
+        foreach (var sourceMesh in source.Meshes)
+        {
+            if (sourceMesh.NodeIndex < start || sourceMesh.NodeIndex >= start + count) continue;
+            var mesh = new AnimatedMesh(mapping[sourceMesh.Entity], sourceMesh.NodeIndex - start,
+                sourceMesh.Skin is null ? null : new B3dSkinningBuffer(pose, sourceMesh.Skin.MeshNode),
+                new B3dVector3[sourceMesh.Positions.Length], new B3dVector3[sourceMesh.Normals.Length]);
+            foreach (var sourceSurface in sourceMesh.Surfaces)
+                mesh.Surfaces.Add(new AnimatedSurface(sourceSurface.Handle, sourceSurface.BaseSurfaceVertices,
+                    (D3D11Vertex[])sourceSurface.BaseSurfaceVertices.Clone(), sourceSurface.Indices,
+                    sourceSurface.IdentityMap ? null : sourceSurface.VertexMap));
+            meshes.Add(mesh);
+            GetMesh(mesh.Entity).Animated = mesh;
+        }
+        AnimatedModels.Add(copy.Root, copy);
     }
 }

@@ -96,7 +96,7 @@ public static partial class LegacyGraphics
     private static void TextImpl(int x, int y, string text, int centerX, int centerY)
     {
         CheckThreadIfStarted();
-        EnsureSelectedBufferUnlocked();
+        if (SelectedBufferIsLocked) return;
         ArgumentNullException.ThrowIfNull(text);
         var font = CurrentFont();
         if (centerX != 0) x -= StringWidth(text) / 2;

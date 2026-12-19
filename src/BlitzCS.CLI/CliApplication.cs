@@ -42,8 +42,10 @@ public static class CliApplication
         string? packageOutput = null;
         string? assets = null;
         var graphical = args.Contains("--gui");
-        var singleFile = args.Contains("--single-file");
-        args = args.Where(arg => arg is not ("--gui" or "--single-file")).ToArray();
+        // Windows packages are one self-contained EXE unless --folder asks for the runtime/ directory layout.
+        var singleFileRequested = args.Contains("--single-file");
+        var folderRequested = args.Contains("--folder");
+        args = args.Where(arg => arg is not ("--gui" or "--single-file" or "--folder")).ToArray();
         var assetsAt = Array.IndexOf(args, "--assets");
         if (assetsAt >= 0)
         {
@@ -73,8 +75,10 @@ public static class CliApplication
             var sourcePath = Path.GetFullPath(args[1]);
             if (!string.Equals(Path.GetExtension(sourcePath), ".bb", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Source must have the .bb extension.");
-            if (singleFile && !packageBuild)
-                throw new ArgumentException("--single-file requires an application package build.");
+            if (singleFileRequested && folderRequested)
+                throw new ArgumentException("--single-file and --folder select different package layouts; use one.");
+            if ((singleFileRequested || folderRequested) && !packageBuild)
+                throw new ArgumentException($"{(folderRequested ? "--folder" : "--single-file")} requires an application package build.");
             if (syntaxOnly)
             {
                 BasicCompiler.ValidateSyntax(File.ReadAllText(sourcePath), sourcePath);
@@ -110,6 +114,8 @@ public static class CliApplication
             {
                 // Application and translated native code must always agree about the runtime target.
                 var applicationTarget = target is null ? CompilationTarget.Win64 : TargetCapabilities.ParseTarget(target);
+                // Linux packages have no single-file layout; asking for one explicitly is still an error.
+                var singleFile = singleFileRequested || !folderRequested && applicationTarget.IsWindows();
                 using var packageCatalog = externalPaths.Count > 0 || autoDecls.Count > 0
                     ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: true, autoUserLibDecls: autoDecls, programDirectory: programDirectory)
                     : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
@@ -264,7 +270,7 @@ public static class CliApplication
 
     private static void PrintUsage(TextWriter error)
     {
-        error.WriteLine("Usage: blitzcs build <source.bb> [-o <package-directory|output.dll>] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>] [--target linux-x64|windows-x64] [--assets <directory>] [--gui] [--single-file]");
+        error.WriteLine("Usage: blitzcs build <source.bb> [-o <package-directory|output.dll>] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>] [--target linux-x64|windows-x64] [--assets <directory>] [--gui] [--folder]");
         error.WriteLine("       blitzcs run <program.dll|source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [-- <args>...]");
         error.WriteLine("       blitzcs check-syntax <source.bb>");
         error.WriteLine("       blitzcs audit-dependencies <source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");

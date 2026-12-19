@@ -54,7 +54,6 @@ public class BasicCompilerTests
 
     [Theory]
     [InlineData("\nPrint (1+)", 2, 10)]
-    [InlineData("Print \"unfinished", 1, 7)]
     [InlineData("\r\nPrint @", 2, 7)]
     public void MalformedInputReportsOriginalPosition(string source, int line, int column)
     {
@@ -66,13 +65,30 @@ public class BasicCompilerTests
     [InlineData("For i=1 To 3")]
     [InlineData("For=1")]
     [InlineData("Print Next")]
-    [InlineData("Print Print")]
-    [InlineData("Print End")]
     [InlineData("Graphics3D 640,480")]
     [InlineData("Print 1,2")]
     [InlineData("Print \"a\" - 1")]
     public void UnsupportedSyntaxIsRejected(string source) =>
         Assert.Throws<BasicDiagnosticException>(() => BasicCompiler.Compile(source, "unsupported.bb"));
+
+    // Shipped Blitz3D samples (help/commands/3d_examples/AmbientLight.bb, tutorials/basic_tuts/input.bb and
+    // samples/zenith/scare/scare.bb) rely on these rules of the original compiler.
+    [Theory]
+    [InlineData("Global result$=\"unfinished\nGlobal tail=1", "unfinishe")]
+    [InlineData("Global result$=\"\nGlobal tail=1", "")]
+    [InlineData("Global result$=\"x", "")]
+    [InlineData("Global result$=\"a\" result=result+\"b\" result=result+\"c\"", "abc")]
+    [InlineData("Global result$=\"\"\nGoto skip\nresult=\"bad\"\n.skip result=result+\"ok\"", "ok")]
+    public void LegacyLexingAndStatementSequencesMatchOriginalCompiler(string source, string expected) =>
+        ArrayCompilerTests.WithAssembly(source, assembly =>
+            Assert.Equal(expected, assembly.GetType("BB")!.GetField("result")!.GetValue(null)));
+
+    [Fact]
+    public void ConsecutivePrintsNeedNoSeparator()
+    {
+        var output = BasicCompiler.Compile("Print \"a\" Print 1:Print End", "prints.bb");
+        Assert.Equal(3, output.Split("System.Console.WriteLine(").Length - 1);
+    }
 
     [Theory]
     [InlineData("2147483647", 2147483647)]

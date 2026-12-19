@@ -1,6 +1,6 @@
 namespace BlitzCS.Compiler;
 
-// Generated storage stays separate from the public scalar/function C# bridge.
+// Generated storage; embedded C# reaches each Dim array as BB.Arrays.<name> (see docs/typed-interop.md).
 internal static class ArrayRuntime
 {
     internal const string Source = """
@@ -64,6 +64,22 @@ internal sealed class __BlitzArray<T>
             stride *= lengths[axis];
         }
         return ref data[offset];
+    }
+    // Embedded C# access: the same bounds checks as BASIC, reported at "C#".
+    /// <summary>The number of dimensions of the last Dim, or 0 before the first.</summary>
+    internal int Rank => lengths?.Length ?? 0;
+    /// <summary>The element count of one axis (upper bound + 1), or 0 before the first Dim.</summary>
+    internal int Length(int axis) => lengths is null ? 0 : lengths[axis];
+    internal ref T this[int index] => ref Element(index, "C#");
+    internal ref T this[int index0, int index1] => ref Element(index0, index1, "C#");
+    internal ref T this[params int[] indices]
+    {
+        get
+        {
+            if (lengths is not null && indices.Length != lengths.Length)
+                throw Error("C#", $"{indices.Length} indices for an array of {lengths.Length} dimensions.");
+            return ref Element(indices, "C#");
+        }
     }
 }
 """;

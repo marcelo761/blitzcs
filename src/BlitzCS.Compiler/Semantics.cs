@@ -14,7 +14,7 @@ internal static class Primitive
     internal static string Name(string name) => name.Split('.')[0].TrimEnd('%', '#', '$');
     internal static ValueType Type(string name) => name.Contains('.') ? ValueType.Object(name[(name.IndexOf('.') + 1)..]) : name.EndsWith('#') ? ValueType.Float : name.EndsWith('$') ? ValueType.String : ValueType.Integer;
     internal static bool Tagged(string name) => name.Contains('.') || name[^1] is '%' or '#' or '$';
-    internal static string CSharp(ValueType type) => type.IsVector ? $"global::__BlitzVector<{CSharp(type.ElementType)}>" : type.IsObject ? "global::__BlitzObject_" + type.Name : type == ValueType.Float ? "float" : type == ValueType.String ? "string" : "int";
+    internal static string CSharp(ValueType type) => type.IsVector ? $"global::__BlitzVector<{CSharp(type.ElementType)}>" : type.IsObject ? "global::BB.Types.@" + type.Name : type == ValueType.Float ? "float" : type == ValueType.String ? "string" : "int";
     internal static string Default(ValueType type) => type.IsVector ? $"new {CSharp(type)}({type.VectorLength})" : type.IsObject ? "null" : type == ValueType.Float ? "0f" : type == ValueType.String ? "\"\"" : "0";
 }
 internal abstract record IrExpression(ValueType Type);
@@ -130,7 +130,6 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
         {
             var key = Primitive.Name(declaration.Name);
             if (constants.ContainsKey(key)) throw Error(declaration.Position, $"Duplicate constant '{key}'.");
-            if (externals?.Contains(key) == true) throw Error(declaration.Position, $"Constant '{key}' conflicts with a registered external function.");
             var type = Primitive.Type(declaration.Name);
             if (type.IsObject) throw Error(declaration.Position, "Const requires Integer, Float or String.");
             var value = Convert(Bind(declaration.Value), type, declaration.Position);
@@ -431,7 +430,6 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                     if (declaration.Bound is not null) type = VectorType(type, declaration.Bound);
                     var key = Primitive.Name(declaration.Name);
                     if ((declaration.IsGlobal || isMain) && constants.ContainsKey(key)) throw Error(declaration.Position, $"Duplicate identifier '{key}'.");
-                    if (declaration.IsGlobal && externals?.Contains(key) == true) throw Error(declaration.Position, $"Global '{key}' conflicts with a registered external function.");
                     var initializer = declaration.Value is null ? null : Convert(Bind(declaration.Value), type, declaration.Position);
                     if (isMain && arrays.ContainsKey(key)) throw Error(declaration.Position, $"'{key}' is already an array.");
                     string target;
@@ -571,7 +569,6 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                 if (declaration.Bound is not null) type = VectorType(type, declaration.Bound);
                 var key = Primitive.Name(declaration.Name);
                 if ((declaration.IsGlobal || isMain) && constants.ContainsKey(key)) throw Error(declaration.Position, $"Duplicate identifier '{key}'.");
-                if (declaration.IsGlobal && externals?.Contains(key) == true) throw Error(declaration.Position, $"Global '{key}' conflicts with a registered external function.");
                 var converted = Convert(followupExpr, type, declaration.Position);
                 if (isMain && arrays.ContainsKey(key)) throw Error(declaration.Position, $"'{key}' is already an array.");
                 string target;

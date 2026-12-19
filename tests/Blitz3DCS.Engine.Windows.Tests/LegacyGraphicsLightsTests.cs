@@ -88,19 +88,14 @@ public sealed class LegacyGraphicsLightsTests
             LegacyGraphics.LightColor(source, 10, 20, 30);
             LegacyGraphics.LightRange(source, 8);
             LegacyGraphics.LightConeAngles(source, 20, 45);
+            // Light does not override clone(), so Object::copy makes a plain object that lights nothing.
             var copy = LegacyGraphics.CopyEntity(source);
 
-            var copied = LegacyGraphics.GetLightForTesting(copy);
-            Assert.Equal(2, copied.Type);
-            Assert.Equal(new Vector3(10 / 255f, 20 / 255f, 30 / 255f), copied.Color);
-            Assert.Equal(8, copied.Range);
-            Assert.Equal(20 * (MathF.PI / 180f), copied.InnerConeRadians, 5);
-            Assert.Equal(45 * (MathF.PI / 180f), copied.OuterConeRadians, 5);
-
-            LegacyGraphics.LightColor(copy, 255, 0, 0);
-            Assert.Equal(new Vector3(10 / 255f, 20 / 255f, 30 / 255f), LegacyGraphics.GetLightForTesting(source).Color);
-            LegacyGraphics.FreeEntity(copy);
+            Assert.Equal("Pivot", LegacyGraphics.EntityClass(copy));
             Assert.Throws<ArgumentException>(() => LegacyGraphics.GetLightForTesting(copy));
+            Assert.Equal(8, LegacyGraphics.GetLightForTesting(source).Range);
+            LegacyGraphics.FreeEntity(copy);
+            Assert.Equal(new Vector3(10 / 255f, 20 / 255f, 30 / 255f), LegacyGraphics.GetLightForTesting(source).Color);
         });
     }
 
@@ -124,7 +119,7 @@ public sealed class LegacyGraphicsLightsTests
     }
 
     [Fact]
-    public void Entity_render_properties_are_stored_and_numeric_inputs_are_validated()
+    public void Entity_render_properties_are_stored_and_numeric_inputs_are_accepted_like_the_original()
     {
         WithFreshScene(() =>
         {
@@ -134,11 +129,22 @@ public sealed class LegacyGraphicsLightsTests
             LegacyGraphics.EntityShininess(mesh, 1.25f);
 
             Assert.Equal((11, 5, 1.25f), LegacyGraphics.GetEntityRenderSettingsForTesting(mesh));
-            Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.EntityBlend(mesh, 6));
-            Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.EntityShininess(mesh, float.NaN));
-            Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.LightColor(999, float.PositiveInfinity, 1, 1));
-            Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.LightRange(999, 0));
-            Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.LightConeAngles(999, float.NaN, 20));
+            LegacyGraphics.EntityBlend(mesh, 6);
+            Assert.Equal(6, LegacyGraphics.GetEntityRenderSettingsForTesting(mesh).Blend);
+            // bbEntityShininess, bbLightColor, bbLightRange and bbLightConeAngles store any float; gxLight makes a light of
+            // any type but point (2) or spot (3) directional.
+            LegacyGraphics.EntityShininess(mesh, float.NaN);
+            Assert.True(float.IsNaN(LegacyGraphics.GetEntityRenderSettingsForTesting(mesh).Shininess));
+            var light = LegacyGraphics.CreateLight(7);
+            LegacyGraphics.LightColor(light, 510, -255, 255);
+            LegacyGraphics.LightRange(light, 0);
+            LegacyGraphics.LightConeAngles(light, float.NaN, 20);
+            var snapshot = LegacyGraphics.GetLightForTesting(light);
+            Assert.Equal(1, snapshot.Type);
+            Assert.Equal(new System.Numerics.Vector3(2, -1, 1), snapshot.Color);
+            Assert.Equal(0f, snapshot.Range);
+            Assert.True(float.IsNaN(snapshot.InnerConeRadians));
+            Assert.Throws<ArgumentException>(() => LegacyGraphics.LightRange(999, 0));
         });
     }
 

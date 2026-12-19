@@ -10,21 +10,18 @@ public static partial class LegacyGraphics
     private static readonly List<int> LightTraversal = [];
     private static Vector3 _ambientLight = new(127 / 255f);
 
-    /// <summary>Sets scene ambient light from 0-255 RGB values, quantized like the legacy packed color.</summary>
+    /// <summary>Sets scene ambient light from 0-255 RGB values, packed like gxScene::setAmbient.</summary>
     public static void AmbientLight(float red, float green, float blue)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(red, nameof(red));
-        ValidateFiniteColor(green, nameof(green));
-        ValidateFiniteColor(blue, nameof(blue));
-        _ambientLight = new Vector3(QuantizeAmbient(red), QuantizeAmbient(green), QuantizeAmbient(blue));
+        _ambientLight = LegacyPackedColor(red, green, blue);
     }
 
-    /// <summary>Creates a directional (1), point (2), or spot (3) light entity.</summary>
+    /// <summary>Creates a point (2) or spot (3) light entity; gxLight makes any other type directional.</summary>
     public static int CreateLight(int type = 1, int parent = 0)
     {
         CheckThreadIfStarted();
-        if (type is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(type), "Light type must be directional (1), point (2), or spot (3).");
+        if (type is not (2 or 3)) type = 1;
         var scene = RequireScene();
         var entity = scene.CreatePivot(parent);
         LightEntities.Add(entity, new LightState(type));
@@ -35,9 +32,7 @@ public static partial class LegacyGraphics
     public static void LightColor(int light, float red, float green, float blue)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(red, nameof(red));
-        ValidateFiniteColor(green, nameof(green));
-        ValidateFiniteColor(blue, nameof(blue));
+        // D3D light colours are unclamped floats: above 255 brightens, below zero darkens.
         var state = GetLightState(light);
         state.Color = new Vector3(red / 255f, green / 255f, blue / 255f);
     }
@@ -46,8 +41,7 @@ public static partial class LegacyGraphics
     public static void LightRange(int light, float range)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(range, nameof(range));
-        if (range <= 0) throw new ArgumentOutOfRangeException(nameof(range), "Light range must be positive.");
+        // gxLight::setRange stores the attenuation 1/range for any value.
         GetLightState(light).Range = range;
     }
 
@@ -55,8 +49,6 @@ public static partial class LegacyGraphics
     public static void LightConeAngles(int light, float innerAngle, float outerAngle)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(innerAngle, nameof(innerAngle));
-        ValidateFiniteColor(outerAngle, nameof(outerAngle));
         var inner = DegreesToRadians(innerAngle);
         var outer = DegreesToRadians(outerAngle);
         if (inner < 0) inner = 0;
@@ -79,15 +71,14 @@ public static partial class LegacyGraphics
     public static void EntityBlend(int entity, int blend)
     {
         CheckThreadIfStarted();
-        if (blend is < 0 or > 5) throw new ArgumentOutOfRangeException(nameof(blend));
+        // bbEntityBlend stores any value; the renderer keeps the previous blend state for one it does not name.
         GetMesh(entity).Material.Blend = blend;
     }
 
-    /// <summary>Stores a finite legacy shininess value for subsequent D3D11 lighting support.</summary>
+    /// <summary>Stores the legacy shininess; gxScene clamps only the specular colour, not the power.</summary>
     public static void EntityShininess(int entity, float shininess)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(shininess, nameof(shininess));
         GetMesh(entity).Material.Shininess = shininess;
     }
 
@@ -156,8 +147,21 @@ public static partial class LegacyGraphics
         ? state
         : throw new ArgumentException($"Light entity {light} is invalid or has been freed.", nameof(light));
 
-    private static float QuantizeAmbient(float value) =>
-        MathF.Truncate((value * (1f / 255f)) * 255f) / 255f;
+    /// <summary>
+    /// gxScene packs a colour as (int(r*255) &lt;&lt; 16) | (int(g*255) &lt;&lt; 8) | int(b*255) after the command scaled it by
+    /// 1/255, so an out-of-range channel overflows into its neighbours instead of failing.
+    /// </summary>
+    private static Vector3 LegacyPackedColor(float red, float green, float blue)
+    {
+        var packed = (LegacyColorInt(red) << 16) | (LegacyColorInt(green) << 8) | LegacyColorInt(blue);
+        return new Vector3(((packed >> 16) & 255) / 255f, ((packed >> 8) & 255) / 255f, (packed & 255) / 255f);
+    }
+
+    // The x86 float-to-int conversion yields int.MinValue for NaN and values outside the int range.
+    private static int LegacyColorInt(float value)
+    {
+        return LegacyTruncate(value * (1f / 255f) * 255f);
+    }
 
     private static Vector3 ToVector3(SceneVector3 value) => new(value.X, value.Y, value.Z);
 

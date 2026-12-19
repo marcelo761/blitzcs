@@ -68,6 +68,57 @@ Assinaturas .NET não suportadas não ocultam alternativas primitivas válidas.
 Métodos ausentes, tipos inválidos e ambiguidades apontam para o `.bb`;
 erros nos corpos C# usam `#line` na compilação final.
 
+## Objetos e arrays
+
+Cada `Type` BASIC é a classe `BB.Types.<nome>` (nome em minúsculas), a mesma
+instância usada pelo programa BASIC: não há cópia nem serialização. Os campos são
+membros `@<campo>`. A classe tem os membros estáticos da lista do tipo:
+
+| C# | BASIC |
+|---|---|
+| `New()` | `New T` |
+| `First()`, `Last()` | `First T`, `Last T` |
+| `After(x)`, `Before(x)` | `After x`, `Before x` |
+| `Delete(x)`, `DeleteEach()` | `Delete x`, `Delete Each T` |
+| `Each()` | `For x.T = Each T` |
+| `Handle(x)`, `Object(h)` | `Handle(x)`, `Object.T(h)` |
+
+`CS::` aceita argumentos de um `Type` quando o parâmetro C# é a classe
+correspondente (sem conversão entre tipos diferentes), aceita `Null` para qualquer
+classe de `Type` e aceita retornos dessas classes. Um método `void` pode ser
+chamado como instrução; usá-lo como valor é erro de compilação. Objetos apagados
+seguem as regras do BASIC: `After`/`Before` exigem um objeto vivo.
+
+Cada array `Dim` é `BB.Arrays.<nome>`, com o indexador `[i]`, `[i, j]` ou
+`[i, j, k, ...]` (por referência, de leitura e escrita), `Rank` e `Length(eixo)`
+(limite superior + 1). Os limites são verificados como no BASIC e o erro informa
+`C#` como local. Arrays Blitz (`Local a[10]`, `Field a[10]`) não atravessam o
+`CS::`, como no original, que também não os aceita como parâmetro.
+
+```blitzbasic
+Type Player
+  Field name$
+  Field score%
+End Type
+<?cs module
+public static class Game
+{
+    public static BB.Types.player Spawn(string name, int score)
+    {
+        var player = BB.Types.player.New();
+        player.@name = name;
+        player.@score = score;
+        return player;
+    }
+    public static int Total() { var sum = 0; foreach (var p in BB.Types.player.Each()) sum += p.@score; return sum; }
+}
+?>
+a.Player = CS::Game.Spawn("Ana", 40)
+Print CS::Game.Total()
+```
+
+Os testes estão em `tests/BlitzCS.Compiler.Tests/HybridObjectArrayTests.cs`.
+
 ## Demonstração
 
 ```bash
@@ -97,8 +148,8 @@ O exemplo troca os três tipos nos dois sentidos e altera as três globais em C#
   `4 / Int("none")` produz diagnóstico de divisão por zero na compilação. Isso
   corrige a limitação registrada na primeira entrega tipada; fronteiras x87/CRT
   ainda aguardam comparação executável.
-- Não há `ref`, `out`, `params`, genéricos, opcionais, `void`, retorno
-  `double`/objetos ou importação configurável de assemblies externos em `CS::`.
+- Não há `ref`, `out`, `params`, genéricos, opcionais, retorno `double` ou
+  importação configurável de assemblies externos em `CS::`.
 - Estruturas de controle e arrays primitivos são tratados no contrato de
   [linguagem legada](legacy-language.md). API completa de strings, renderização e
   shutdown legado completo continuam fora do subconjunto.

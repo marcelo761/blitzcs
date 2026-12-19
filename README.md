@@ -18,7 +18,13 @@ Created and led by **Marcelo Buratti de Freitas Filho**, BlitzCS explores how le
 
 BlitzCS is an independent project. It is not an official Blitz Research, Microsoft, FMOD, or SCP project.
 
-`blitzcs build Main.bb` defaults to a self-contained Windows x64 package at `dist/Main/Main.exe`, including when compiling on Linux. Application dependencies go in `dist/Main/runtime/`. Assets and configuration go beside `Main.exe`. See [Windows application builds](docs/windows-build.md) for tool installation, assets, explicit Linux builds and validation, and [the modern Windows runtime](docs/windows-runtime-modernization.md) for the Direct3D 11 and SDL3 runtime that these packages use. The earlier binary-recompilation path (BCSBRE, [native-library status](docs/windows-native-status.md)) is deprecated and kept only for reference.
+`blitzcs build` turns a game into one self-contained Windows x64 executable, with the .NET runtime, the BlitzCS runtime and its native libraries inside the EXE:
+
+```bash
+blitzcs build Main.bb --gui
+```
+
+The result is `dist/Main/Main.exe`, also when compiling on Linux. Put the game's assets and configuration beside it. On first launch the EXE extracts its native libraries (about 5 MB) to `%TEMP%\.net` and reuses them afterwards. Add `--folder` for a folder package with the dependencies in `dist/Main/runtime/`. See [Windows application builds](docs/windows-build.md) for tool installation, assets, explicit Linux builds and validation, and [the modern Windows runtime](docs/windows-runtime-modernization.md) for the Direct3D 11 and SDL3 runtime that these packages use. The earlier binary-recompilation path (BCSBRE, [native-library status](docs/windows-native-status.md)) is deprecated and kept only for reference.
 
 ## Linux x64 with Vulkan
 
@@ -116,7 +122,7 @@ Function Add%(left%, right%)
 End Function
 ```
 
-`CS::` calls C# from BASIC. `BB.` exposes BASIC globals and functions to C#. Statement blocks use `<?cs ... ?>`; module blocks use `<?cs module ... ?>`. Both languages share the same generated state and assembly. The primitive bridge supports Integer `%` (`System.Int32`), Float `#` (`System.Single`) and String `$` (`System.String`), with static signature and overload checking.
+`CS::` calls C# from BASIC. `BB.` exposes BASIC globals and functions to C#, `BB.Types.<name>` each BASIC Type and its list operations, and `BB.Arrays.<name>` each `Dim` array. Statement blocks use `<?cs ... ?>`; module blocks use `<?cs module ... ?>`. Both languages share the same generated state and assembly. `CS::` passes Integer `%` (`System.Int32`), Float `#` (`System.Single`), String `$` (`System.String`) and Type instances (`BB.Types.<name>`, or `Null`), calls `void` methods as statements, and checks signatures and overloads statically.
 
 The [typed example](samples/Hybrid/typed.bb) prints `42`, `3.5` and `[Blitz] C#`:
 
@@ -222,33 +228,33 @@ dotnet build BlitzCS.slnx -c Release --nologo
 python3 tools/install_sdl3.py            # pinned official SDL3 release, SHA-256 checked, needs network
 python3 tools/install_libsndfile.py      # pinned official libsndfile release, SHA-256 checked
 dotnet run -c Release --project tools/GenerateWindowsRuntimeCatalog -- artifacts/windows-runtime-catalog artifacts/native
-dotnet run -c Release --project src/BlitzCS.CLI --no-build -- build /path/to/SCP/Main.bb -o artifacts/scpcb \
+dotnet run -c Release --project src/BlitzCS.CLI --no-build -- build /path/to/SCP/Main.bb -o artifacts/scpcb/SCPCB.exe \
   --externals artifacts/windows-runtime-catalog/scpcb.json --target windows-x64 --gui
 ```
 
 The two install scripts need Python and network access. To install the same files by hand, see [installing without Python](docs/install-sdl3.md#installing-without-python).
 
-Place the game's `GFX`, `SFX`, `Data`, `Loadingscreens` and `Saves` folders and its option files next to the produced `Main.exe`. Keep the `runtime/` directory with the executable, then run it on Windows or with Proton. A smaller graphics example is [samples/ModernRuntime](samples/ModernRuntime/README.md). Measurement and diagnostic switches (`BLITZCS_ENGINE_PROFILE`, `BLITZCS_TRACE_*`) are described in the source of `FrameProfiler` and `EngineTrace`.
+The result is the single file `artifacts/scpcb/SCPCB/SCPCB.exe`. Place the game's `GFX`, `SFX`, `Data`, `Loadingscreens` and `Saves` folders and its option files next to it, then run it on Windows or with Proton. On December 19 a 91 MB single-file build of SCP: Containment Breach 1.3.11 started on Windows, extracted SDL3 and libsndfile (5.2 MB) to `%TEMP%\.net`, loaded Direct3D 11 and Media Foundation and kept responding for the 54 seconds it was left running. With `--folder`, keep the package's `runtime/` directory beside `Main.exe`. A smaller graphics example is [samples/ModernRuntime](samples/ModernRuntime/README.md). Measurement and diagnostic switches (`BLITZCS_ENGINE_PROFILE`, `BLITZCS_TRACE_*`) are described in the source of `FrameProfiler` and `EngineTrace`.
 
 ## Project maturity
 
-**84% estimated engineering maturity** at the second December 19 checkpoint ([`8d32d60`](https://github.com/marcelo761/blitzcs/commit/8d32d60)), up from **81%** on December 17 using the same eight components.
+**87% estimated engineering maturity** at the third December 19 checkpoint, up from **84%** at [`8d32d60`](https://github.com/marcelo761/blitzcs/commit/8d32d60) and **81%** on December 17 using the same eight components.
 
 | Component | Estimated maturity |
 | --- | ---: |
 | BlitzBasic compiler | 🟢 95% |
-| BASIC/C# integration | 🟢 90% |
+| BASIC/C# integration | 🟢 95% |
 | Runtime and memory management | 🟢 90% |
 | Direct3D 11 | 🟢 95% |
 | Vulkan | 🟠 85% |
-| Audio | 🟠 80% |
-| Overall Blitz3D compatibility | 🟠 75% |
-| Distribution and automation | 🟠 65% |
+| Audio | 🟠 85% |
+| Overall Blitz3D compatibility | 🟠 80% |
+| Distribution and automation | 🟠 70% |
 
 <details>
 <summary>How the maturity scores were calculated</summary>
 
-Start with the [December 17 estimates](https://github.com/marcelo761/blitzcs/blob/5dca795/README.md#project-maturity). For this checkpoint, move a component by one five-point step when the commits and validation show a material capability added or lost. Retain the baseline when the evidence only shows maintenance, wider test coverage, or a build without the runtime validation needed to establish a capability. The five-point step is an estimation convention. Each step needs a documented reason, and commit volume alone carries no weight.
+Start with the [December 17 estimates](https://github.com/marcelo761/blitzcs/blob/5dca795/README.md#project-maturity). For this checkpoint, move a component by one five-point step when the commits and validation show a material capability added or lost. Retain the baseline when the evidence only shows maintenance, wider test coverage, or a build without the runtime validation needed to establish a capability. The five-point step is an estimation convention. Each step needs a documented reason, and commit volume alone carries no weight. The deprecated BCSBRE binary recompiler is not one of the eight components: its features and test results do not move any estimate.
 
 | Component | Dec 17 | Change | Dec 19 | Reason |
 | --- | ---: | ---: | ---: | --- |
@@ -271,6 +277,21 @@ A second checkpoint the same day applies the same rule to the commits after `160
 
 The other seven components keep their `16003d3` values. The unweighted mean is **84.375%** (675 ÷ 8), shown as 84%.
 
+A third checkpoint the same day applies the rule to the work after `12359ef`. Every managed suite passed with GPU tests enabled on Direct3D 11, the Vulkan build of the engine suite passed all 311 tests in three consecutive runs, the 347-file corpus gave the same results as before (339 accepted, and the 8 rejected files are also rejected by the original compiler), and SCP: Containment Breach 1.3.11 still compiled for Windows x64.
+
+| Component | Dec 19 (`8d32d60`) | Change | Dec 19 (third) | Reason |
+| --- | ---: | ---: | ---: | --- |
+| BlitzBasic compiler | 95% | 0 | 95% | Dialect fixes (unterminated strings, statement separators, `Print` without an argument, a `Global` or `Const` sharing an external function's name) are corrections found by the corpus. Floating-point and encoding corner cases still lack differential coverage. |
+| BASIC/C# integration | 90% | +5 | 95% | Types (`BB.Types`) and `Dim` arrays (`BB.Arrays`) are shared with embedded C#; `CS::` passes and returns Type instances and `Null` and calls `void` methods, with compile-time type checks and BASIC bounds checks. [Typed semantics](docs/typed-interop.md#objetos-e-arrays) |
+| Runtime and memory management | 90% | 0 | 90% | No new runtime capability. |
+| Direct3D 11 | 95% | 0 | 95% | The renderer changes serve command compatibility and are counted there. |
+| Vulkan | 85% | 0 | 85% | Same shader changes as Direct3D 11 and the same 311 tests; no new provider capability. |
+| Audio | 80% | +5 | 85% | `PlaySound`/`EmitSound` reuse channels as gxAudio does, `PlayMusic` streams and restarts its cached channel, and `FSOUND_SetFrequency` with 0 or a negative rate and `FSOUND_Init` flags behave as the recorded FMOD 3.75 probes. [Audio commands](src/Blitz3DCS.Audio/README.md#blitz3d-sound-commands) |
+| Overall Blitz3D compatibility | 75% | +5 | 80% | Behavior was matched to the original source: collision and picking order, tangent sphere picks, keyed X and 3DS animation, partial and camera copies, `RenderWorld` tweening of bones and alpha, Quake 3 BSP cluster culling with one collider, sphere and cube maps under non-uniform scale, locked-buffer drawing, and command arguments the original accepts. |
+| Distribution and automation | 65% | +5 | 70% | Self-contained single-file executables are the default (`--folder` keeps the folder layout), and the single-file SCP: Containment Breach build was run on Windows. |
+
+The unweighted mean is **86.875%** (695 ÷ 8), shown as 87%.
+
 </details>
 
 ### Evidence from the commit history
@@ -286,11 +307,10 @@ Auditing the regenerated general Windows x86 and Windows x64 catalogs on Decembe
 ## Current limitations
 
 - The modern x86 and x64 packages have run on native Windows. Windows Smart App Control can block newly generated unsigned binaries. Signing and distribution policy are publisher responsibilities. See [Windows Smart App Control](docs/windows-build.md#windows-smart-app-control).
-- The adapter supports nested `LockBuffer` calls. It still rejects unmatched unlocks, fast pixel access without a lock and drawing into a locked buffer. `CloseDir` ignores unknown handles. `CloseFile` and `CloseTCPStream` accept zero after a failed open and reject invalid nonzero handles.
-- Collisions follow the original per-object update order, but objects are visited in the engine's persistent root order, which differs from creation order after entities are freed. Picking uses a spatial index that is bit-identical to a full scan except for a ray exactly tangent to a sphere and moving away.
-- Some commands fail explicitly instead of approximating: keyed or skinned animation in X models, copying part of an animated hierarchy, and copying a camera hierarchy. See [the Vulkan provider's details](docs/linux-vulkan.md#compatibility-details) for its differences.
-- Behavior that differs from the original by design or by measurement: Multiplay uses its own TCP relay and UDP LAN discovery on port 2357 (override with `BLITZCS_NET_PORT`) instead of DirectPlay, so it cannot join original Blitz3D games and has no host migration; `StartNetGame` asks Yes (host) / No (join the first LAN game) / Cancel in a message box. `RenderWorld` tweening interpolates entity transforms but not bone poses or entity alpha. `LoadBSP` builds the level as a mesh with lightmaps and subdivided patches but draws every face instead of culling by visibility clusters. Sphere and cube map normals assume uniform entity scale. `FrontBuffer` is emulated by copying the presented frame; drawing to it presents immediately. Video playback uses Media Foundation and could not decode the game's AVI files under Proton; the game's startup videos are disabled in its options.
-- Direct array/object interoperability is outside the public primitive `BB.` bridge. Floating-point boundaries, encodings and other historical corner cases still need broader differential coverage. `Print` targets the console on the language-only path, while original Blitz3D draws to a graphical surface.
+- The adapter supports nested `LockBuffer` calls. Drawing into a locked buffer follows the original: `Line` draws into it and the other drawing commands are ignored. Unmatched unlocks and fast pixel access without a lock are undefined in the original and stay explicit errors here. `CloseDir` ignores unknown handles. `CloseFile` and `CloseTCPStream` accept zero after a failed open and reject invalid nonzero handles.
+- See [the Vulkan provider's details](docs/linux-vulkan.md#compatibility-details) for its differences.
+- Behavior that differs from the original by design or by measurement: Multiplay uses its own TCP relay and UDP LAN discovery on port 2357 (override with `BLITZCS_NET_PORT`) instead of DirectPlay, so it cannot join original Blitz3D games and has no host migration; `StartNetGame` asks Yes (host) / No (join the first LAN game) / Cancel in a message box. `PlayMusic` has no FMUSIC module player, so MOD, S3M, XM, IT and MIDI files return 0. `FrontBuffer` is emulated by copying the presented frame; drawing to it presents immediately. Video playback uses Media Foundation and could not decode the game's AVI files under Proton; the game's startup videos are disabled in its options.
+- Blitz arrays (`Local a[10]`, `Field a[10]`) do not cross `CS::`, as the original does not pass them to functions; Types and `Dim` arrays do (see [typed semantics](docs/typed-interop.md#objetos-e-arrays)). Floating-point boundaries, encodings and other historical corner cases still need broader differential coverage. `Print` targets the console on the language-only path, while original Blitz3D draws to a graphical surface.
 - Experimental alternatives exist but are not the supported path: the [original-runtime provider](providers/OriginalBlitz3D/README.md) runs generated managed BASIC inside the unmodified Blitz3D `runtime.dll`, and the deprecated BCSBRE translates legacy PE32 libraries (see [Windows native status](docs/windows-native-status.md)).
 
 ## Roadmap

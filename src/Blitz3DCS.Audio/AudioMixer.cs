@@ -42,7 +42,6 @@ public sealed partial class AudioMixer
     {
         ArgumentNullException.ThrowIfNull(audio);
         ValidateAudio(audio);
-        if (frequency < 0) throw new ArgumentOutOfRangeException(nameof(frequency));
 
         var index = channel == -1 ? FindFreeChannel() : ValidateChannel(channel);
         if (index < 0) return -1;
@@ -53,7 +52,8 @@ public sealed partial class AudioMixer
         state.Position = 0;
         state.Volume = ClampByte(volume);
         state.Pan = ClampByte(pan);
-        state.Frequency = frequency;
+        // Zero selects the sample's own rate; FSOUND_SetFrequency may later set zero or a negative rate.
+        state.Frequency = frequency == 0 ? audio.SampleRate : frequency;
         state.LoopStart = 0;
         state.LoopEnd = audio.Samples.Length / audio.Channels;
         state.Loop = loop;
@@ -67,7 +67,6 @@ public sealed partial class AudioMixer
         int channel = -1, bool loop = false, bool paused = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        if (frequency < 0) throw new ArgumentOutOfRangeException(nameof(frequency));
         var index = channel == -1 ? FindFreeChannel() : ValidateChannel(channel);
         if (index < 0) return -1;
 
@@ -77,7 +76,7 @@ public sealed partial class AudioMixer
         state.Position = 0;
         state.Volume = ClampByte(volume);
         state.Pan = ClampByte(pan);
-        state.Frequency = frequency;
+        state.Frequency = frequency == 0 ? stream.SampleRate : frequency;
         state.LoopStart = 0;
         state.LoopEnd = 0;
         state.Loop = loop;
@@ -109,7 +108,8 @@ public sealed partial class AudioMixer
             var sourceFrames = samples.Length / sourceChannels;
             var loopStart = channel.LoopStart;
             var loopEnd = channel.LoopEnd;
-            var step = (double)(channel.Frequency == 0 ? audio.SampleRate : channel.Frequency) / _outputSampleRate;
+            // FMOD 3.75 accepts a zero rate (the channel holds its position) and a negative one (it plays backwards).
+            var step = (double)channel.Frequency / _outputSampleRate;
             var leftGain = channel.Volume / 255f * (channel.Pan > 128 ? (255 - channel.Pan) / 127f : 1f);
             var rightGain = channel.Volume / 255f * (channel.Pan < 128 ? channel.Pan / 128f : 1f);
             if (channel.Emitter is { } emitter)
@@ -123,9 +123,9 @@ public sealed partial class AudioMixer
 
             for (var frame = 0; frame < frames; frame++)
             {
-                if (channel.Loop && position >= loopEnd)
-                    position = loopStart + (position - loopStart) % (loopEnd - loopStart);
-                else if (!channel.Loop && position >= sourceFrames)
+                if (channel.Loop && (position >= loopEnd || position < loopStart))
+                    position = WrapLoop(position, loopStart, loopEnd);
+                else if (!channel.Loop && (position >= sourceFrames || position < 0))
                 {
                     channel.Audio = null;
                     break;
@@ -152,12 +152,17 @@ public sealed partial class AudioMixer
 
             if (channel.Audio is not null)
             {
-                if (channel.Loop && position >= loopEnd)
-                    position = loopStart + (position - loopStart) % (loopEnd - loopStart);
+                if (channel.Loop && (position >= loopEnd || position < loopStart))
+                    position = WrapLoop(position, loopStart, loopEnd);
                 else if (!channel.Loop && position >= sourceFrames)
                 {
                     channel.Audio = null;
                     position = sourceFrames;
+                }
+                else if (!channel.Loop && position < 0)
+                {
+                    channel.Audio = null;
+                    position = 0;
                 }
                 channel.Position = position;
             }
@@ -193,11 +198,7 @@ public sealed partial class AudioMixer
     public bool IsPlaying(int channel) => GetChannel(channel).IsPlaying;
     public int GetVolume(int channel) => GetChannel(channel).Volume;
     public int GetPan(int channel) => GetChannel(channel).Pan;
-    public int GetFrequency(int channel)
-    {
-        var state = GetChannel(channel);
-        return state.Frequency == 0 ? state.Audio?.SampleRate ?? state.Stream?.SampleRate ?? 0 : state.Frequency;
-    }
+    public int GetFrequency(int channel) => GetChannel(channel).Frequency;
     public int GetPosition(int channel)
     {
         var position = GetChannel(channel).Position;
@@ -230,7 +231,6 @@ public sealed partial class AudioMixer
 
     public void SetFrequency(int channel, int frequency)
     {
-        if (frequency < 0) throw new ArgumentOutOfRangeException(nameof(frequency));
         foreach (var state in Channels(channel)) state.Frequency = frequency;
     }
 
@@ -269,7 +269,7 @@ public sealed partial class AudioMixer
     {
         var sourceFrames = stream.FrameCount;
         var sourceChannels = stream.Channels;
-        var step = (double)(channel.Frequency == 0 ? stream.SampleRate : channel.Frequency) / _outputSampleRate;
+        var step = (double)channel.Frequency / _outputSampleRate;
         var leftGain = channel.Volume / 255f * (channel.Pan > 128 ? (255 - channel.Pan) / 127f : 1f);
         var rightGain = channel.Volume / 255f * (channel.Pan < 128 ? channel.Pan / 128f : 1f);
         if (channel.Emitter is { } emitter)
@@ -288,12 +288,12 @@ public sealed partial class AudioMixer
         {
             for (var frame = 0; frame < frames; frame++)
             {
-                if (channel.Loop && position >= sourceFrames)
-                    position %= sourceFrames;
-                else if (!channel.Loop && position >= sourceFrames)
+                if (channel.Loop && (position >= sourceFrames || position < 0))
+                    position = WrapLoop(position, 0, sourceFrames);
+                else if (!channel.Loop && (position >= sourceFrames || position < 0))
                 {
                     channel.Stream = null;
-                    position = sourceFrames;
+                    position = position < 0 ? 0 : sourceFrames;
                     break;
                 }
 
@@ -331,7 +331,7 @@ public sealed partial class AudioMixer
                 position += step;
             }
 
-            if (channel.Loop && position >= sourceFrames) position %= sourceFrames;
+            if (channel.Loop && (position >= sourceFrames || position < 0)) position = WrapLoop(position, 0, sourceFrames);
             channel.Position = position;
         }
         finally
@@ -353,6 +353,13 @@ public sealed partial class AudioMixer
         index == -2 ? _channels : _channels.AsSpan(ValidateChannel(index), 1);
 
     private static int ClampByte(int value) => Math.Clamp(value, 0, 255);
+
+    private static double WrapLoop(double position, double start, double end)
+    {
+        var length = end - start;
+        var offset = (position - start) % length;
+        return start + (offset < 0 ? offset + length : offset);
+    }
 
     private static float Interpolate(float first, float second, float fraction) => first + (second - first) * fraction;
 

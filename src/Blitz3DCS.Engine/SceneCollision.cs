@@ -277,8 +277,8 @@ public sealed partial class SceneGraph
     {
         _enabledCollisionNodes.Clear();
         foreach (var typed in _collisionEntitiesByType) typed?.Clear();
-        foreach (var node in _nodes.Values)
-            if (node.Parent is null) CollectEnabled(node, _enabledCollisionNodes);
+        foreach (var node in _roots)
+            CollectEnabled(node, _enabledCollisionNodes);
 
         if (EngineStats.Enabled)
         {

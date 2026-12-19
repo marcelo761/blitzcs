@@ -29,9 +29,22 @@ internal sealed class CSharpEmitter(bool hosted)
         if (program.ObjectTypes.Count > 0)
         {
             output.AppendLine(ObjectRuntime.Source);
+            // Each BASIC Type is BB.Types.<name> for embedded C#, with its list operations as static members.
+            output.AppendLine("public static partial class BB { public static partial class Types {");
             foreach (var type in program.ObjectTypes)
             {
-                output.AppendLine($"internal sealed class __BlitzObject_{type.Name} : __BlitzObject {{");
+                output.AppendLine($"public sealed class @{type.Name} : __BlitzObject {{");
+                var list = ObjectList(ValueType.Object(type.Name));
+                output.AppendLine($"internal static @{type.Name} New() => {list}.New();");
+                output.AppendLine($"internal static @{type.Name} First() => {list}.First();");
+                output.AppendLine($"internal static @{type.Name} Last() => {list}.Last();");
+                output.AppendLine($"internal static @{type.Name} After(@{type.Name} value) => {list}.Following(global::__BlitzObject.RequireReference(value, \"C#\"));");
+                output.AppendLine($"internal static @{type.Name} Before(@{type.Name} value) => {list}.Preceding(global::__BlitzObject.RequireReference(value, \"C#\"));");
+                output.AppendLine($"internal static void Delete(@{type.Name} value) => {list}.Delete(value);");
+                output.AppendLine($"internal static void DeleteEach() => {list}.DeleteEach();");
+                output.AppendLine($"internal static global::System.Collections.Generic.IEnumerable<@{type.Name}> Each() {{ for (var value = {list}.First(); value is not null; value = {list}.Following(value)) yield return value; }}");
+                output.AppendLine($"internal static int Handle(@{type.Name} value) => global::__BlitzHandles.ToHandle(value, \"C#\");");
+                output.AppendLine($"internal static @{type.Name} Object(int handle) => global::__BlitzHandles.FromHandle<@{type.Name}>(handle);");
                 foreach (var field in type.Fields) output.AppendLine($"internal {Primitive.CSharp(field.Value)} @{field.Key} = {Primitive.Default(field.Value)};");
                 output.AppendLine("internal override void ClearFields() {");
                 foreach (var field in type.Fields) output.AppendLine($"@{field.Key} = {(field.Value.IsVector ? "null" : Primitive.Default(field.Value))};");
@@ -68,8 +81,9 @@ internal sealed class CSharpEmitter(bool hosted)
                 }
                 output.AppendLine("}");
             }
+            output.AppendLine("} }");
             output.AppendLine("internal static class __BlitzObjects {");
-            foreach (var type in program.ObjectTypes) output.AppendLine($"internal static readonly __BlitzObjectList<__BlitzObject_{type.Name}> @{type.Name} = new();");
+            foreach (var type in program.ObjectTypes) output.AppendLine($"internal static readonly __BlitzObjectList<{Primitive.CSharp(ValueType.Object(type.Name))}> @{type.Name} = new();");
             output.AppendLine("}");
         }
         if (program.Arrays.Count > 0)
@@ -79,9 +93,13 @@ internal sealed class CSharpEmitter(bool hosted)
             foreach (var array in program.Arrays)
                 output.AppendLine($"    internal static readonly __BlitzArray<{Primitive.CSharp(array.Type)}> {array.Storage[(array.Storage.LastIndexOf('.') + 1)..]} = new({Quote(array.Name)});");
             output.AppendLine("}");
+            output.AppendLine("public static partial class BB { internal static class Arrays {");
+            foreach (var array in program.Arrays)
+                output.AppendLine($"    internal static __BlitzArray<{Primitive.CSharp(array.Type)}> @{array.Name} => {array.Storage};");
+            output.AppendLine("} }");
         }
         if (program.UsesData) output.AppendLine(DataRuntime.Emit(program.Data));
-        output.AppendLine("public static class BB\n{");
+        output.AppendLine("public static partial class BB\n{");
         foreach (var global in program.Globals) output.AppendLine($"    {(global.Type.IsObject || global.Type.IsVector ? "internal" : "public")} static {Primitive.CSharp(global.Type)} @{global.Name} = {Primitive.Default(global.Type)};");
         output.AppendLine(CompatibilityRuntime.Source);
         foreach (var function in program.Functions)
@@ -604,7 +622,8 @@ internal sealed class CSharpEmitter(bool hosted)
     private string EmitField(IrField field) => $"global::__BlitzObject.Require({EmitExpression(field.Owner)}, {Quote(field.Location)}).@{field.Name}";
     private string EmitObject(IrObjectOperation operation) => operation.Operation switch
     {
-        "null" => "null",
+        // A typed null keeps a C# overload choice made by the bridge.
+        "null" => operation.Type == ValueType.Null ? "null" : $"default({Primitive.CSharp(operation.Type)})",
         "handle" => $"global::__BlitzHandles.ToHandle({EmitExpression(operation.Value!)}, {Quote(operation.Location)})",
         "fromhandle" => $"global::__BlitzHandles.FromHandle<{Primitive.CSharp(operation.Type)}>({EmitExpression(operation.Value!)})",
         "new" => $"{ObjectList(operation.Type)}.New()",

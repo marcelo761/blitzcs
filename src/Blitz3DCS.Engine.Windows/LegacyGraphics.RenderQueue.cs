@@ -49,7 +49,12 @@ public static partial class LegacyGraphics
         for (var entityIndex = 0; entityIndex < RenderTraversal.Count; entityIndex++)
         {
             var id = RenderTraversal[entityIndex];
-            if (!MeshEntities.TryGetValue(id, out var entity) || entity.Material.Color.W <= 0) continue;
+            if (!MeshEntities.TryGetValue(id, out var entity)) continue;
+            // Model::beginRender: a tween below one blends the entity alpha from its CaptureWorld value.
+            var entityAlpha = entity.Material.Color.W;
+            if (scene.IsTweening && entityAlpha != entity.CapturedAlpha)
+                entityAlpha = (entityAlpha - entity.CapturedAlpha) * scene.RenderTween + entity.CapturedAlpha;
+            if (!(entityAlpha > 0)) continue;
             if (EngineProfile.Enabled) _tally.Meshes++;
             var entityWorld = ToWorldMatrix(optimized && !scene.IsTweening ? RenderWorlds[entityIndex] : scene.GetRenderTransform(id));
             var distanceSquared = Vector3.DistanceSquared(eye, new Vector3(entityWorld.M41, entityWorld.M42, entityWorld.M43));
@@ -70,10 +75,14 @@ public static partial class LegacyGraphics
             {
                 if (!PreparePlane(entity, world, cameraWorld, camera)) { if (EngineProfile.Enabled) _tally.CullFrustum++; continue; }
             }
-            else if (!isSprite && !IsMeshVisible(entity, wvp)) { if (EngineProfile.Enabled) _tally.CullFrustum++; continue; }
             var surfaces = entity.Geometry.SurfaceStates;
-            for (var index = 0; index < entity.SurfaceHandles.Count; index++)
+            // A BSP level is drawn through Q3BSPRep::render's cluster and frustum culling instead of as a whole mesh.
+            var bspOrder = Bsps.Count == 0 || isSprite ? null : CullBsp(id, surfaces, world, cameraWorld, wvp);
+            if (bspOrder is null && !isSprite && entity.Plane is null && !IsMeshVisible(entity, wvp)) { if (EngineProfile.Enabled) _tally.CullFrustum++; continue; }
+            var surfaceCount = bspOrder?.Count ?? entity.SurfaceHandles.Count;
+            for (var position = 0; position < surfaceCount; position++)
             {
+                var index = bspOrder?[position] ?? position;
                 var surface = optimized ? surfaces[index] : Surfaces[entity.SurfaceHandles[index]];
                 if (surface.Indices.Count == 0 && entity.Plane is null) continue;
                 var material = entity.Material;
@@ -90,14 +99,15 @@ public static partial class LegacyGraphics
                     transparent |= texture.UseAlpha && !texture.Masked;
                 }
                 var color = ComposeColor(surface.Material, material);
-                color.W *= fade;
+                color.W = surface.Material.Color.W * entityAlpha * fade;
                 var blend = ResolveMaterialBlend(ComposeBlend(surface.Material, material), stages, transparent,
                     color.W, surface.Material.Effects | material.Effects);
                 if (EngineProfile.Enabled) _tally.Category(blend, isSprite, masked, entity.Animated is { Skin: not null });
                 if (_sceneDrawCount == _sceneDraws.Length)
                     Array.Resize(ref _sceneDraws, _sceneDraws.Length * 2);
                 _sceneDraws[_sceneDrawCount++] = new SceneDraw(entity, surface, index, world, wvp, color, blend,
-                    entity.Order, distanceSquared, entityIndex);
+                    entity.Order, distanceSquared, entityIndex,
+                    bspOrder is null ? null : Bsps[id].Views[id][index]);
             }
         }
     }
@@ -162,6 +172,11 @@ public static partial class LegacyGraphics
         if (drawCount > 0) cameraFog = GetCameraFogForRendering(camera.Entity);
         var submitStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         if (EngineProfile.Enabled) EngineProfile.AddTicks(EngineProfile.Traversal, submitStart - traversalStart);
+        // The D3D7 states the source runtime sets stay until another value replaces them: the opaque pass leaves
+        // REPLACE, and the first texture stage starts as MODULATE while the others start disabled.
+        var stickyBlend = 0;
+        Span<int> stickyStages = stackalloc int[RenderLayers.Length];
+        stickyStages[0] = 2;
         for (var drawIndex = 0; drawIndex < drawCount; drawIndex++)
         {
             ref readonly var draw = ref draws[order[drawIndex]];
@@ -176,6 +191,11 @@ public static partial class LegacyGraphics
                 surfaceMaterial.UpdateLayer(index);
                 material.UpdateLayer(index);
                 var layer = material.Textures[index] is not null ? material.Layers[index] : surfaceMaterial.Layers[index];
+                if (layer.Texture is not null)
+                {
+                    if (layer.Blend is >= 0 and <= 6) stickyStages[index] = layer.Blend;
+                    else layer = layer with { Blend = stickyStages[index] };
+                }
                 RenderLayers[index] = layer;
                 readsTarget |= target is not null && ReferenceEquals(layer.Texture, target);
             }
@@ -184,7 +204,9 @@ public static partial class LegacyGraphics
             if (sampled) _tally.StateTicks += (EngineProfile.Now() - stateStart) * StateSampleStride;
             if (EngineProfile.Enabled) CountDrawState(in draw, surfaceMaterial.Effects | material.Effects);
             D3D11Mesh gpuMesh;
-            if (draw.Entity.Plane is { } plane)
+            if (draw.BspView is { } bspView)
+                gpuMesh = BspGpuMesh(renderer, draw.Surface, bspView);
+            else if (draw.Entity.Plane is { } plane)
                 gpuMesh = PlaneGpuMesh(renderer, plane);
             else if (draw.Entity.Animated is { Skin: not null } animated)
                 gpuMesh = AnimatedGpuMesh(renderer, animated.Surfaces[draw.SurfaceIndex]);
@@ -193,16 +215,19 @@ public static partial class LegacyGraphics
                 EnsureGpuMesh(renderer, draw.Surface);
                 gpuMesh = draw.Surface.GpuMesh!;
             }
-            var effects = surfaceMaterial.Effects | material.Effects;
+            var effects = (surfaceMaterial.Effects | material.Effects) & 0xc03f;
             var fog = (effects & 8) != 0 ? null : cameraFog;
             var depthMode = draw.Order != 0 ? 2 : draw.Blend != 0 ? 1 : 0;
-            var state = new D3D11LightingDrawState(effects, surfaceMaterial.Shininess + material.Shininess, draw.Blend, depthMode, _wireframe,
+            if (draw.Blend is >= 0 and <= 3) stickyBlend = draw.Blend;
+            var state = new D3D11LightingDrawState(effects, surfaceMaterial.Shininess + material.Shininess, stickyBlend, depthMode, _wireframe,
                 material.ConditionalAmbient);
             // Blitz3D retains the brush channels as floats. Normalize at the graphics API boundary.
-            var color = Vector4.Clamp(draw.Color, Vector4.Zero, Vector4.One);
-            renderer.DrawMesh(gpuMesh, draw.WorldViewProjection, RenderLayers, draw.Blend == 1, color, fog,
+            // Colours, alpha and lighting are unvalidated floats in the original; a NaN channel draws as zero here.
+            var color = ClampDrawColor(draw.Color);
+            renderer.DrawMesh(gpuMesh, draw.WorldViewProjection, RenderLayers, stickyBlend == 1, color, fog,
                 draw.World * view, state, draw.World, draw.Entity.Plane is { } activePlane ? (uint)activePlane.Grid.IndexCount : null);
-            _trianglesRendered += draw.Entity.Plane is { } renderedPlane ? renderedPlane.Grid.IndexCount / 3 : draw.Surface.Indices.Count / 3;
+            _trianglesRendered += draw.BspView is { } renderedBsp ? renderedBsp.Indices.Count / 3
+                : draw.Entity.Plane is { } renderedPlane ? renderedPlane.Grid.IndexCount / 3 : draw.Surface.Indices.Count / 3;
         }
         // The renderer queues mesh draws (one constant-buffer Map per flush, instancing of consecutive compatible
         // draws); issue them here so the submit phase includes their device cost.
@@ -239,9 +264,15 @@ public static partial class LegacyGraphics
         _statPreviousBlend = draw.Blend; _statPreviousEffects = effects; _statPreviousOrder = draw.Order; _statHasPrevious = true;
     }
 
+    private static Vector4 ClampDrawColor(Vector4 color)
+    {
+        static float Channel(float value) => value > 0 ? (value < 1 ? value : 1) : 0;
+        return new Vector4(Channel(color.X), Channel(color.Y), Channel(color.Z), Channel(color.W));
+    }
+
     private readonly record struct SceneDraw(MeshEntity Entity, SurfaceState Surface, int SurfaceIndex,
         Matrix4x4 World, Matrix4x4 WorldViewProjection, Vector4 Color, int Blend, int Order,
-        float DistanceSquared, int EntityIndex)
+        float DistanceSquared, int EntityIndex, BspSurfaceView? BspView = null)
     {
         internal int Category => Order > 0 ? 0 : Order < 0 ? 3 : Blend == 0 ? 1 : 2;
     }

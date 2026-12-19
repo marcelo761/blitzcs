@@ -167,7 +167,14 @@ internal sealed class Lexer(string source, string sourcePath)
             {
                 Advance(); start = offset;
                 while (offset < source.Length && Current is not '"' and not '\r' and not '\n') Advance();
-                if (Current != '"') throw Error(at, "Unterminated string literal.");
+                if (offset >= source.Length || Current != '"')
+                {
+                    // Blitz3D ends an unterminated string at the end of the line, then strips the last
+                    // character as if it were the closing quote (parser.cpp: substr(1, size-2)).
+                    var text = source[start..offset];
+                    result.Add(new(TokenKind.String, text.Length == 0 ? text : text[..^1], at));
+                    continue;
+                }
                 result.Add(new(TokenKind.String, source[start..offset], at));
                 Advance(); continue;
             }
@@ -208,6 +215,15 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
          "and or xor not shl shr sar print end cs").Split(' '), StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> arrayNames = knownArrays ?? new(StringComparer.OrdinalIgnoreCase);
     internal static bool IsReservedName(string name) => Reserved.Contains(name);
+    private static readonly HashSet<string> ExpressionKeywords = new(
+        "pi true false int float str new first last before after null object handle cs".Split(' '), StringComparer.OrdinalIgnoreCase);
+    private bool CanStartExpression => Current.Kind switch
+    {
+        TokenKind.Integer or TokenKind.Hex or TokenKind.Binary or TokenKind.Float or TokenKind.String or TokenKind.Abs
+            or TokenKind.Sgn or TokenKind.Plus or TokenKind.Minus or TokenKind.Not or TokenKind.Open or TokenKind.Xor => true,
+        TokenKind.Identifier => !Reserved.Contains(Current.Text) || ExpressionKeywords.Contains(Current.Text),
+        _ => false
+    };
     private int index;
     private Token Current => tokens[index];
     private Token Take() => tokens[index++];
@@ -302,9 +318,8 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
                         statements.Add(new Insert(inserted, ParseExpression(), before, first.Position)); break;
                     case "print":
                     {
-                        var printValue = Current.Kind is TokenKind.Eof or TokenKind.Separator || Keyword is "else" or "elseif" or "endif"
-                            ? new Literal(string.Empty, first.Position)
-                            : ParseExpression();
+                        // Like parseExprSeq(opt=true), the argument is absent when no expression can start here.
+                        var printValue = CanStartExpression ? ParseExpression() : new Literal(string.Empty, first.Position);
                         statements.Add(new Print(printValue, first.Position)); break;
                     }
                     case "data":
@@ -513,9 +528,9 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
                         break;
                 }
             }
+            // Blitz3D needs no separator between statements on one line ("Print a Print b");
+            // a token that cannot start a statement is rejected by the next iteration.
             if (stops?.Contains(Keyword) == true || singleLine && IsLineEnd) break;
-            if (Current.Kind is not TokenKind.Eof and not TokenKind.Separator)
-                throw Error(Current, $"Unsupported syntax '{Current.Text}'; expected a statement separator.");
         }
         return statements;
     }

@@ -42,8 +42,8 @@ public sealed partial class SceneGraph
         SweepHit? nearest = null;
 
         _enabledPickingNodes.Clear();
-        foreach (var node in _nodes.Values)
-            if (node.Parent is null) CollectEnabled(node, _enabledPickingNodes);
+        foreach (var node in _roots)
+            CollectEnabled(node, _enabledPickingNodes);
 
         foreach (var target in _enabledPickingNodes)
         {
@@ -76,8 +76,8 @@ public sealed partial class SceneGraph
             return EntityVisibleAccelerated(source, destination, start, direction);
 
         _enabledPickingNodes.Clear();
-        foreach (var node in _nodes.Values)
-            if (node.Parent is null) CollectEnabled(node, _enabledPickingNodes);
+        foreach (var node in _roots)
+            CollectEnabled(node, _enabledPickingNodes);
 
         foreach (var target in _enabledPickingNodes)
         {

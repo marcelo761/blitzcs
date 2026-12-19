@@ -21,7 +21,18 @@ public sealed class ApplicationPackageTests
         Assert.Equal(0, result.ExitCode);
         Assert.Empty(result.StandardError);
 
-        var package = Path.Combine(fixture.WorkingDirectory, "dist", "hello");
+        // The default Windows package is one self-contained executable.
+        var singleFilePackage = Path.Combine(fixture.WorkingDirectory, "dist", "hello");
+        AssertPeX64Executable(Path.Combine(singleFilePackage, "hello.exe"), 3);
+        Assert.False(Directory.Exists(Path.Combine(singleFilePackage, "runtime")));
+        Assert.Equal(new[] { ".blitzcs-package", "hello.exe" },
+            Directory.EnumerateFiles(singleFilePackage).Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal));
+
+        var folderBuild = await fixture.RunCli("build", fixture.SourcePath, "-o", "folder/hello.exe", "--folder");
+        Assert.Equal(0, folderBuild.ExitCode);
+        Assert.Empty(folderBuild.StandardError);
+
+        var package = Path.Combine(fixture.WorkingDirectory, "folder", "hello");
         var executable = Path.Combine(package, "hello.exe");
         Assert.True(File.Exists(executable), $"Expected package executable at {executable}");
         AssertPeX64Executable(executable, 3);
@@ -99,16 +110,16 @@ public sealed class ApplicationPackageTests
         var defaultRun = await fixture.RunWindowsExecutable(defaultExe, "");
         Assert.Equal(0, defaultRun.ExitCode);
         Assert.Equal("42\n", NormalizeLineEndings(defaultRun.StandardOutput));
-        var originalExecutable = await File.ReadAllBytesAsync(defaultExe);
-
+        // The single-file EXE embeds the freshly compiled program, so a rebuild replaces it.
         var rebuild = await fixture.RunCli("build", defaultSource);
         Assert.Equal(0, rebuild.ExitCode);
-        Assert.Equal(originalExecutable, await File.ReadAllBytesAsync(defaultExe));
+        Assert.Equal("42\n", NormalizeLineEndings((await fixture.RunWindowsExecutable(defaultExe, "")).StandardOutput));
+        var rebuiltExecutable = await File.ReadAllBytesAsync(defaultExe);
 
         await File.WriteAllTextAsync(defaultSource, "Print (\n");
         var failedRebuild = await fixture.RunCli("build", defaultSource);
         Assert.Equal(1, failedRebuild.ExitCode);
-        Assert.Equal(originalExecutable, await File.ReadAllBytesAsync(defaultExe));
+        Assert.Equal(rebuiltExecutable, await File.ReadAllBytesAsync(defaultExe));
 
         var assets = Path.Combine(fixture.WorkingDirectory, "assets");
         Directory.CreateDirectory(Path.Combine(assets, "data"));
@@ -160,7 +171,7 @@ public sealed class ApplicationPackageTests
         await File.WriteAllTextAsync(catalog, JsonSerializer.Serialize(catalogDocument));
         var managedSource = Path.Combine(fixture.WorkingDirectory, "managed.bb");
         await File.WriteAllTextAsync(managedSource, "Print PackagedFileSize(\"data/asset.txt\")\n");
-        var managedBuild = await fixture.RunCli("build", managedSource, "--externals", catalog, "--assets", assets);
+        var managedBuild = await fixture.RunCli("build", managedSource, "--externals", catalog, "--assets", assets, "--folder");
         Assert.Equal(0, managedBuild.ExitCode);
         var managedPackage = Path.Combine(fixture.WorkingDirectory, "dist", "managed");
         Assert.True(File.Exists(Path.Combine(managedPackage, "runtime", "Blitz3DCS.Runtime.dll")), "The catalog's managed dependency must be included in the package.");
@@ -207,6 +218,15 @@ public sealed class ApplicationPackageTests
             Assert.True(run.ExitCode == 0, run.StandardError);
             Assert.Equal($"{label}|shared assets\n", NormalizeLineEndings(run.StandardOutput));
         }
+    }
+
+    [Fact]
+    public void BuildRejectsBothPackageLayouts()
+    {
+        var errors = new StringWriter();
+        var code = BlitzCS.CLI.CliApplication.Run(["build", "missing.bb", "--single-file", "--folder"], TextWriter.Null, errors);
+        Assert.NotEqual(0, code);
+        Assert.Contains("--folder", errors.ToString());
     }
 
     [Theory]

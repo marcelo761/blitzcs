@@ -92,15 +92,8 @@ public sealed unsafe partial class D3D11Renderer
 
     private static void ValidateLight(D3D11Light light, string parameter)
     {
+        // D3D7 takes light colours, attenuation and cone angles as unvalidated floats (gxlight.cpp).
         if (light.Type is < 1 or > 3) throw new ArgumentOutOfRangeException(parameter, "Light type must be directional (1), point (2), or spot (3).");
-        ValidateFiniteVector(light.Position, parameter);
-        ValidateFiniteVector(light.Direction, parameter);
-        ValidateUnitColor(light.Color, parameter);
-        if (!float.IsFinite(light.Range) || light.Range <= 0 || !float.IsFinite(light.LinearAttenuation) || light.LinearAttenuation <= 0)
-            throw new ArgumentOutOfRangeException(parameter, "Light range and linear attenuation must be finite and positive.");
-        if (!float.IsFinite(light.InnerConeRadians) || !float.IsFinite(light.OuterConeRadians) ||
-            light.InnerConeRadians < 0 || light.OuterConeRadians < light.InnerConeRadians || light.OuterConeRadians > MathF.PI)
-            throw new ArgumentOutOfRangeException(parameter, "Spotlight angles must be finite radians with 0 <= inner <= outer <= pi.");
     }
 
     private static void ValidateFiniteVector(Vector3 value, string parameter)
@@ -179,8 +172,6 @@ public sealed unsafe partial class D3D11Renderer
     {
         if ((state.Effects & ~SupportedEffects) != 0)
             throw new ArgumentOutOfRangeException(nameof(state), $"Entity FX flags 0x{state.Effects:x} include unsupported bits.");
-        if (!float.IsFinite(state.Shininess))
-            throw new ArgumentOutOfRangeException(nameof(state), "Shininess must be finite.");
         if (state.Blend is < 0 or > 3)
             throw new ArgumentOutOfRangeException(nameof(state), "Only replace, alpha, multiply, and additive entity blends are supported.");
         if (state.DepthMode is < 0 or > 2)

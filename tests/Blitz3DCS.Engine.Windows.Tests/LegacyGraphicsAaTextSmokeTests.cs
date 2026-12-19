@@ -53,15 +53,16 @@ public sealed class LegacyGraphicsAaTextSmokeTests
             LegacyGraphics.Text(2, 2, "A");
             LegacyGraphics.Rect(24, 24, 4, 4);
 
-            // The locked buffer itself still rejects drawing-pipeline operations.
+            // Blt-based drawing fails on a locked DirectDraw surface and Blitz3D ignores it: nothing is drawn.
             LegacyGraphics.SetBuffer(atlasBuffer);
-            Assert.Throws<InvalidOperationException>(LegacyGraphics.Cls);
-            Assert.Throws<InvalidOperationException>(() => LegacyGraphics.Rect(0, 0, 2, 2));
-            Assert.Throws<InvalidOperationException>(() => LegacyGraphics.Text(0, 0, "A"));
+            LegacyGraphics.Cls();
+            LegacyGraphics.Rect(0, 0, 2, 2);
+            LegacyGraphics.Text(0, 0, "A");
             LegacyGraphics.LockBuffer();
             Assert.Equal(0x00FFFFFF, LegacyGraphics.ReadPixelFast(0, 0));
             LegacyGraphics.UnlockBuffer(atlasBuffer);
-            Assert.Throws<InvalidOperationException>(LegacyGraphics.Cls);
+            LegacyGraphics.Cls();
+            Assert.Equal(0x00FFFFFF, LegacyGraphics.ReadPixelFast(0, 0));
             LegacyGraphics.SetBuffer(backBuffer);
 
             // Read the glyph back like AALoadFont does and write coverage into the atlas.

@@ -23,7 +23,7 @@ public class HybridCompilerTests
     public void GlobalsAndFunctionsExposeCanonicalBridgeNames()
     {
         var code = BasicCompiler.Compile("Global Answer%=0\nPrint ADD(20,22)\nFunction Add%(Left%,Right%)\nReturn Left+Right\nEnd Function", "hybrid.bb");
-        Assert.Contains("public static class BB", code);
+        Assert.Contains("public static partial class BB", code);
         Assert.Contains("public static int @answer", code);
         Assert.Contains("public static int @add(int v0, int v1)", code);
         Assert.Contains("global::BB.@add(20, 22)", code);

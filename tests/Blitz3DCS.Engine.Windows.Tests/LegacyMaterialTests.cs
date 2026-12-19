@@ -26,8 +26,9 @@ public sealed class LegacyMaterialTests
             Assert.Equal(new Vector4(0.5f, 1, 0.25f, 0.5f), LegacyGraphics.GetEntityMaterialColorForTesting(copy));
             LegacyGraphics.FreeEntity(original);
             Assert.Equal(0.5f, LegacyGraphics.GetEntityMaterialColorForTesting(copy).W);
-            Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.EntityAlpha(copy, float.NaN));
-            Assert.Equal(0.5f, LegacyGraphics.GetEntityMaterialColorForTesting(copy).W);
+            // bbEntityAlpha stores any float; Model::beginRender skips an entity whose alpha is not above zero.
+            LegacyGraphics.EntityAlpha(copy, float.NaN);
+            Assert.True(float.IsNaN(LegacyGraphics.GetEntityMaterialColorForTesting(copy).W));
         }
         finally
         {

@@ -201,6 +201,33 @@ public sealed class LegacyGraphicsCanvasTests
     }
 
     [CanvasSmokeFact]
+    public void Render_world_tween_blends_entity_alpha_from_its_captured_value()
+    {
+        WithDisplay(() =>
+        {
+            var camera = LegacyGraphics.CreateCamera();
+            LegacyGraphics.CameraClsColor(camera, 0, 0, 0);
+            var cube = LegacyGraphics.CreateCube();
+            LegacyGraphics.EntityColor(cube, 255, 255, 255);
+            LegacyGraphics.EntityFX(cube, 1);
+            LegacyScene.ScaleEntity(cube, 2, 2, 2);
+            LegacyScene.PositionEntity(cube, 0, 0, 10);
+            LegacyGraphics.EntityAlpha(cube, 0);
+            LegacyGraphics.CaptureWorld();
+            LegacyGraphics.EntityAlpha(cube, 1);
+
+            // Model::beginRender: alpha 0 captured, alpha 1 now.
+            LegacyGraphics.RenderWorld(0);
+            Assert.True(LegacyGraphics.ReadPixelForTesting(16, 16).R < 10);
+            LegacyGraphics.RenderWorld(.5f);
+            var half = LegacyGraphics.ReadPixelForTesting(16, 16).R;
+            Assert.InRange(half, 100, 155);
+            LegacyGraphics.RenderWorld();
+            Assert.True(LegacyGraphics.ReadPixelForTesting(16, 16).R > 245);
+        });
+    }
+
+    [CanvasSmokeFact]
     public void Mirror_draws_the_world_reflected_through_its_plane_with_reversed_winding()
     {
         WithDisplay(() =>
@@ -348,6 +375,28 @@ public sealed class LegacyGraphicsCanvasTests
     }
 
     [CanvasSmokeFact]
+    public void Sphere_maps_transform_normals_by_the_inverse_transpose_under_non_uniform_scale()
+    {
+        WithDisplay(() =>
+        {
+            // Clamped 8x1 map: u below .75 is red, above it green.
+            var texture = LegacyGraphics.CreateTexture(8, 1, 1 + 16 + 32 + 64);
+            var buffer = LegacyGraphics.TextureBuffer(texture);
+            for (var x = 0; x < 8; x++) LegacyGraphics.WritePixel(x, 0, x < 6 ? unchecked((int)0xffff0000) : unchecked((int)0xff00ff00), buffer);
+            var camera = LegacyGraphics.CreateCamera();
+            var quad = CameraFacingQuad(camera);
+            var surface = LegacyGraphics.GetSurface(quad, 1);
+            for (var vertex = 0; vertex < 4; vertex++) LegacyGraphics.VertexNormal(surface, vertex, 1, 0, -1);
+            LegacyScene.ScaleEntity(quad, 4, 1, 1);
+            LegacyGraphics.EntityTexture(quad, texture);
+            LegacyGraphics.RenderWorld();
+            // The inverse transpose gives the normal (1/4, 0, -1): u = .62. Scaling the normal like a position
+            // would give (4, 0, -1): u = .985, green.
+            Assert.Equal(0xff0000, CenterColor());
+        });
+    }
+
+    [CanvasSmokeFact]
     public void Dot3_blend_writes_the_signed_dot_product_to_every_colour_channel()
     {
         WithDisplay(() =>
@@ -420,6 +469,108 @@ public sealed class LegacyGraphicsCanvasTests
         });
     }
 
+    [CanvasSmokeFact]
+    public void Quake3_bsp_levels_draw_only_faces_in_clusters_the_eye_can_see_and_collide_as_one_collider()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"blitzcs-level-{Guid.NewGuid():N}.bsp");
+        WithDisplay(() =>
+        {
+            try
+            {
+                File.WriteAllBytes(file, TwoClusterQuake3Bsp());
+                var camera = LegacyGraphics.CreateCamera();
+                LegacyGraphics.CameraClsColor(camera, 0, 0, 0);
+                var level = LegacyGraphics.LoadBSP(file);
+                Assert.NotEqual(0, level);
+
+                // The eye at z = 0 is in front of the plane: leaf 0, cluster 0, whose row does not see cluster 1.
+                LegacyGraphics.RenderWorld();
+                Assert.Equal(2, LegacyGraphics.TrisRendered());
+                AssertColor((64, 128, 255), PixelColor(8, 16));
+                AssertColor((0, 0, 0), PixelColor(24, 16));
+
+                // Behind the plane the eye is in cluster 1, which sees both leaves.
+                LegacyScene.PositionEntity(camera, 0, 0, -1);
+                LegacyGraphics.RenderWorld();
+                Assert.Equal(4, LegacyGraphics.TrisRendered());
+                AssertColor((64, 128, 255), PixelColor(8, 16));
+                AssertColor((64, 128, 255), PixelColor(24, 16));
+
+                // Turned away, both leaves fail the frustum test.
+                LegacyScene.TurnEntity(camera, 0, 180, 0);
+                LegacyGraphics.RenderWorld();
+                Assert.Equal(0, LegacyGraphics.TrisRendered());
+
+                // Q3BSPRep::createCollider: a single MeshCollider whose triangles report surface 0 and index 0.
+                LegacyScene.EntityPickMode(level, 2);
+                Assert.Equal(level, LegacyGraphics.LinePick(5, 0, 0, 0, 0, 20));
+                Assert.Equal(0, LegacyScene.PickedSurface());
+                Assert.Equal(0, LegacyScene.PickedTriangle());
+                Assert.Equal(10f, LegacyScene.PickedZ(), 3);
+            }
+            finally { File.Delete(file); }
+        });
+    }
+
+    private static int PixelColor(int x, int y)
+    {
+        var pixel = LegacyGraphics.ReadPixelForTesting(x, y);
+        return (pixel.R << 16) | (pixel.G << 8) | pixel.B;
+    }
+
+    private static byte[] TwoClusterQuake3Bsp()
+    {
+        var lumps = new byte[17][];
+        for (var index = 0; index < lumps.Length; index++) lumps[index] = [];
+        var texture = new byte[72];
+        System.Text.Encoding.ASCII.GetBytes("textures/missing").CopyTo(texture, 0);
+        BitConverter.GetBytes(1).CopyTo(texture, 68);
+        lumps[1] = texture;
+        // Quake 3 plane x = 0 is the Blitz plane z = 0; the front child (z >= 0) is leaf 0.
+        lumps[2] = [.. BitConverter.GetBytes(1f), .. BitConverter.GetBytes(0f), .. BitConverter.GetBytes(0f), .. BitConverter.GetBytes(0f)];
+        lumps[3] = Ints(0, -1, -2, -100, -100, -100, 100, 100, 100);
+        // Leaf boxes hug their face (Blitz x -9..-1 and 1..9, z 5..15).
+        lumps[4] = [.. Ints(0, 0, 5, 1, -5, 15, 9, 5, 0, 1, 0, 0), .. Ints(1, 0, 5, -9, -5, 15, -1, 5, 1, 1, 0, 0)];
+        lumps[5] = Ints(0, 1);
+        // Quake 3 (x, y, z) is Blitz (-y, z, x): face 0 spans Blitz x -8..-2 and face 1 x 2..8, both at z = 10.
+        float[][] corners = [[10, 8, 3], [10, 2, 3], [10, 2, -3], [10, 8, -3], [10, -2, 3], [10, -8, 3], [10, -8, -3], [10, -2, -3]];
+        using (var vertices = new MemoryStream())
+        {
+            foreach (var corner in corners)
+            {
+                foreach (var value in corner) vertices.Write(BitConverter.GetBytes(value));
+                foreach (var value in new[] { 0f, 0f, .5f, .5f }) vertices.Write(BitConverter.GetBytes(value));
+                foreach (var value in new[] { -1f, 0f, 0f }) vertices.Write(BitConverter.GetBytes(value));
+                vertices.Write([255, 0, 0, 255]);
+            }
+            lumps[10] = vertices.ToArray();
+        }
+        lumps[11] = Ints(0, 1, 2, 0, 2, 3);
+        var first = new int[26];
+        first[2] = 1; first[4] = 4; first[6] = 6;
+        var second = new int[26];
+        second[2] = 1; second[3] = 4; second[4] = 4; second[6] = 6;
+        lumps[13] = [.. Ints(first), .. Ints(second)];
+        var lightMap = new byte[128 * 128 * 3];
+        for (var index = 0; index < lightMap.Length; index += 3) { lightMap[index] = 64; lightMap[index + 1] = 128; lightMap[index + 2] = 255; }
+        lumps[14] = lightMap;
+        // Two clusters of one byte each: cluster 0's row is seen from both, cluster 1's only from cluster 1.
+        lumps[16] = [.. Ints(2, 1), 0b11, 0b10];
+
+        using var output = new MemoryStream();
+        output.Write("IBSP"u8);
+        output.Write(BitConverter.GetBytes(0x2e));
+        var offset = 8 + 17 * 8;
+        foreach (var lump in lumps)
+        {
+            output.Write(BitConverter.GetBytes(lump.Length == 0 ? 0 : offset));
+            output.Write(BitConverter.GetBytes(lump.Length));
+            offset += lump.Length;
+        }
+        foreach (var lump in lumps) output.Write(lump);
+        return output.ToArray();
+    }
+
     private static void AssertColor((int R, int G, int B) expected, int actual)
     {
         Assert.InRange((actual >> 16) & 255, expected.R - 3, expected.R + 3);
@@ -437,8 +588,9 @@ public sealed class LegacyGraphicsCanvasTests
         BitConverter.GetBytes(1).CopyTo(texture, 68);
         lumps[1] = texture;
         lumps[2] = new byte[16];
-        lumps[3] = Ints(0, -1, -2, 0, 0, 0, 0, 0, 0);
-        lumps[4] = [.. Ints(0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0), .. Ints(0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0)];
+        // Node and leaf boxes enclose the face: Q3BSPRep::render culls them against the frustum.
+        lumps[3] = Ints(0, -1, -2, -100, -100, -100, 100, 100, 100);
+        lumps[4] = [.. Ints(0, 0, -100, -100, -100, 100, 100, 100, 0, 1, 0, 0), .. Ints(0, 0, -100, -100, -100, 100, 100, 100, 0, 1, 0, 0)];
         lumps[5] = Ints(0);
         // Quake 3 (x, y, z) is Blitz (-y, z, x): these corners are Blitz (-20, 20, 10) clockwise.
         float[][] corners = [[10, 20, 20], [10, -20, 20], [10, -20, -20], [10, 20, -20]];

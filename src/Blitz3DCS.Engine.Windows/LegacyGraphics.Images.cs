@@ -612,7 +612,7 @@ public static partial class LegacyGraphics
         var state = GetImage(image);
         if ((uint)frame >= (uint)state.Frames) throw new ArgumentOutOfRangeException(nameof(frame));
         UpdateMovieImage(image);
-        EnsureSelectedBufferUnlocked();
+        if (SelectedBufferIsLocked) return;
         var target = GetBuffer(ResolveBufferHandle(0));
         using var canvas = BeginCanvas(target, ref x, ref y);
         var clipped = ClipImageRect(sourceX, sourceY, sourceWidth, sourceHeight, x, y,
@@ -639,7 +639,7 @@ public static partial class LegacyGraphics
         var state = GetImage(image);
         if ((uint)frame >= (uint)state.Frames) throw new ArgumentOutOfRangeException(nameof(frame));
         UpdateMovieImage(image);
-        EnsureSelectedBufferUnlocked();
+        if (SelectedBufferIsLocked) return;
         var target = GetBuffer(ResolveBufferHandle(0));
         using var canvas = BeginCanvas(target, ref x, ref y);
         if (target.Width <= 0 || target.Height <= 0) return;
@@ -710,7 +710,7 @@ public static partial class LegacyGraphics
     {
         UpdateMovieImage(image);
         CheckThreadIfStarted();
-        EnsureSelectedBufferUnlocked();
+        if (SelectedBufferIsLocked) return;
         var state = GetImage(image);
         if ((uint)frame >= (uint)state.Frames) throw new ArgumentOutOfRangeException(nameof(frame));
         var target = GetBuffer(ResolveBufferHandle(0));

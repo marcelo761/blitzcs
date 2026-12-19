@@ -53,17 +53,16 @@ public static partial class LegacyGraphics
     private static void ValidateModelFormat(string path, bool preserveAnimation = true)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
-        if (extension is ".b3d" or ".x" || (extension == ".3ds" && !preserveAnimation)) return;
-        throw new NotSupportedException(preserveAnimation
-            ? "This animated model loader supports B3D and DirectX X files."
-            : "This static model loader supports B3D, DirectX X and 3DS files.");
+        if (extension is ".b3d" or ".x" or ".3ds") return;
+        throw new NotSupportedException((preserveAnimation ? "This animated" : "This static") +
+            " model loader supports B3D, DirectX X and 3DS files.");
     }
 
     private static B3dModel ReadModelData(Stream stream, string path, bool preserveAnimation) =>
         Path.GetExtension(path).ToLowerInvariant() switch
         {
             ".x" => ModelConversion.Apply(XModelLoader.Load(stream, preserveAnimation), LoaderConversionFor("x")),
-            ".3ds" => ThreeDsModelLoader.Load(stream, LoaderConversionFor("3ds")),
+            ".3ds" => ThreeDsModelLoader.Load(stream, LoaderConversionFor("3ds"), preserveAnimation),
             // Loader_B3D::load receives the conversion but does not use it.
             _ => B3dLoader.Load(stream)
         };

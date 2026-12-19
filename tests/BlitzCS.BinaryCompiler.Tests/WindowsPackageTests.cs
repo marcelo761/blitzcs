@@ -31,7 +31,7 @@ public sealed class WindowsPackageTests
             {
                 WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true
             };
-            foreach (var argument in new[] { typeof(CliApplication).Assembly.Location, "build", source, "--externals", catalog })
+            foreach (var argument in new[] { typeof(CliApplication).Assembly.Location, "build", source, "--externals", catalog, "--folder" })
                 cli.ArgumentList.Add(argument);
             var built = await Run(cli);
             Assert.True(built.ExitCode == 0, built.Output + built.Error);

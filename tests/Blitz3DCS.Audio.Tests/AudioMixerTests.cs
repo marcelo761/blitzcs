@@ -90,6 +90,47 @@ public sealed class AudioMixerTests
     }
 
     [Fact]
+    public void A_zero_frequency_holds_the_channel_position_like_fmod()
+    {
+        var mixer = new AudioMixer(4, 1);
+        var channel = mixer.Play(Audio([0.25f, 0.5f, 0.75f, 1f], 4, 1));
+        mixer.SetFrequency(channel, 0);
+        Assert.Equal(0, mixer.GetFrequency(channel));
+        var output = new float[8];
+        mixer.Render(output);
+        Assert.Equal(new float[] { 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f }, output);
+        Assert.True(mixer.IsPlaying(channel));
+        Assert.Equal(0, mixer.GetPosition(channel));
+    }
+
+    [Fact]
+    public void A_negative_frequency_plays_backwards_and_ends_at_the_start()
+    {
+        var mixer = new AudioMixer(4, 1);
+        var channel = mixer.Play(Audio([0.25f, 0.5f, 0.75f, 1f], 4, 1));
+        var output = new float[4];
+        mixer.Render(output);
+        Assert.Equal(2, mixer.GetPosition(channel));
+        mixer.SetFrequency(channel, -4);
+        Assert.Equal(-4, mixer.GetFrequency(channel));
+        output = new float[8];
+        mixer.Render(output);
+        Assert.Equal(new float[] { 0.75f, 0.75f, 0.5f, 0.5f, 0.25f, 0.25f, 0f, 0f }, output);
+        Assert.False(mixer.IsPlaying(channel));
+    }
+
+    [Fact]
+    public void A_looping_channel_played_backwards_wraps_to_its_end()
+    {
+        var mixer = new AudioMixer(4, 1);
+        var channel = mixer.Play(Audio([0.25f, 0.5f, 0.75f, 1f], 4, 1), frequency: -4, loop: true);
+        var output = new float[6];
+        mixer.Render(output);
+        Assert.Equal(new float[] { 0.25f, 0.25f, 1f, 1f, 0.75f, 0.75f }, output);
+        Assert.True(mixer.IsPlaying(channel));
+    }
+
+    [Fact]
     public void Controls_can_mute_retime_and_stop_all_channels_using_minus_two()
     {
         var mixer = new AudioMixer(4, 2);

@@ -9,6 +9,8 @@ layout(location=6) in vec3 viewNormal;
 layout(location=7) in vec3 viewPosition;
 layout(location=8) in vec3 worldNormal;
 layout(location=9) in vec3 worldFromEye;
+layout(location=10) in vec3 viewReflection;
+layout(location=11) in vec3 worldReflection;
 layout(location=0) out vec4 result;
 struct Stage {vec4 x,y,bump;};
 layout(set=3,binding=0,std140) uniform Material {
@@ -37,11 +39,10 @@ vec3 safeNormalize(vec3 v) { float l=length(v); return l>1e-20?v/l:vec3(0); }
 vec3 cubeDirection(int generator) {
     int mode=generator-2;
     bool cameraSpace=(mode&4)!=0;
-    vec3 n=safeNormalize(cameraSpace?viewNormal:worldNormal);
-    vec3 p=cameraSpace?viewPosition:worldFromEye;
-    if((mode&3)==2) return n;
-    if((mode&3)==3) return p;
-    return reflect(safeNormalize(p),n);
+    // The vectors come from the vertex shader, interpolated like D3D7 texture coordinates.
+    if((mode&3)==2) return cameraSpace?viewNormal:worldNormal;
+    if((mode&3)==3) return cameraSpace?viewPosition:worldFromEye;
+    return cameraSpace?viewReflection:worldReflection;
 }
 void applyLayer(int i,sampler2D t,samplerCube c) {
     Stage s=stage[i];
@@ -52,8 +53,7 @@ void applyLayer(int i,sampler2D t,samplerCube c) {
     vec4 v;
     if(generator>=2) v=texture(c,cubeDirection(generator),params.w);
     else if(generator==1) {
-        vec3 n=safeNormalize(viewNormal);
-        v=texture(t,vec2(n.x*0.5+0.5,-n.y*0.5+0.5),params.w);
+        v=texture(t,vec2(viewNormal.x*0.5+0.5,-viewNormal.y*0.5+0.5),params.w);
     } else {
         vec3 p=vec3((coords&1)==0?tex.xy:tex.zw,1);
         v=texture(t,vec2(dot(p,s.x.xyz),dot(p,s.y.xyz))+offset,params.w);

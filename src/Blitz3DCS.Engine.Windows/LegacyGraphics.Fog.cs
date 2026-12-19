@@ -12,18 +12,14 @@ public static partial class LegacyGraphics
     public static void CameraFogColor(int camera, float red, float green, float blue)
     {
         CheckThreadIfStarted();
-        if (!(red >= 0 && red <= 255)) throw new ArgumentOutOfRangeException(nameof(red));
-        if (!(green >= 0 && green <= 255)) throw new ArgumentOutOfRangeException(nameof(green));
-        if (!(blue >= 0 && blue <= 255)) throw new ArgumentOutOfRangeException(nameof(blue));
-        CameraFog.GetValue(GetCamera(camera), static _ => new()).Color = new Vector3(red, green, blue) / 255f;
+        // gxScene::setFogColor packs the colour into a D3D colour like AmbientLight.
+        CameraFog.GetValue(GetCamera(camera), static _ => new()).Color = LegacyPackedColor(red, green, blue);
     }
 
     /// <summary>Sets the camera-space Z distances where linear fog begins and becomes complete.</summary>
     public static void CameraFogRange(int camera, float near, float far)
     {
         CheckThreadIfStarted();
-        if (!float.IsFinite(near)) throw new ArgumentOutOfRangeException(nameof(near));
-        if (!float.IsFinite(far)) throw new ArgumentOutOfRangeException(nameof(far));
         var state = CameraFog.GetValue(GetCamera(camera), static _ => new());
         state.Start = near;
         state.End = far;

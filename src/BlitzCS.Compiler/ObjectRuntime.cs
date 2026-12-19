@@ -5,7 +5,8 @@ namespace BlitzCS.Compiler;
 internal static class ObjectRuntime
 {
     internal const string Source = """
-internal abstract class __BlitzObject
+// Public so BB.Types classes can appear in public C# signatures; every member stays internal.
+public abstract class __BlitzObject
 {
     // Bounded reuse for repeated labels such as "[" + entry\label + "]".
     // Only immutable strings are held, never BASIC objects or their handles.

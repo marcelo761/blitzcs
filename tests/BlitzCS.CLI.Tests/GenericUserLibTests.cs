@@ -224,11 +224,11 @@ public sealed class GenericUserLibTests : IDisposable
         var build = await RunCliOutOfProcess(directory, "build", main);
         Assert.True(build.ExitCode == 0, $"build failed:{Environment.NewLine}{build.Error}{Environment.NewLine}{build.Output}");
 
+        // The default single-file package carries the userlib inside the executable.
         var packageDir = Path.Combine(directory, "dist", "Main");
         var exePath = Path.Combine(packageDir, "Main.exe");
-        var copiedDll = Path.Combine(packageDir, "runtime", "mymath64.dll");
         Assert.True(File.Exists(exePath), $"Expected packaged executable at {exePath}");
-        Assert.True(File.Exists(copiedDll), $"Expected packaged native DLL at {copiedDll}");
+        Assert.False(Directory.Exists(Path.Combine(packageDir, "runtime")));
         Assert.Equal(BinaryModuleFormat.Pe32PlusX64, TargetCapabilities.InspectBinary(exePath).Format);
 
         var run = await RunExecutable(exePath, packageDir);
@@ -243,7 +243,7 @@ public sealed class GenericUserLibTests : IDisposable
         WriteFile("userlibs/mymath32.decls", ".lib \"mymath32.dll\"\nAddInts%(a%, b%)\nMulAdd%(a%, b%, c%)\n");
         var main = WriteFile("Main.bb", "Print AddInts(19, 23)\nPrint MulAdd(4, 5, 3)\n");
 
-        var build = await RunCliOutOfProcess(directory, "build", main);
+        var build = await RunCliOutOfProcess(directory, "build", main, "--folder");
         Assert.True(build.ExitCode == 0, $"build failed:{Environment.NewLine}{build.Error}{Environment.NewLine}{build.Output}");
         Assert.Contains("Win32", build.Output);
         Assert.Contains("windows-x86", build.Output);

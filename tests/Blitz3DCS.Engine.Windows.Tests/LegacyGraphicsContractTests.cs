@@ -123,8 +123,11 @@ public sealed class LegacyGraphicsContractTests
 
             LegacyGraphics.CameraFogMode(camera, 2);
             Assert.Null(LegacyGraphics.GetCameraFogForRendering(camera));
-            Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.CameraFogColor(camera, -1, 0, 0));
-            Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.CameraFogRange(camera, float.NaN, 1));
+            // gxScene::setFogColor packs the colour: int(-1) fills the red and alpha bytes with ones.
+            LegacyGraphics.CameraFogColor(camera, -1, 0, 0);
+            Assert.Equal(new Vector3(1, 0, 0), LegacyGraphics.GetCameraFogForTesting(camera).Color);
+            LegacyGraphics.CameraFogRange(camera, float.NaN, 1);
+            Assert.True(float.IsNaN(LegacyGraphics.GetCameraFogForTesting(camera).Start));
         }
         finally
         {
@@ -242,7 +245,12 @@ public sealed class LegacyGraphicsContractTests
             var camera = LegacyGraphics.CreateCamera();
             LegacyGraphics.CameraClsColor(camera, 128.5f, 64, 255);
 
-            Assert.Equal((128.5f / 255, 64f / 255, 1f), LegacyGraphics.GetCameraColorForTesting(camera));
+            // gxScene::clear packs int(r * 255) per channel: the fraction is dropped.
+            Assert.Equal((128f / 255, 64f / 255, 1f), LegacyGraphics.GetCameraColorForTesting(camera));
+
+            // 256 green carries into red and leaves green zero.
+            LegacyGraphics.CameraClsColor(camera, 0, 256, 0);
+            Assert.Equal((1f / 255, 0f, 0f), LegacyGraphics.GetCameraColorForTesting(camera));
         }
         finally
         {

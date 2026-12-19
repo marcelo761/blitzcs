@@ -3,23 +3,24 @@ using Xunit;
 namespace Blitz3DCS.Engine.Tests;
 
 /// <summary>
-/// Root enumeration order must equal the original dictionary iteration order (slot order with the LIFO free list)
-/// after any sequence of create/free/reparent. The oracle is a plain Dictionary driven by the same operations.
+/// Root enumeration order must equal Blitz3D's Entity::_orphans list after any sequence of create/free/reparent: an
+/// entity is appended when it becomes a root and unlinked when it stops being one. The oracle is that list.
 /// </summary>
 public sealed class SceneRootOrderDifferentialTests
 {
     [Theory]
     [InlineData(11)] [InlineData(12)] [InlineData(13)] [InlineData(14)]
-    public void Root_order_matches_dictionary_iteration_order_across_random_churn(int seed)
+    public void Root_order_matches_the_orphan_list_across_random_churn(int seed)
     {
         var rng = new Random(seed);
         var scene = new SceneGraph();
         var oracle = new Dictionary<int, (int Parent, List<int> Children)>();
         var ids = new List<int>();
+        var orphans = new List<int>();
 
         void CheckOrder(int step)
         {
-            var expected = oracle.Where(pair => pair.Value.Parent == 0).Select(pair => pair.Key).ToArray();
+            var expected = orphans.ToArray();
             Assert.True(expected.SequenceEqual(scene.GetRootEntityIds()), $"root order diverged at step {step}");
             var visible = new List<int>();
             scene.CopyVisibleEntityIds(visible);
@@ -36,7 +37,7 @@ public sealed class SceneRootOrderDifferentialTests
             if (parent != 0) oracle[parent].Children.Remove(id);
             scene.FreeEntity(id);
             // The scene removes in discovery order; mirror it so the Dictionary free list evolves identically.
-            foreach (var node in subtree) { oracle.Remove(node); ids.Remove(node); }
+            foreach (var node in subtree) { oracle.Remove(node); ids.Remove(node); orphans.Remove(node); }
         }
 
         for (var step = 0; step < 4000; step++)
@@ -48,6 +49,7 @@ public sealed class SceneRootOrderDifferentialTests
                 var id = scene.CreatePivot(parent);
                 oracle.Add(id, (parent, []));
                 if (parent != 0) oracle[parent].Children.Add(id);
+                else orphans.Add(id);
                 ids.Add(id);
             }
             else if (action < 8) Free(ids[rng.Next(ids.Count)]);
@@ -62,8 +64,10 @@ public sealed class SceneRootOrderDifferentialTests
                 scene.EntityParent(id, parent, false);
                 var old = oracle[id];
                 if (old.Parent != 0) oracle[old.Parent].Children.Remove(id);
+                else orphans.Remove(id);
                 oracle[id] = (parent, old.Children);
                 if (parent != 0) oracle[parent].Children.Add(id);
+                else orphans.Add(id);
             }
             if (rng.Next(4) == 0) CheckOrder(step);
         }

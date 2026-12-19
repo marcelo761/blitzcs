@@ -25,6 +25,12 @@ public sealed partial class AudioRuntime : IDisposable
         _streamLoader = streamLoader ?? (path => BufferedAudioStream.Load(path));
     }
 
+    /// <summary>Changes whenever audio is initialized again, so callers can drop handles of a closed session.</summary>
+    internal long Session
+    {
+        get { lock (_gate) return _device != 0 ? _session : -1; }
+    }
+
     public bool IsInitialized
     {
         get { lock (_gate) return _device != 0; }
@@ -35,10 +41,12 @@ public sealed partial class AudioRuntime : IDisposable
     {
         lock (_gate)
         {
-            if (_disposed || mixRate <= 0 || mixRate > 384000 || maxSoftwareChannels < 0 || maxSoftwareChannels > 4096 || flags != 0)
+            // FMOD 3.75 returned 1 with error 0 for flags 0x80 and 0x80000000: the flags configure its output drivers,
+            // which the SDL3 software mixer does not have, so every value is accepted and has no effect.
+            if (_disposed || mixRate <= 0 || mixRate > 384000 || maxSoftwareChannels < 0 || maxSoftwareChannels > 4096)
             {
-                _errorCode = flags != 0 ? 18 : 14;
-                LastError = flags != 0 ? "Unsupported FSOUND_Init flags; only flags=0 is currently implemented." : "Invalid initialization parameters or runtime already disposed.";
+                _errorCode = 14;
+                LastError = "Invalid initialization parameters or runtime already disposed.";
                 return 0;
             }
             if (_device != 0)

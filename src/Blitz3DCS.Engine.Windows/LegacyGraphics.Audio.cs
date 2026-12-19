@@ -22,6 +22,6 @@ public static partial class LegacyGraphics
         UpdateListener(LegacyScene.Current.GetWorldTransform(Spatial.Listener), Vector3.Zero);
         int channel = FSOUND.PlaySample3D(sound, p.X, p.Y, p.Z, 0, 0, 0);
         Spatial.Track(channel, entity, p);
-        return Math.Max(0, channel);
+        return NativeAudio.AdoptChannel(channel);
     }
 }

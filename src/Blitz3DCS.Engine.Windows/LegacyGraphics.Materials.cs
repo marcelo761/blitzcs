@@ -20,9 +20,6 @@ public static partial class LegacyGraphics
     public static void EntityColor(int entity, float red, float green, float blue)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(red, nameof(red));
-        ValidateFiniteColor(green, nameof(green));
-        ValidateFiniteColor(blue, nameof(blue));
         var material = GetMesh(entity).Material;
         material.Color = new Vector4(red / 255f, green / 255f, blue / 255f, material.Color.W);
     }
@@ -30,7 +27,6 @@ public static partial class LegacyGraphics
     private static void EntityAlphaCore(int entity, float alpha)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(alpha, nameof(alpha));
         var material = GetMesh(entity).Material;
         material.Color = new Vector4(material.Color.X, material.Color.Y, material.Color.Z, alpha);
     }
@@ -55,11 +51,12 @@ public static partial class LegacyGraphics
 
     private static void ValidateRenderSettings(float shininess, int effects, int blend)
     {
-        if (!float.IsFinite(shininess)) throw new ArgumentOutOfRangeException(nameof(shininess));
-        if ((effects & ~0xc03f) != 0)
-            throw new NotSupportedException($"Brush effects 0x{effects & ~0xc03f:X} are not implemented by this renderer.");
-        if (blend is < 0 or > 3)
-            throw new NotSupportedException($"Brush blend mode {blend} is not implemented by this renderer.");
+        // gxScene tests only the FX bits it defines, and its blend switch has no default case: other effect bits
+        // are ignored and another blend value keeps the previous draw's blend state (see ResolveStickyBlend).
+        // gxScene clamps only the specular colour derived from shininess (see BuildMaterialConstants).
+        _ = shininess;
+        _ = effects;
+        _ = blend;
     }
 
     private static int ComposeBlend(EntityMaterial surface, EntityMaterial entity) => entity.Blend != 0 ? entity.Blend : surface.Blend;

@@ -10,41 +10,57 @@ public static partial class NativeAudio
         return HandleOrZero(FSOUND.SampleLoad(path));
     }
 
-    public static int PlayMusic(string file)
-    {
-        int sample = LoadSound(file);
-        return sample == 0 ? 0 : HandleOrZero(FSOUND.Runtime.PlayOnce(sample));
-    }
-
     public static int FreeSound(int handle) => FSOUND.SampleFree(handle);
-    public static int PlaySound(int handle)
-    {
-        return HandleOrZero(FSOUND.PlaySample(handle));
-    }
-    public static int ChannelPlaying(int channel) => channel == CdChannel ? 1 : FSOUND.IsPlaying(channel);
+    public static int PlaySound(int handle) => AdoptChannel(FSOUND.PlaySample(handle));
+
+    /// <summary>bbChannelPlaying: 0 for channel 0; the CD channel always reports playing.</summary>
+    public static int ChannelPlaying(int channel) =>
+        channel == 0 ? 0 : channel == CdChannel ? 1 : FSOUND.IsPlaying(ChannelToken(channel));
+
     public static int StopChannel(int channel)
     {
-        if (channel != CdChannel) return FSOUND.StopSound(channel);
-        StopCd();
-        return 1;
+        if (channel == 0) return 0;
+        if (channel == CdChannel)
+        {
+            StopCd();
+            return 1;
+        }
+        // StreamChannel::stop stops the stream and forgets its FSOUND channel.
+        if (Music(channel) is { } music)
+        {
+            lock (ChannelGate)
+            {
+                var result = FSOUND.StreamStop(music.Stream);
+                music.Token = -1;
+                return result;
+            }
+        }
+        return FSOUND.StopSound(ChannelToken(channel));
     }
 
     /// <summary>Sets channel volume, where 0 is silent and 1 is full volume.</summary>
-    public static int ChannelVolume(int channel, float volume) => channel == CdChannel ? 1 : FSOUND.SetVolume(channel, ToByte(volume));
+    public static int ChannelVolume(int channel, float volume) =>
+        channel == 0 || channel == CdChannel ? 1 : FSOUND.SetVolume(ChannelToken(channel), ToByte(volume));
 
     /// <summary>Sets channel pan, where -1 is left, 0 is centered, and 1 is right.</summary>
-    public static int ChannelPan(int channel, float pan) => channel == CdChannel ? 1 : FSOUND.SetPan(channel, ToPan(pan));
+    public static int ChannelPan(int channel, float pan) =>
+        channel == 0 || channel == CdChannel ? 1 : FSOUND.SetPan(ChannelToken(channel), ToPan(pan));
 
-    public static int ChannelPitch(int channel, int frequency) => channel == CdChannel ? 1 : FSOUND.SetFrequency(channel, frequency);
+    public static int ChannelPitch(int channel, int frequency) =>
+        channel == 0 || channel == CdChannel ? 1 : FSOUND.SetFrequency(ChannelToken(channel), frequency);
+
     public static int PauseChannel(int channel)
     {
-        if (channel != CdChannel) return FSOUND.SetPaused(channel, 1);
+        if (channel == 0) return 0;
+        if (channel != CdChannel) return FSOUND.SetPaused(ChannelToken(channel), 1);
         PauseCd(true);
         return 1;
     }
+
     public static int ResumeChannel(int channel)
     {
-        if (channel != CdChannel) return FSOUND.SetPaused(channel, 0);
+        if (channel == 0) return 0;
+        if (channel != CdChannel) return FSOUND.SetPaused(ChannelToken(channel), 0);
         PauseCd(false);
         return 1;
     }

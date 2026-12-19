@@ -6,8 +6,9 @@ using System.Text;
 
 namespace Blitz3DCS.Engine;
 
-/// <summary>Loads the static geometry subset of DirectX X files used by Blitz3D LoadMesh.</summary>
-/// <remarks>When requested, <paramref name="preserveAnimation"/> rejects keyed animation or skin weights that this loader cannot retain.</remarks>
+/// <summary>Loads DirectX X files as Blitz3D's Loader_X does: frames, meshes, materials and, for animated
+/// loads, the position, rotation and scale keys of each AnimationSet (loader_x.cpp). Like the original,
+/// matrix keys and skin weights are ignored.</summary>
 public static class XModelLoader
 {
     private const int MaximumExpandedBytes = 256 * 1024 * 1024;
@@ -40,9 +41,7 @@ public static class XModelLoader
             "tzip" => throw new InvalidDataException("Compressed text X files are not supported."),
             _ => throw new InvalidDataException($"Unsupported X encoding '{format}'.")
         };
-        if (preserveAnimation && HasUnsupportedAnimationOrSkinning(objects))
-            throw new NotSupportedException("X animation keys and skin weights cannot be preserved by this loader.");
-        return BuildModel(objects);
+        return BuildModel(objects, preserveAnimation);
     }
 
     private static byte[] InflateMsZip(byte[] file)
@@ -94,24 +93,9 @@ public static class XModelLoader
             throw new InvalidDataException("The compressed X chunk expanded beyond its declared size.");
     }
 
-    private static bool HasUnsupportedAnimationOrSkinning(IReadOnlyList<XObject> objects)
+    private static B3dModel BuildModel(IReadOnlyList<XObject> objects, bool animate)
     {
-        var pending = new Stack<XObject>(objects);
-        while (pending.TryPop(out var item))
-        {
-            if (item.Identifier.Equals("AnimationKey", StringComparison.OrdinalIgnoreCase) &&
-                item.Numbers.Count >= 2 && item.Numbers[1] > 0)
-                return true;
-            if (item.Identifier.Equals("SkinWeights", StringComparison.OrdinalIgnoreCase) &&
-                item.Numbers.Count > 0 && item.Numbers[0] > 0)
-                return true;
-            foreach (var child in item.Children) pending.Push(child);
-        }
-        return false;
-    }
-
-    private static B3dModel BuildModel(IReadOnlyList<XObject> objects)
-    {
+        var frames = new Dictionary<string, B3dNode>(StringComparer.Ordinal);
         var textures = new List<B3dTexture>();
         var brushes = new List<B3dBrush>();
         var materialDefinitions = new Dictionary<string, XObject>(StringComparer.OrdinalIgnoreCase);
@@ -126,11 +110,62 @@ public static class XModelLoader
         foreach (var item in objects)
         {
             if (item.Identifier.Equals("Frame", StringComparison.OrdinalIgnoreCase))
-                root.Children.Add(BuildFrame(item, textures, brushes, materialDefinitions));
+                root.Children.Add(BuildFrame(item, textures, brushes, materialDefinitions, frames));
             else if (item.Identifier.Equals("Mesh", StringComparison.OrdinalIgnoreCase))
                 root.Mesh = AppendMesh(root.Mesh, BuildMesh(item, textures, brushes, materialDefinitions));
         }
-        return new B3dModel(0, root, textures, brushes, null, null);
+        if (!animate) return new B3dModel(0, root, textures, brushes, null, null);
+        // loader_x.cpp: AnimationSets are read only at file level, and every animated load gets an
+        // animator whose length is the latest key time.
+        var length = 0;
+        foreach (var item in objects)
+            if (item.Identifier.Equals("AnimationSet", StringComparison.OrdinalIgnoreCase))
+                foreach (var animation in item.Children)
+                    if (animation.Identifier.Equals("Animation", StringComparison.OrdinalIgnoreCase))
+                        ReadAnimation(animation, frames, ref length);
+        var header = new B3dAnimation(0, length, 60);
+        root.Animation = header;
+        return new B3dModel(0, root, textures, brushes, header, null);
+    }
+
+    private static void ReadAnimation(XObject animation, Dictionary<string, B3dNode> frames, ref int length)
+    {
+        B3dNode? frame = null;
+        foreach (var child in animation.Children)
+        {
+            // parseAnim: a frame reference selects the frame; keys before it are ignored.
+            if (child.Identifier.Length == 0)
+            {
+                if (child.Strings.Count > 0 && frames.TryGetValue(child.Strings[0], out var found)) frame = found;
+            }
+            else if (frame is not null && child.Identifier.Equals("AnimationKey", StringComparison.OrdinalIgnoreCase))
+                ReadAnimationKeys(child.Numbers, frame, ref length);
+        }
+    }
+
+    private static void ReadAnimationKeys(List<double> values, B3dNode frame, ref int length)
+    {
+        if (values.Count < 2) return;
+        var type = (int)values[0];
+        var count = (int)values[1];
+        var cursor = 2;
+        for (var k = 0; k < count && cursor + 2 <= values.Count; k++)
+        {
+            var time = (int)values[cursor++];
+            var n = (int)values[cursor++];
+            if (n < 0 || cursor + n > values.Count) throw new InvalidDataException("An X animation key is truncated.");
+            if (time > length) length = time;
+            float F(int i) => (float)values[cursor + i];
+            switch (type)
+            {
+                // A file quaternion is (w, x, y, z), the order of the source engine's Quat.
+                case 0 when n == 4: frame.Keys.Add(new B3dAnimationKey(4, time, null, null, new B3dQuaternion(F(0), F(1), F(2), F(3)))); break;
+                // parseAnimKey stores the absolute value of each scale component.
+                case 1 when n == 3: frame.Keys.Add(new B3dAnimationKey(2, time, null, new B3dVector3(MathF.Abs(F(0)), MathF.Abs(F(1)), MathF.Abs(F(2))), null)); break;
+                case 2 when n == 3: frame.Keys.Add(new B3dAnimationKey(1, time, new B3dVector3(F(0), F(1), F(2)), null, null)); break;
+            }
+            cursor += n;
+        }
     }
 
     private static B3dNode IdentityNode(string name) => new()
@@ -141,9 +176,10 @@ public static class XModelLoader
     };
 
     private static B3dNode BuildFrame(XObject source, List<B3dTexture> textures, List<B3dBrush> brushes,
-        IReadOnlyDictionary<string, XObject> materialDefinitions)
+        IReadOnlyDictionary<string, XObject> materialDefinitions, Dictionary<string, B3dNode> frames)
     {
         var node = IdentityNode(source.Name);
+        frames[source.Name] = node;
         foreach (var child in source.Children)
         {
             if (child.Identifier.Equals("FrameTransformMatrix", StringComparison.OrdinalIgnoreCase))
@@ -163,7 +199,7 @@ public static class XModelLoader
             else if (child.Identifier.Equals("Mesh", StringComparison.OrdinalIgnoreCase))
                 node.Mesh = AppendMesh(node.Mesh, BuildMesh(child, textures, brushes, materialDefinitions));
             else if (child.Identifier.Equals("Frame", StringComparison.OrdinalIgnoreCase))
-                node.Children.Add(BuildFrame(child, textures, brushes, materialDefinitions));
+                node.Children.Add(BuildFrame(child, textures, brushes, materialDefinitions, frames));
         }
         return node;
     }

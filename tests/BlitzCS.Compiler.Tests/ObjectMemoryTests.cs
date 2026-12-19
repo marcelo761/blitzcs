@@ -156,8 +156,8 @@ Next
         if (!string.IsNullOrWhiteSpace(baselineRuntime))
         {
             var legacyRuntime = File.ReadAllText(baselineRuntime);
-            var runtimeStart = code.IndexOf("internal abstract class __BlitzObject\n", StringComparison.Ordinal);
-            var generatedTypeStart = code.IndexOf("internal sealed class __BlitzObject_", runtimeStart, StringComparison.Ordinal);
+            var runtimeStart = code.IndexOf("public abstract class __BlitzObject\n", StringComparison.Ordinal);
+            var generatedTypeStart = code.IndexOf("public static partial class BB { public static partial class Types {", runtimeStart, StringComparison.Ordinal);
             Assert.True(runtimeStart >= 0 && generatedTypeStart > runtimeStart, "Could not locate generated object runtime boundaries.");
             code = code[..runtimeStart] + legacyRuntime + "\n" + code[generatedTypeStart..];
         }

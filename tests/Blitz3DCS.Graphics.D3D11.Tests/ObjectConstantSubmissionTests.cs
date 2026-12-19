@@ -221,6 +221,27 @@ public sealed class ObjectConstantSubmissionTests
         }
     }
 
+    [Theory]
+    [InlineData(2f, 1f, 256f)]
+    [InlineData(.5f, .5f, 64f)]
+    [InlineData(-1f, 0f, -128f)]
+    public void Shininess_clamps_the_specular_colour_but_not_the_power(float shininess, float colour, float power)
+    {
+        var constants = new D3D11Renderer.MaterialConstants();
+        D3D11Renderer.BuildMaterialConstants(ref constants, [], Vector4.One, false, null, 0, shininess);
+        Assert.Equal(colour, constants.Shininess.X);
+        Assert.Equal(power, constants.Shininess.Y);
+    }
+
+    [Fact]
+    public void A_nan_shininess_disables_specular()
+    {
+        var constants = new D3D11Renderer.MaterialConstants();
+        D3D11Renderer.BuildMaterialConstants(ref constants, [], Vector4.One, false, null, 0, float.NaN);
+        Assert.Equal(0f, constants.Shininess.X);
+        Assert.False(constants.Shininess.Y > 0);
+    }
+
     /// <summary>Verbatim copy of the pre-WP6 UploadMaterial record construction (the equality oracle).</summary>
     private static D3D11Renderer.MaterialConstants OriginalMaterial(ReadOnlySpan<D3D11TextureLayer> layers, Vector4 color,
         bool clampRegion, D3D11Fog? fog, int effects, float shininess)
@@ -231,7 +252,8 @@ public sealed class ObjectConstantSubmissionTests
             RegionFlags = new Vector4(clampRegion ? 1 : 0, effects, 0, 0),
             FogColor = fog is { } activeFog ? new Vector4(activeFog.Color, 1) : Vector4.Zero,
             FogParameters = fog is { } parameters ? new Vector4(parameters.Start, parameters.End, 1, 0) : Vector4.Zero,
-            Shininess = new Vector4(Math.Clamp(shininess, 0, 1), Math.Clamp(shininess, 0, 1) * 128, 0, 0),
+            // gxScene::setRenderState: specular colour clamped to [0, 1], power shininess * 128 unclamped.
+            Shininess = new Vector4(shininess > 0 ? MathF.Min(shininess, 1) : 0, shininess * 128, 0, 0),
         };
         if (layers.Length > 0 && layers[0].Texture is not null && layers[0].Masked)
         {

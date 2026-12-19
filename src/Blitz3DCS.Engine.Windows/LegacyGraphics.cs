@@ -95,6 +95,7 @@ public static partial class LegacyGraphics
         ClosePlaneGpuMeshes();
         if (_renderer is null) return;
         CloseAnimatedGpuMeshes();
+        CloseBspGpuMeshes();
         CloseDrawing();
         CloseFonts();
         CloseMaterials();
@@ -137,7 +138,8 @@ public static partial class LegacyGraphics
 
     public static void Flip(int sync = 1)
     {
-        EnsureBufferUnlocked(BackBufferState.Instance);
+        // DirectDraw's Flip fails on a locked back buffer and the source runtime ignores the failure.
+        if (BackBufferState.Instance.LockedPixels is not null) return;
         var profileStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         RequireRenderer().Present(sync != 0);
         if (EngineProfile.Enabled) { EngineProfile.Add(EngineProfile.Present, profileStart); EngineProfile.EndFrame(); }
@@ -296,14 +298,15 @@ public static partial class LegacyGraphics
     public static void VertexColor(int surface, int vertex, float red, float green, float blue, float alpha = 1)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(red, nameof(red));
-        ValidateFiniteColor(green, nameof(green));
-        ValidateFiniteColor(blue, nameof(blue));
-        ValidateFiniteColor(alpha, nameof(alpha));
         var state = GetSurface(surface);
         var old = GetVertex(state, vertex);
+        // bbVertexColor clamps each channel (a NaN passes the clamp) and packs
+        // (int(a*255) << 24) | (int(r) << 16) | (int(g) << 8) | int(b).
+        static float Clamp255(float value) => value < 0 ? 0 : value > 255 ? 255 : value;
+        var packed = (LegacyTruncate(Clamp255(alpha * 255)) << 24) | (LegacyTruncate(Clamp255(red)) << 16)
+            | (LegacyTruncate(Clamp255(green)) << 8) | LegacyTruncate(Clamp255(blue));
         state.Vertices[vertex] = new D3D11Vertex(old.Position,
-            new Vector4(ToNormalizedByte(red), ToNormalizedByte(green), ToNormalizedByte(blue), ToNormalizedAlpha(alpha)),
+            new Vector4(((packed >> 16) & 255) / 255f, ((packed >> 8) & 255) / 255f, (packed & 255) / 255f, ((packed >> 24) & 255) / 255f),
             old.Normal, old.TexCoord, old.TexCoord2);
         state.Dirty = true;
     }
@@ -336,10 +339,9 @@ public static partial class LegacyGraphics
     public static void CameraClsColor(int camera, float red, float green, float blue)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(red, nameof(red));
-        ValidateFiniteColor(green, nameof(green));
-        ValidateFiniteColor(blue, nameof(blue));
-        GetCamera(camera).ClearColor = (red / 255f, green / 255f, blue / 255f);
+        // gxScene::clear packs the colour into a D3D colour like AmbientLight.
+        var color = LegacyPackedColor(red, green, blue);
+        GetCamera(camera).ClearColor = (color.X, color.Y, color.Z);
     }
 
     public static void CameraRange(int camera, float near, float far)
@@ -386,7 +388,8 @@ public static partial class LegacyGraphics
     {
         CheckThreadIfStarted();
         var buffer = GetBuffer(_selectedBuffer);
-        EnsureBufferUnlocked(buffer);
+        // Direct3D cannot render into a locked surface; the source runtime ignores the failed scene.
+        if (buffer.LockedPixels is not null) return;
         D3D11Texture? target = null;
         if (!buffer.IsBackBuffer)
         {
@@ -419,7 +422,13 @@ public static partial class LegacyGraphics
     public static void CaptureWorld()
     {
         CheckThreadIfStarted();
-        RequireScene().CaptureWorld();
+        var scene = RequireScene();
+        scene.CaptureWorld();
+        // World::capture also stores Model::captured_alpha for every visible model.
+        var visible = new List<int>();
+        scene.CopyVisibleEntityIds(visible);
+        foreach (var id in visible)
+            if (MeshEntities.TryGetValue(id, out var mesh)) mesh.CapturedAlpha = mesh.Material.Color.W;
     }
 
     private static void RenderCamera(D3D11Renderer renderer, SceneGraph scene, CameraState camera,
@@ -493,18 +502,16 @@ public static partial class LegacyGraphics
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(viewportWidth);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(viewportHeight);
         if (camera.ProjectionMode == 0) throw new InvalidOperationException("A disabled camera has no projection matrix.");
-        if (!float.IsFinite(camera.Zoom)) throw new ArgumentOutOfRangeException(nameof(camera.Zoom));
 
-        var aspect = (float)viewportWidth / viewportHeight;
+        // Camera::getFrustum and gxScene::setPerspProj / setOrthoProj, operation for operation: any zoom or range
+        // gives a matrix (near 0 makes a perspective one NaN, which draws nothing), never an error.
+        var ar = (float)viewportHeight / viewportWidth;
+        var near = camera.Near;
+        var width = near * 2 / camera.Zoom;
+        var height = near * 2 / camera.Zoom * ar;
         if (camera.ProjectionMode == 2)
-        {
-            return CreateLeftHandedOrthographicFromScales(
-                camera.Zoom / camera.Near,
-                camera.Zoom * aspect / camera.Near,
-                camera.Near,
-                camera.Far);
-        }
-        return CreateLeftHandedPerspectiveFromScales(camera.Zoom, camera.Zoom * aspect, camera.Near, camera.Far);
+            return CreateLeftHandedOrthographicFromScales(2 / width, 2 / height, near, camera.Far);
+        return CreateLeftHandedPerspectiveFromScales(2 * near / width, 2 * near / height, near, camera.Far);
     }
 
     private static Matrix4x4 CreateLeftHandedPerspectiveFromScales(float xScale, float yScale, float near, float far)
@@ -592,6 +599,7 @@ public static partial class LegacyGraphics
         CloseTextureBuffers();
         CloseImages();
         CloseAnimatedGpuMeshes();
+        CloseBspGpuMeshes();
         AnimatedModels.Clear();
         ResetAnimationKeys();
         MirrorEntities.Clear();
@@ -699,14 +707,9 @@ public static partial class LegacyGraphics
         if (blue is < 0 or > 255) throw new ArgumentOutOfRangeException(nameof(blue));
     }
 
-    private static void ValidateFiniteColor(float value, string parameter)
-    {
-        if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(parameter);
-    }
-
-    private static float ToNormalizedByte(float value) => MathF.Truncate(Math.Clamp(value, 0, 255)) / 255f;
-
-    private static float ToNormalizedAlpha(float value) => MathF.Truncate(Math.Clamp(value * 255, 0, 255)) / 255f;
+    /// <summary>The x86 float-to-int truncation: int.MinValue for NaN and values outside the int range.</summary>
+    private static int LegacyTruncate(float value) =>
+        value >= -2147483648f && value < 2147483648f ? (int)value : int.MinValue;
 
     private sealed class MeshEntity(int entity, MeshGeometry? geometry = null)
     {
@@ -721,6 +724,8 @@ public static partial class LegacyGraphics
         public int SelectionIndex { get; set; } = -1;
         public int Order { get; set; }
         public (float Near, float Far)? AutoFade { get; set; }
+        /// <summary>Entity alpha stored by CaptureWorld (Model::captured_alpha, initially one).</summary>
+        public float CapturedAlpha { get; set; } = 1;
     }
 
     private sealed class MeshGeometry
@@ -731,6 +736,8 @@ public static partial class LegacyGraphics
         /// <summary>SurfaceState objects parallel to SurfaceHandles (the dictionary entry is never replaced), for lookup-free traversal.</summary>
         public List<SurfaceState> SurfaceStates { get; } = [];
         public long CollisionVersion { get; set; } = -1;
+        /// <summary>Collision triangles that replace the surfaces' own (a BSP level's MeshCollider).</summary>
+        public SceneCollisionTriangle[]? FixedCollisionTriangles { get; set; }
         /// <summary>Member of the maintained collision-relevant set (owned by PrepareCollisionGeometry).</summary>
         public bool InCollisionSet { get; set; }
         /// <summary>Selected meshes sharing this geometry (copies share geometry).</summary>

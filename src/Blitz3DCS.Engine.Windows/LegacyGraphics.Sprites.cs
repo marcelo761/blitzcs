@@ -70,15 +70,12 @@ public static partial class LegacyGraphics
     public static void RotateSprite(int sprite, float angle)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(angle, nameof(angle));
         GetSprite(sprite).Rotation = angle;
     }
 
     public static void ScaleSprite(int sprite, float xScale, float yScale)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(xScale, nameof(xScale));
-        ValidateFiniteColor(yScale, nameof(yScale));
         var state = GetSprite(sprite);
         state.XScale = xScale;
         state.YScale = yScale;
@@ -87,8 +84,6 @@ public static partial class LegacyGraphics
     public static void HandleSprite(int sprite, float xHandle, float yHandle)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(xHandle, nameof(xHandle));
-        ValidateFiniteColor(yHandle, nameof(yHandle));
         var state = GetSprite(sprite);
         state.XHandle = xHandle;
         state.YHandle = yHandle;

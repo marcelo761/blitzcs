@@ -265,7 +265,7 @@ public sealed class FmodDemoTests : E2EBase
         File.WriteAllBytes(Path.Combine(assets, "tone.wav"), ToneWav());
 
         var output = new StringWriter(); var error = new StringWriter();
-        var exit = CliApplication.Run(["build", source, "--externals", catalog, "--assets", assets, "-o", Path.Combine(Root, "dist", "Main.exe")], output, error);
+        var exit = CliApplication.Run(["build", source, "--externals", catalog, "--assets", assets, "-o", Path.Combine(Root, "dist", "Main.exe"), "--folder"], output, error);
         Assert.True(exit == 0, error.ToString() + output);
 
         var package = Path.Combine(Root, "dist", "Main");

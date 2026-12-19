@@ -176,7 +176,12 @@ public static partial class LegacyGraphics
         _collisionPrepMeshTotal++;
         var geometry = mesh.Geometry;
         var version = GeometryVersion(geometry);
-        if (geometry.CollisionVersion != version)
+        if (geometry.CollisionVersion != version && geometry.FixedCollisionTriangles is { } fixedTriangles)
+        {
+            geometry.CollisionTriangles = fixedTriangles;
+            geometry.CollisionVersion = version;
+        }
+        else if (geometry.CollisionVersion != version)
         {
             var count = 0;
             foreach (var handle in geometry.SurfaceHandles) count += Surfaces[handle].Indices.Count / 3;

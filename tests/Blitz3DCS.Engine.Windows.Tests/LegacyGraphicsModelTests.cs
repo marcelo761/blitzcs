@@ -36,7 +36,8 @@ public sealed class LegacyGraphicsModelTests
             Assert.Equal(3, LegacyScene.EntityY(part));
             Assert.Equal(4, LegacyScene.EntityZ(part));
             Assert.Equal(Vector3.Zero, LegacyGraphics.GetVertexForTesting(LegacyGraphics.GetSurface(part, 1), 0).Position);
-            Assert.Equal(-1, LegacyGraphics.AnimLength(hierarchy));
+            // Loader_X gives every animated load an animator, whose length is the latest key time.
+            Assert.Equal(0, LegacyGraphics.AnimLength(hierarchy));
         }
         finally
         {

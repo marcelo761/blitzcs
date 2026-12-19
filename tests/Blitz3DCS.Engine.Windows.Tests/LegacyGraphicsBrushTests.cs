@@ -90,7 +90,7 @@ public sealed class LegacyGraphicsBrushTests
     }
 
     [Fact]
-    public void CreateSurface_can_copy_a_brush_and_unsupported_render_settings_are_reported()
+    public void CreateSurface_can_copy_a_brush_and_unnamed_blend_modes_are_accepted()
     {
         var previousScene = LegacyScene.Current;
         LegacyGraphics.ResetForTests();
@@ -111,9 +111,11 @@ public sealed class LegacyGraphicsBrushTests
             LegacyGraphics.BrushBlend(brush, 3);
             LegacyGraphics.PaintSurface(surface, brush);
             LegacyGraphics.ValidateMaterialForTesting(surface);
+            // gxScene's blend switch has no case for 4, so drawing keeps the previous blend state instead of failing.
             LegacyGraphics.BrushBlend(brush, 4);
+            LegacyGraphics.BrushFX(brush, 0x1000);
             LegacyGraphics.PaintSurface(surface, brush);
-            Assert.Throws<NotSupportedException>(() => LegacyGraphics.ValidateMaterialForTesting(surface));
+            LegacyGraphics.ValidateMaterialForTesting(surface);
         }
         finally
         {

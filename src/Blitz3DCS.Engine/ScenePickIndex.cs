@@ -12,9 +12,10 @@ namespace Blitz3DCS.Engine;
 /// Invalidation: an entry is marked dirty when its node's world transform is invalidated (clean-to-dirty transition,
 /// which covers ancestors moving), when its pick mode or shape (radius, box, triangles, plane) changes, and it is
 /// dropped when its collision state is forgotten or replaced. All per-query scratch is local or picking-only.
-/// Known limit of the conservative argument: TrySphere (also used for box/triangle vertices when radius > 0) accepts a
-/// slightly negative time, so for a ray exactly tangent to a sphere that starts beyond the tangent point and moves
-/// away, the full scan can report a "hit" behind the segment start; the index rejects such a target.
+/// TrySphere (Collision::sphereCollide, also used for box/triangle vertices when radius > 0) accepts a negative time
+/// when the start lies within COLLISION_EPSILON of the tangent plane at the entry point, which a nearly tangent ray
+/// can satisfy far behind its start. Entries that reach TrySphere are therefore tested against the whole line behind
+/// the start as well, so the candidates still include every target the full scan can report.
 /// </summary>
 public sealed partial class SceneGraph
 {
@@ -286,6 +287,9 @@ public sealed partial class SceneGraph
         // Box hits are measured in the target's unit frame: the radius can spread over all three axes.
         var pad = (double)(3 * MathF.Abs(radius) + PickMargin(magnitude, length));
         double sx = start.X, sy = start.Y, sz = start.Z, dx = direction.X, dy = direction.Y, dz = direction.Z;
+        // With a radius every pick shape can reach TrySphere; without one only sphere targets do.
+        var anyBackward = radius != 0;
+        double EntryStart(PickEntry e) => anyBackward || e.State.PickMode == CollisionMethodSphere ? double.NegativeInfinity : 0;
 
         if (_pickBvhCount != 0)
         {
@@ -296,7 +300,7 @@ public sealed partial class SceneGraph
             {
                 ref var node = ref _pickBvh[stack[--top]];
                 if (!SegmentTouches(sx, sy, sz, dx, dy, dz, node.MinX - pad, node.MinY - pad, node.MinZ - pad,
-                    node.MaxX + pad, node.MaxY + pad, node.MaxZ + pad)) continue;
+                    node.MaxX + pad, node.MaxY + pad, node.MaxZ + pad, double.NegativeInfinity)) continue;
                 if (node.Left < 0)
                 {
                     for (var i = node.Start; i < node.Start + node.Count; i++)
@@ -304,7 +308,7 @@ public sealed partial class SceneGraph
                         var e = _pickStatic[i];
                         if (!e.InStatic || e.Removed) continue;
                         if (SegmentTouches(sx, sy, sz, dx, dy, dz, e.MinX - pad, e.MinY - pad, e.MinZ - pad,
-                            e.MaxX + pad, e.MaxY + pad, e.MaxZ + pad)) result.Add(e);
+                            e.MaxX + pad, e.MaxY + pad, e.MaxZ + pad, EntryStart(e))) result.Add(e);
                     }
                     continue;
                 }
@@ -319,15 +323,15 @@ public sealed partial class SceneGraph
             var e = dynamic[i];
             if (e.Removed || e.InStatic) continue;
             if (e.Always || SegmentTouches(sx, sy, sz, dx, dy, dz, e.MinX - pad, e.MinY - pad, e.MinZ - pad,
-                e.MaxX + pad, e.MaxY + pad, e.MaxZ + pad)) result.Add(e);
+                e.MaxX + pad, e.MaxY + pad, e.MaxZ + pad, EntryStart(e))) result.Add(e);
         }
     }
 
-    /// <summary>Slab test of the closed segment against a closed box, in double precision; NaN bounds never reject.</summary>
+    /// <summary>Slab test of the closed segment from <paramref name="from"/> to 1 against a closed box, in double precision; NaN bounds never reject.</summary>
     private static bool SegmentTouches(double sx, double sy, double sz, double dx, double dy, double dz,
-        double minX, double minY, double minZ, double maxX, double maxY, double maxZ)
+        double minX, double minY, double minZ, double maxX, double maxY, double maxZ, double from)
     {
-        double t0 = 0, t1 = 1;
+        double t0 = from, t1 = 1;
         return Slab(sx, dx, minX, maxX, ref t0, ref t1) && Slab(sy, dy, minY, maxY, ref t0, ref t1) && Slab(sz, dz, minZ, maxZ, ref t0, ref t1);
 
         static bool Slab(double s, double d, double min, double max, ref double t0, ref double t1)
@@ -355,7 +359,7 @@ public sealed partial class SceneGraph
         return enabled;
     }
 
-    /// <summary>Depth-first position key: root slot (the `_nodes.Values` root order), then child indices.</summary>
+    /// <summary>Depth-first position key: root order (the orphan list), then child indices.</summary>
     private int[] PickKey(PickEntry entry, out int length)
     {
         if (entry.KeyVersion != _structureVersion)

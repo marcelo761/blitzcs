@@ -6,7 +6,7 @@ The normal application build selects Windows x64 regardless of the compiler host
 dotnet run --project src/BlitzCS.CLI -- build Main.bb
 ```
 
-The output is `dist/Main/Main.exe` relative to the command's working directory. The generated application assembly, .NET 10 Windows runtime, managed and native dependencies, and translated BCSBRE artifacts live in `dist/Main/runtime/`. Assets and configuration files belong next to `Main.exe`. Distribute the entire directory. No target option or installed .NET runtime is required on the destination machine. Publishing follows the [official .NET self-contained deployment mechanism](https://learn.microsoft.com/dotnet/core/deploying/#publish-as-self-contained), with the original Roslyn-emitted application assembly and an SDK-generated Windows apphost. The publisher uses a temporary SDK shell to resolve deployment assets, then installs the original application DLL and symbols; this preserves implementation-bound BCSBRE bridge metadata without recompiling it against reference-pack facades. Compilation on Linux needs the .NET 10 SDK and available `win-x64` runtime/apphost packs (NuGet access on first restore); Wine is used only for execution tests.
+The output is the single self-contained executable `dist/Main/Main.exe`, relative to the command's working directory. It embeds the generated application assembly, the .NET 10 Windows runtime and the catalog's managed and native dependencies. Assets and configuration files belong next to `Main.exe`. Add `--folder` to write those dependencies, and any translated BCSBRE artifacts, to `dist/Main/runtime/` instead; then distribute the entire directory. No target option or installed .NET runtime is required on the destination machine. Publishing follows the [official .NET self-contained deployment mechanism](https://learn.microsoft.com/dotnet/core/deploying/#publish-as-self-contained), with the original Roslyn-emitted application assembly and an SDK-generated Windows apphost. The publisher uses a temporary SDK shell to resolve deployment assets, then installs the original application DLL and symbols; this preserves implementation-bound BCSBRE bridge metadata without recompiling it against reference-pack facades. Compilation on Linux needs the .NET 10 SDK and available `win-x64` runtime/apphost packs (NuGet access on first restore); Wine is used only for execution tests.
 
 For the short `blitzcs` command, package and install the CLI as a local .NET tool:
 
@@ -21,11 +21,13 @@ On Windows, add the corresponding `artifacts/bin` directory to `PATH`. The SDK m
 
 ## Single-file packages for shared mod folders
 
-Use `--single-file` on a Windows package build to embed the generated program,
-the .NET runtime and the catalog's managed and native dependencies in the EXE.
+Windows package builds embed the generated program, the .NET runtime and the
+catalog's managed and native dependencies in the EXE by default. `--single-file`
+is still accepted and changes nothing; `--folder` selects the directory layout.
+Linux packages always use the directory layout.
 
 ```bash
-blitzcs build Main.bb -o dist/MyMod.exe --single-file --assets game-assets
+blitzcs build Main.bb -o dist/MyMod.exe --assets game-assets
 ```
 
 The executable is `dist/MyMod/MyMod.exe`. Assets and configuration remain beside
@@ -56,7 +58,7 @@ On Windows 11 systems with **Smart App Control** enabled, loading newly compiled
 * Self-contained `.exe` packages produced by `blitzcs build Main.bb` contain newly built, unsigned binaries (`Main.exe`, `runtime/Main.dll`). Distributing packages to Windows 11 machines with Smart App Control enabled requires code signing with a trusted certificate, which is a publisher decision.
 * Unsigned test assemblies that embed synthetic PE or x86 shellcode fixtures (such as the deprecated BCSBRE `BlitzCS.Linking.E2E.Tests.dll`) may also be blocked by Smart App Control when `testhost.exe` loads them from disk.
 
-Folder packages ship the runtime without trimming. Native DLLs and `.bcx` guest artifacts retain stable paths in the published runtime or the single-file extraction cache. Original BlitzBasic input is never modified. Existing optional runtime/engine bindings remain catalog dependencies, not compiler dependencies.
+Packages ship the runtime without trimming. Native DLLs and `.bcx` guest artifacts retain stable paths in the published runtime or the single-file extraction cache. Original BlitzBasic input is never modified. Existing optional runtime/engine bindings remain catalog dependencies, not compiler dependencies.
 
 ## Verification
 

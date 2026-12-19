@@ -88,18 +88,19 @@ public sealed class LegacyGraphicsTextureContractTests
     [Fact]
     public void Texture_flags_accept_every_historical_bit_and_ignore_undefined_ones()
     {
-        LegacyGraphics.ValidateTextureFlags(0);
-        LegacyGraphics.ValidateTextureFlags(1 | 2 | 16 | 32 | 256);
-        LegacyGraphics.ValidateTextureFlags(2 | 16);
+        Assert.Equal(0, LegacyGraphics.NormalizeTextureFlags(0));
+        Assert.Equal(1 | 2 | 16 | 32 | 256, LegacyGraphics.NormalizeTextureFlags(1 | 2 | 16 | 32 | 256));
+        Assert.Equal(2 | 16, LegacyGraphics.NormalizeTextureFlags(2 | 16));
 
-        LegacyGraphics.ValidateTextureFlags(1 | 4);
-        LegacyGraphics.ValidateTextureFlags(8);
-        LegacyGraphics.ValidateTextureFlags(0x109);
-        LegacyGraphics.ValidateTextureFlags(0x3101);
-        LegacyGraphics.ValidateTextureFlags(64);
-        LegacyGraphics.ValidateTextureFlags(128);
-        LegacyGraphics.ValidateTextureFlags(1024 | 2048 | 0x10000);
-        Assert.Throws<NotSupportedException>(() => LegacyGraphics.ValidateTextureFlags(-1));
+        Assert.Equal(1 | 4, LegacyGraphics.NormalizeTextureFlags(1 | 4));
+        Assert.Equal(8, LegacyGraphics.NormalizeTextureFlags(8));
+        Assert.Equal(0x109, LegacyGraphics.NormalizeTextureFlags(0x109));
+        Assert.Equal(0x3101, LegacyGraphics.NormalizeTextureFlags(0x3101));
+        Assert.Equal(64, LegacyGraphics.NormalizeTextureFlags(64));
+        Assert.Equal(128, LegacyGraphics.NormalizeTextureFlags(128));
+        Assert.Equal(1024 | 2048 | 0x10000, LegacyGraphics.NormalizeTextureFlags(1024 | 2048 | 0x10000));
+        // A negative mask sets every Blitz3D flag but not the FastExt render target bits.
+        Assert.Equal(0x3ff, LegacyGraphics.NormalizeTextureFlags(-1));
     }
 
     [Fact]
@@ -138,9 +139,9 @@ public sealed class LegacyGraphicsTextureContractTests
     }
 
     [Fact]
-    public void Procedural_texture_creation_rejects_unsupported_flags_before_requiring_a_display()
+    public void Procedural_texture_creation_with_negative_flags_still_requires_a_display()
     {
-        Assert.Throws<NotSupportedException>(() => LegacyGraphics.CreateTexture(4, 4, flags: -1));
+        Assert.Throws<InvalidOperationException>(() => LegacyGraphics.CreateTexture(4, 4, flags: -1));
     }
 
     [Fact]

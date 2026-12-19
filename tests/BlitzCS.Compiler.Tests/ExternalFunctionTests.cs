@@ -20,6 +20,14 @@ public sealed class ExternalFunctionTests
     }
 
     [Fact]
+    public void VariablesAndConstantsMayShareAnExternalFunctionName()
+    {
+        // Blitz3D keeps functions and variables in separate namespaces: Global Right=32 is legal.
+        var code = BasicCompiler.Compile("Const Limit=5\nGlobal NativeAbs=-7\nLocal value=NativeAbs(NativeAbs)+Limit", "external.bb", Registry());
+        Assert.Contains("global::@System.@Math.@Abs", code);
+    }
+
+    [Fact]
     public void UnknownExternalCarriesOriginalSourcePosition()
     {
         var error = Assert.Throws<BasicDiagnosticException>(() => BasicCompiler.Compile("Print MissingService(1)", "external.bb"));
@@ -34,8 +42,6 @@ public sealed class ExternalFunctionTests
     [InlineData("Global result=NativeAbs$(1)")]
     [InlineData("Type Node\nEnd Type\np.Node=New Node\nGlobal result=NativeAbs(p)")]
     [InlineData("Function NativeAbs%(n%)\nReturn n\nEnd Function")]
-    [InlineData("Const NativeAbs%=1")]
-    [InlineData("Global NativeAbs%=1")]
     public void InvalidExternalCallsAndCollisionsAreSourceDiagnostics(string source) =>
         Assert.Throws<BasicDiagnosticException>(() => BasicCompiler.Compile(source, "external.bb", Registry()));
 

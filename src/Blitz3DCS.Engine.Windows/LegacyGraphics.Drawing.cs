@@ -21,7 +21,7 @@ public static partial class LegacyGraphics
     private static void RectImpl(int x, int y, int width, int height, int solid)
     {
         CheckThreadIfStarted();
-        EnsureSelectedBufferUnlocked();
+        if (SelectedBufferIsLocked) return;
         if (width <= 0 || height <= 0) return;
 
         var target = GetBuffer(ResolveBufferHandle(0));
@@ -53,8 +53,20 @@ public static partial class LegacyGraphics
     public static void Line(int x1, int y1, int x2, int y2)
     {
         CheckThreadIfStarted();
-        EnsureSelectedBufferUnlocked();
         var target = GetBuffer(ResolveBufferHandle(0));
+        if (target.LockedPixels is { } lockedPixels)
+        {
+            // gxCanvas::line plots with setPixelFast inside a nested lock, so it draws into a locked buffer.
+            x1 += target.OriginX;
+            y1 += target.OriginY;
+            x2 += target.OriginX;
+            y2 += target.OriginY;
+            if (!ClipLine(ref x1, ref y1, ref x2, ref y2, target.Width, target.Height)) return;
+            var argb = unchecked((int)0xff000000) | ColorRed() << 16 | ColorGreen() << 8 | ColorBlue();
+            foreach (var (px, py) in BresenhamPoints(x1, y1, x2, y2))
+                WriteArgb(lockedPixels, PixelOffset(target, px, py), argb);
+            return;
+        }
         using var canvas = BeginCanvas(target, ref x1, ref y1);
         x2 += target.OriginX;
         y2 += target.OriginY;
@@ -130,7 +142,7 @@ public static partial class LegacyGraphics
     public static void Oval(int x, int y, int width, int height, int solid = 1)
     {
         CheckThreadIfStarted();
-        EnsureSelectedBufferUnlocked();
+        if (SelectedBufferIsLocked) return;
         if (width <= 0 || height <= 0) return;
         var target = GetBuffer(ResolveBufferHandle(0));
         using var canvas = BeginCanvas(target, ref x, ref y);

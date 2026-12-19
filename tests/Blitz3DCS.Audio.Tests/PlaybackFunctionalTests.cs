@@ -35,6 +35,26 @@ public sealed class PlaybackFunctionalTests
     }
 
     [Fact]
+    public void Zero_and_negative_channel_frequencies_are_accepted_like_fmod()
+    {
+        // docs/evidence/m15-fmod-comparison.json: FMOD 3.75 recorded [1, 0, 0] for frequency 0 and [1, -1, 0] for -1
+        // (SetFrequency result, GetFrequency, GetError).
+        var path = WriteWave([8192, 16384, 8192, 0], channels: 1, sampleRate: 8000);
+        try
+        {
+            using var runtime = InitializedRuntime(outputRate: 8000);
+            var channel = runtime.PlaySample(runtime.SampleLoad(path));
+            Assert.Equal(1, runtime.SetFrequency(channel, 0));
+            Assert.Equal(0, runtime.GetFrequency(channel));
+            Assert.Equal(0, runtime.GetError());
+            Assert.Equal(1, runtime.SetFrequency(channel, -1));
+            Assert.Equal(-1, runtime.GetFrequency(channel));
+            Assert.Equal(0, runtime.GetError());
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Sample_playback_renders_pcm_and_applies_pause_pan_volume_and_frequency_controls()
     {
         var path = WriteWave([16384, 8192, 0, -8192], channels: 1, sampleRate: 8000);
@@ -265,7 +285,7 @@ public sealed class PlaybackFunctionalTests
         return runtime;
     }
 
-    private static string WriteWave(short[] samples, int channels, int sampleRate)
+    internal static string WriteWave(short[] samples, int channels, int sampleRate)
     {
         var path = Path.Combine(Path.GetTempPath(), "blitz-audio-" + Guid.NewGuid().ToString("N") + ".wav");
         WriteWave(path, samples, channels, sampleRate);

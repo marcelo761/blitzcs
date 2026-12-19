@@ -99,7 +99,7 @@ public static partial class LegacyGraphics
     {
         ArgumentException.ThrowIfNullOrEmpty(file);
         flags = Filters.Apply(file, flags);
-        ValidateTextureFlags(flags);
+        flags = NormalizeTextureFlags(flags);
         CheckThreadIfStarted();
         DecodedImage image;
         try
@@ -180,7 +180,7 @@ public static partial class LegacyGraphics
     {
         ArgumentException.ThrowIfNullOrEmpty(file);
         flags = Filters.Apply(file, flags);
-        ValidateTextureFlags(flags);
+        flags = NormalizeTextureFlags(flags);
         CheckThreadIfStarted();
 
         // Blitz3D treats invalid animation geometry as a request for the whole image.
@@ -260,7 +260,7 @@ public static partial class LegacyGraphics
     private static int CreateTextureCore(int width, int height, int flags, int frames)
     {
         CheckThreadIfStarted();
-        ValidateTextureFlags(flags);
+        flags = NormalizeTextureFlags(flags);
         if ((flags & 4) != 0) flags |= 1 | 2;
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
@@ -388,8 +388,7 @@ public static partial class LegacyGraphics
     public static void TextureBlend(int texture, int blend)
     {
         CheckThreadIfStarted();
-        if (blend is not (>= 0 and <= 6))
-            throw new NotSupportedException($"Texture blend mode {blend} is not implemented; supported modes are 0 to 6.");
+        // gxScene::setTexState has no default case: another value keeps the stage's previous color operation.
         GetTexture(texture).Blend = blend;
     }
 
@@ -595,7 +594,7 @@ public static partial class LegacyGraphics
         CheckThreadIfStarted();
         if (!clearColor && !clearDepth) return;
         var target = GetBuffer(_selectedBuffer);
-        EnsureBufferUnlocked(target);
+        if (target.LockedPixels is not null) return;
         if (clearColor && target.HasViewport && !ViewportCoversBuffer(target))
         {
             // gxCanvas::cls fills only the canvas viewport.
@@ -669,7 +668,37 @@ public static partial class LegacyGraphics
             throw new InvalidOperationException("Only pixel read/write/copy operations are allowed while the target buffer is locked.");
     }
 
-    private static void EnsureSelectedBufferUnlocked() => EnsureBufferUnlocked(GetBuffer(_selectedBuffer));
+    /// <summary>
+    /// The source canvas draws rectangles, ovals, text, images and Cls with DirectDraw Blt, which fails on a locked
+    /// surface; Blitz3D ignores the failure, so those commands draw nothing while the buffer is locked.
+    /// </summary>
+    private static bool SelectedBufferIsLocked => GetBuffer(_selectedBuffer).LockedPixels is not null;
+
+    /// <summary>gxCanvas::line's Bresenham walk from the first point to the second, both inclusive.</summary>
+    internal static IEnumerable<(int X, int Y)> BresenhamPoints(int x0, int y0, int x1, int y1)
+    {
+        int dx = x1 - x0, dy = y1 - y0;
+        if ((dx | dy) == 0) { yield return (x0, y0); yield break; }
+        int sx = dx >= 0 ? 1 : -1, ax = Math.Abs(dx), sy = dy >= 0 ? 1 : -1, ay = Math.Abs(dy);
+        if (ax > ay)
+        {
+            int ddf = -ax, sadj = ax + ax, padj = ay + ay;
+            while (ax-- >= 0)
+            {
+                yield return (x0, y0);
+                x0 += sx; ddf += padj; if (ddf >= 0) { y0 += sy; ddf -= sadj; }
+            }
+        }
+        else
+        {
+            int ddf = -ay, sadj = ay + ay, padj = ax + ax;
+            while (ay-- >= 0)
+            {
+                yield return (x0, y0);
+                y0 += sy; ddf += padj; if (ddf >= 0) { x0 += sx; ddf -= sadj; }
+            }
+        }
+    }
 
     /// <summary>Rejects an operation that replaces or releases a texture while any of its frame buffers is locked.</summary>
     private static void EnsureTextureUnlocked(TextureRep rep)
@@ -678,13 +707,10 @@ public static partial class LegacyGraphics
             if (ReferenceEquals(buffer.Rep, rep)) EnsureBufferUnlocked(buffer);
     }
 
-    internal static void ValidateTextureFlags(int flags)
-    {
-        // Blitz3D hands the flags to the driver unchecked, so bits it does not define are ignored, not refused.
-        // A negative mask would also select the FastExt render target bits, which have no Blitz3D meaning.
-        if (flags < 0)
-            throw new NotSupportedException($"Texture flags 0x{flags:X} are negative; flags are a mask of color (1), alpha (2), black mask (4), mipmaps (8), clamp U (16), clamp V (32), sphere map (64), cube map (128), store in video memory (256), high color (512), FastExt render target (4096), and FastExt render target with depth (8192).");
-    }
+    internal static int NormalizeTextureFlags(int flags) =>
+        // Blitz3D hands the flags to the driver unchecked, so bits it does not define are ignored. A negative mask
+        // sets every Blitz3D bit; it must not also select the FastExt render target bits, which Blitz3D lacks.
+        flags < 0 ? flags & 0x3ff : flags;
 
     internal static byte[] ArgbToRgbaPixels(ReadOnlySpan<int> argb)
     {

@@ -174,14 +174,54 @@ public sealed class XModelLoaderTests
         Assert.Equal(new[] { new B3dTriangle(0, 1, 2), new B3dTriangle(4, 5, 3) }, mesh.TriangleGroups[0].Triangles);
     }
 
-    [Theory]
-    [InlineData("AnimationSet Set { Animation { { Root } AnimationKey { 2; 1; 0; 3; 1,2,3;; } } }")]
-    [InlineData("Mesh { 0; 0;; SkinWeights { \"Root\"; 1; 0; 1.0; 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1;; } }")]
-    public void Rejects_animated_or_skinned_data_when_preservation_is_requested(string payload)
+    [Fact]
+    public void Animated_load_reads_rotation_scale_and_position_keys_of_the_referenced_frame()
     {
-        using var stream = new MemoryStream(Encoding.ASCII.GetBytes("xof 0303txt 0032 " + payload));
+        const string text = """
+            xof 0303txt 0032
+            Frame Root { Frame Arm { } }
+            AnimationSet Walk {
+              Animation {
+                { Arm }
+                AnimationKey { 0; 2; 0; 4; 1,0,0,0;;, 30; 4; 0,0,1,0;;; }
+                AnimationKey { 1; 1; 10; 3; -2,3,-4;;; }
+                AnimationKey { 2; 1; 45; 3; 5,6,7;;; }
+                AnimationKey { 4; 1; 90; 16; 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1;;; }
+              }
+            }
+            """;
+        using var stream = new MemoryStream(Encoding.ASCII.GetBytes(text));
 
-        Assert.Throws<NotSupportedException>(() => XModelLoader.Load(stream, preserveAnimation: true));
+        var model = XModelLoader.Load(stream, preserveAnimation: true);
+
+        // parseAnimKey raises the length for every key, the ignored matrix key included.
+        Assert.Equal(90, model.Animation!.FrameCount);
+        var arm = Assert.Single(Assert.Single(model.Root.Children).Children);
+        Assert.Equal(new[]
+        {
+            new B3dAnimationKey(4, 0, null, null, new(1, 0, 0, 0)),
+            new B3dAnimationKey(4, 30, null, null, new(0, 0, 1, 0)),
+            new B3dAnimationKey(2, 10, null, new(2, 3, 4), null),
+            new B3dAnimationKey(1, 45, new(5, 6, 7), null, null)
+        }, arm.Keys);
+    }
+
+    [Fact]
+    public void Animated_load_ignores_keys_before_a_frame_reference_and_skin_weights()
+    {
+        const string text = """
+            xof 0303txt 0032
+            Frame Root { Mesh { 3; 0;0;0;, 1;0;0;, 0;1;0;; 1; 3;0,1,2;;
+              SkinWeights { "Root"; 1; 0; 1.0; 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1;; } } }
+            AnimationSet { Animation { AnimationKey { 2; 1; 5; 3; 1,2,3;;; } { Root } } }
+            """;
+        using var stream = new MemoryStream(Encoding.ASCII.GetBytes(text));
+
+        var model = XModelLoader.Load(stream, preserveAnimation: true);
+
+        Assert.Equal(0, model.Animation!.FrameCount);
+        Assert.Empty(Assert.Single(model.Root.Children).Keys);
+        Assert.Null(XModelLoader.Load(new MemoryStream(Encoding.ASCII.GetBytes(text))).Animation);
     }
 
     [Fact]

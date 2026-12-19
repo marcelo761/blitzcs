@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Blitz3DCS.Graphics.D3D11;
 
 namespace Blitz3DCS.Engine.Windows;
 
@@ -7,8 +8,9 @@ namespace Blitz3DCS.Engine.Windows;
 /// Quake 3 BSP levels (blitz3d/q3bsprep.cpp). The level becomes a mesh entity with one surface per
 /// texture/lightmap pair, built from the faces the BSP tree reaches, with curved patches subdivided once as the
 /// original does. Lightmapped surfaces add the lightmap to point/spot lighting over the BSP ambient light and
-/// multiply by the texture; the rest emit their vertex colour. Faces the original keeps only for collision
-/// (flags 0x84) go to an invisible surface. Visibility clusters are not used for culling: everything is drawn.
+/// multiply by the texture; the rest emit their vertex colour. Collision uses the original MeshCollider triangles
+/// (every face, solid patches at level 0). Each frame draws only the faces of leaves the eye's cluster can see and
+/// the frustum touches, in Q3BSPRep::render's front-to-back order.
 /// </summary>
 public static partial class LegacyGraphics
 {
@@ -22,6 +24,11 @@ public static partial class LegacyGraphics
         public readonly List<int> LightMaps = [];
         public readonly List<(int Surface, int Texture, int LightMap)> Surfaces = [];
         public bool UseLightMaps;
+        /// <summary>Tree, leaves, faces and cluster visibility used to cull faces like Q3BSPRep::render.</summary>
+        public Q3Bsp? Tree;
+        /// <summary>Per drawing entity (copies share the level), per surface: the faces that passed its last cull.</summary>
+        public readonly Dictionary<int, BspSurfaceView[]> Views = [];
+        public bool[] FaceMarks = [];
         // Copies share the level data, as Q3BSPModel copies share their rep.
         public int References = 1;
     }
@@ -57,15 +64,15 @@ public static partial class LegacyGraphics
                 AddTriangle(handle, surface.Triangles[index], surface.Triangles[index + 1], surface.Triangles[index + 2]);
             state.Surfaces.Add((handle, surface.Texture, surface.LightMap));
         }
-        if (bsp.CollisionTriangles.Count > 0)
+        // Q3BSPRep::createCollider: one MeshCollider whose triangles all report surface 0 and index 0.
+        var collision = new SceneCollisionTriangle[bsp.CollisionTriangles.Count];
+        for (var index = 0; index < collision.Length; index++)
         {
-            var hidden = CreateSurface(mesh);
-            foreach (var position in bsp.CollisionVertices) AddVertex(hidden, position.X, position.Y, position.Z);
-            for (var index = 0; index < bsp.CollisionTriangles.Count; index += 3)
-                AddTriangle(hidden, bsp.CollisionTriangles[index], bsp.CollisionTriangles[index + 1], bsp.CollisionTriangles[index + 2]);
-            var material = Surfaces[hidden].Material;
-            material.Color = new Vector4(1, 1, 1, 0);
+            var (a, b, c) = bsp.CollisionTriangles[index];
+            collision[index] = new SceneCollisionTriangle(new(a.X, a.Y, a.Z), new(b.X, b.Y, b.Z), new(c.X, c.Y, c.Z), 0, 0);
         }
+        MeshEntities[mesh].Geometry.FixedCollisionTriangles = collision;
+        state.Tree = bsp;
         ApplyBspLighting(state, lightMaps: true);
         return mesh;
     }
@@ -80,7 +87,8 @@ public static partial class LegacyGraphics
     {
         CheckThreadIfStarted();
         _ = GetBsp(bsp);
-        GetMesh(bsp).Material.ConditionalAmbient = new Vector3(red, green, blue) / 255f;
+        // Q3BSPRep::setAmbient feeds gxScene::setAmbient2, which packs the colour like AmbientLight.
+        GetMesh(bsp).Material.ConditionalAmbient = LegacyPackedColor(red, green, blue);
     }
 
     private static BspState GetBsp(int entity) => Bsps.TryGetValue(entity, out var state)
@@ -88,7 +96,10 @@ public static partial class LegacyGraphics
 
     private static void ForgetBsp(int entity)
     {
-        if (!Bsps.Remove(entity, out var state) || --state.References > 0) return;
+        if (!Bsps.Remove(entity, out var state)) return;
+        if (state.Views.Remove(entity, out var views))
+            foreach (var view in views) view.Mesh?.Dispose();
+        if (--state.References > 0) return;
         foreach (var texture in state.TextureHandles.Concat(state.LightMaps))
             if (texture != 0 && Textures.ContainsKey(texture)) FreeTexture(texture);
     }
@@ -168,6 +179,161 @@ public static partial class LegacyGraphics
     }
 
     /// <summary>The parts of a Quake 3 BSP (version 46) file that Blitz3D builds a level from.</summary>
+    private static readonly List<uint> BspIndexScratch = [];
+
+    private static void CloseBspGpuMeshes()
+    {
+        foreach (var state in Bsps.Values)
+            foreach (var views in state.Views.Values)
+                foreach (var view in views) { view.Mesh?.Dispose(); view.Mesh = null; }
+    }
+
+    /// <summary>
+    /// Q3BSPRep::render: finds the cluster holding the eye, then walks the tree front to back, skipping nodes and
+    /// leaves outside the frustum and leaves whose cluster the eye's cluster cannot see. Returns the surfaces in the
+    /// order their first visible face was reached; each surface's view lists its visible faces' indices in that order.
+    /// Returns null for an entity that is not a BSP level.
+    /// </summary>
+    private static List<int>? CullBsp(int entity, IReadOnlyList<SurfaceState> surfaces, Matrix4x4 modelWorld,
+        Matrix4x4 cameraWorld, Matrix4x4 modelViewProjection)
+    {
+        if (!Bsps.TryGetValue(entity, out var state) || state.Tree is not { Nodes.Count: > 0 } tree) return null;
+        if (!state.Views.TryGetValue(entity, out var views))
+        {
+            views = new BspSurfaceView[tree.Surfaces.Count];
+            for (var index = 0; index < views.Length; index++) views[index] = new BspSurfaceView();
+            state.Views.Add(entity, views);
+        }
+        if (state.FaceMarks.Length < tree.Faces.Count) state.FaceMarks = new bool[tree.Faces.Count];
+        foreach (var view in views) view.Faces.Clear();
+
+        var eye = Matrix4x4.Invert(modelWorld, out var inverse)
+            ? Vector3.Transform(new Vector3(cameraWorld.M41, cameraWorld.M42, cameraWorld.M43), inverse) : default;
+        Span<Vector4> planes = stackalloc Vector4[6];
+        ref readonly var m = ref modelViewProjection;
+        var w = new Vector4(m.M14, m.M24, m.M34, m.M44);
+        var x = new Vector4(m.M11, m.M21, m.M31, m.M41);
+        var y = new Vector4(m.M12, m.M22, m.M32, m.M42);
+        var z = new Vector4(m.M13, m.M23, m.M33, m.M43);
+        planes[0] = z; planes[1] = w - z; planes[2] = w + x; planes[3] = w - x; planes[4] = w + y; planes[5] = w - y;
+
+        // Q3BSPRep::vis.
+        var cluster = -1;
+        for (var node = 0; ;)
+        {
+            var current = tree.Nodes[node];
+            var child = Vector3.Dot(current.Normal, eye) + current.D < 0 ? current.Back : current.Front;
+            if (child >= 0) { node = child; continue; }
+            cluster = tree.Leaves[-1 - child].Cluster;
+            break;
+        }
+
+        var order = new List<int>();
+        var marks = state.FaceMarks;
+        Visit(0, 0x3f, planes);
+        foreach (var surface in order)
+            foreach (var face in views[surface].Faces) marks[face] = false;
+
+        foreach (var surface in order)
+        {
+            var view = views[surface];
+            var indices = surfaces[surface].Indices;
+            BspIndexScratch.Clear();
+            foreach (var face in view.Faces)
+            {
+                var range = tree.Faces[face];
+                if (range.FirstIndex + range.IndexCount > indices.Count) continue;
+                for (var index = 0; index < range.IndexCount; index++) BspIndexScratch.Add(indices[range.FirstIndex + index]);
+            }
+            if (view.Indices.SequenceEqual(BspIndexScratch)) continue;
+            view.Indices.Clear();
+            view.Indices.AddRange(BspIndexScratch);
+            view.IndicesDirty = true;
+        }
+        order.RemoveAll(surface => views[surface].Indices.Count == 0);
+        return order;
+
+        void Visit(int child, int clip, Span<Vector4> frustum)
+        {
+            if (child >= 0)
+            {
+                var node = tree.Nodes[child];
+                if (clip != 0 && !Cull(node.Minimum, node.Maximum, ref clip, frustum)) return;
+                var near = Vector3.Dot(node.Normal, eye) + node.D < 0 ? node.Back : node.Front;
+                Visit(near, clip, frustum);
+                Visit(near == node.Front ? node.Back : node.Front, clip, frustum);
+                return;
+            }
+            var leaf = tree.Leaves[-1 - child];
+            if (leaf.Cluster < 0) return;
+            if (cluster >= 0 && tree.VisibilityRowSize > 0)
+            {
+                var offset = (long)leaf.Cluster * tree.VisibilityRowSize + (cluster >> 3);
+                if (offset < tree.Visibility.Length && (tree.Visibility[offset] & (1 << (cluster & 7))) == 0) return;
+            }
+            if (clip != 0 && !Cull(leaf.Minimum, leaf.Maximum, ref clip, frustum)) return;
+            foreach (var face in leaf.Faces)
+            {
+                if (marks[face]) continue;
+                marks[face] = true;
+                var surface = tree.Faces[face].Surface;
+                if (views[surface].Faces.Count == 0) order.Add(surface);
+                views[surface].Faces.Add(face);
+            }
+        }
+
+        // q3bsprep.cpp cull: a box with no corner inside a plane is culled; a box inside a plane stops testing it.
+        static bool Cull(Vector3 minimum, Vector3 maximum, ref int clip, Span<Vector4> frustum)
+        {
+            for (var plane = 0; plane < 6; plane++)
+            {
+                var mask = 1 << plane;
+                if ((clip & mask) == 0) continue;
+                var p = frustum[plane];
+                var inside = 0;
+                for (var corner = 0; corner < 8; corner++)
+                {
+                    var point = new Vector3((corner & 1) == 0 ? minimum.X : maximum.X,
+                        (corner & 2) == 0 ? minimum.Y : maximum.Y, (corner & 4) == 0 ? minimum.Z : maximum.Z);
+                    if (p.X * point.X + p.Y * point.Y + p.Z * point.Z + p.W >= 0) inside++;
+                }
+                if (inside == 0) return false;
+                if (inside == 8) clip &= ~mask;
+            }
+            return true;
+        }
+    }
+
+    private static D3D11Mesh BspGpuMesh(D3D11Renderer renderer, SurfaceState surface, BspSurfaceView view)
+    {
+        if (view.Mesh is null || view.SourceVersion != surface.Version || view.SourceVertexCount != surface.Vertices.Count)
+        {
+            view.Mesh?.Dispose();
+            view.Mesh = renderer.CreateResizableMesh(CollectionsMarshal.AsSpan(surface.Vertices), CollectionsMarshal.AsSpan(surface.Indices),
+                surface.Vertices.Count, (uint)surface.Indices.Count);
+            view.SourceVersion = surface.Version;
+            view.SourceVertexCount = surface.Vertices.Count;
+            view.IndicesDirty = true;
+        }
+        if (view.IndicesDirty)
+        {
+            renderer.UpdateResizableMeshIndices(view.Mesh, CollectionsMarshal.AsSpan(view.Indices));
+            view.IndicesDirty = false;
+        }
+        return view.Mesh;
+    }
+
+    private sealed class BspSurfaceView
+    {
+        public readonly List<uint> Indices = [];
+        public readonly List<int> Faces = [];
+        public D3D11Mesh? Mesh;
+        public long SourceVersion = -1;
+        public int SourceVertexCount = -1;
+        public bool IndicesDirty = true;
+        public uint UploadedCount;
+    }
+
     internal sealed class Q3Bsp
     {
         internal readonly record struct Vertex(Vector3 Position, Vector2 TextureUv, Vector2 LightMapUv, Vector3 Normal, Vector3 Color);
@@ -189,17 +355,32 @@ public static partial class LegacyGraphics
             public byte R, G, B, A;
         }
 
+        /// <summary>A drawn face: its index range in <see cref="Surfaces"/>[Surface].Triangles (Q3BSPFace).</summary>
+        internal readonly record struct Face(int Surface, int FirstIndex, int IndexCount);
+
+        /// <summary>A tree node (Q3BSPNode): plane n.v + d, its box, and children (node index, or -1 - leaf index).</summary>
+        internal readonly record struct TreeNode(Vector3 Normal, float D, Vector3 Minimum, Vector3 Maximum, int Front, int Back);
+
+        /// <summary>A leaf (Q3BSPLeaf): visibility cluster, box and the drawn faces it lists.</summary>
+        internal sealed record LeafNode(int Cluster, Vector3 Minimum, Vector3 Maximum, int[] Faces);
+
         public List<string> TextureNames { get; } = [];
         public List<byte[]> LightMaps { get; } = [];
         public List<Surface> Surfaces { get; } = [];
-        public List<Vector3> CollisionVertices { get; } = [];
-        public List<int> CollisionTriangles { get; } = [];
+        public List<Face> Faces { get; } = [];
+        public List<TreeNode> Nodes { get; } = [];
+        public List<LeafNode> Leaves { get; } = [];
+        /// <summary>Cluster visibility rows (lump 16), or empty when the file has none.</summary>
+        public byte[] Visibility { get; private set; } = [];
+        public int VisibilityRowSize { get; private set; }
+        /// <summary>MeshCollider triangles in the original order: every face, solid patches at subdivision level 0.</summary>
+        public List<(Vector3 A, Vector3 B, Vector3 C)> CollisionTriangles { get; } = [];
 
         private readonly byte[] _data;
         private readonly (int Offset, int Length)[] _lumps = new (int, int)[17];
         private readonly Dictionary<(int Texture, int LightMap), Surface> _surfaceByKey = [];
-        private readonly Dictionary<int, bool> _visitedFaces = [];
-        private readonly Dictionary<int, int> _collisionVertexMap = [];
+        /// <summary>q3face_map: drawn faces already built, by file face index.</summary>
+        private readonly Dictionary<int, int> _drawnFaces = [];
 
         private Q3Bsp(byte[] data) => _data = data;
 
@@ -228,6 +409,7 @@ public static partial class LegacyGraphics
                     bsp.TextureNames.Add(System.Text.Encoding.Latin1.GetString(end < 0 ? name : name[..end]));
                 }
                 bsp.Node(0);
+                bsp.ReadVisibility();
                 for (var index = 0; index < bsp.Count(14, 128 * 128 * 3); index++)
                     bsp.LightMaps.Add(bsp.Lump(14).Slice(index * 128 * 128 * 3, 128 * 128 * 3).ToArray());
             }
@@ -242,24 +424,48 @@ public static partial class LegacyGraphics
 
         private RawVertex ReadVertex(int index) => MemoryMarshal.Read<RawVertex>(Lump(10).Slice(index * 44, 44));
 
-        private void Node(int index)
+        private static (Vector3 Minimum, Vector3 Maximum) Box(ReadOnlySpan<byte> record, int field)
         {
+            var a = Convert(new Vector3(MemoryMarshal.Read<int>(record[(field * 4)..]), MemoryMarshal.Read<int>(record[(field * 4 + 4)..]),
+                MemoryMarshal.Read<int>(record[(field * 4 + 8)..])));
+            var b = Convert(new Vector3(MemoryMarshal.Read<int>(record[(field * 4 + 12)..]), MemoryMarshal.Read<int>(record[(field * 4 + 16)..]),
+                MemoryMarshal.Read<int>(record[(field * 4 + 20)..])));
+            return (Vector3.Min(a, b), Vector3.Max(a, b));
+        }
+
+        // Q3BSPRep::createNode: children[0] is built before children[1].
+        private int Node(int index)
+        {
+            var record = Lump(3).Slice(index * 36, 36);
+            var plane = Lump(2).Slice(MemoryMarshal.Read<int>(record) * 16, 16);
+            var normal = Convert(MemoryMarshal.Read<Vector3>(plane));
+            var distance = MemoryMarshal.Read<float>(plane[12..]);
+            var (minimum, maximum) = Box(record, 3);
+            var slot = Nodes.Count;
+            Nodes.Add(default);
+            Span<int> children = stackalloc int[2];
             for (var child = 0; child < 2; child++)
             {
                 var next = Field(3, 36, index, 1 + child);
-                if (next >= 0) Node(next);
-                else Leaf(-next - 1);
+                children[child] = next >= 0 ? Node(next) : -1 - Leaf(-next - 1);
             }
+            Nodes[slot] = new TreeNode(normal, -distance, minimum, maximum, children[0], children[1]);
+            return slot;
         }
 
-        private void Leaf(int index)
+        // Q3BSPRep::createLeaf.
+        private int Leaf(int index)
         {
+            var record = Lump(4).Slice(index * 48, 48);
+            var cluster = MemoryMarshal.Read<int>(record);
+            var (minimum, maximum) = Box(record, 2);
             var first = Field(4, 48, index, 8);
             var count = Field(4, 48, index, 9);
+            var faces = new List<int>();
             for (var k = 0; k < count; k++)
             {
                 var faceIndex = Int(5, first + k);
-                if (_visitedFaces.ContainsKey(faceIndex)) continue;
+                if (_drawnFaces.TryGetValue(faceIndex, out var drawn)) { faces.Add(drawn); continue; }
                 var type = Field(13, 104, faceIndex, 2);
                 var meshVertCount = Field(13, 104, faceIndex, 6);
                 if (type is 1 or 3)
@@ -275,11 +481,36 @@ public static partial class LegacyGraphics
                     if ((contents & 1) == 0) continue;
                     if ((Field(1, 72, texture, 16) & 0x84) != 0) draw = false;
                 }
-                _visitedFaces[faceIndex] = draw;
-                var surface = draw ? SurfaceFor(texture, Field(13, 104, faceIndex, 7)) : null;
+                // Only drawn faces enter q3face_map: a collision-only face is rebuilt for every leaf listing it.
+                Surface? surface = null;
+                var firstIndex = 0;
+                if (draw)
+                {
+                    surface = SurfaceFor(texture, Field(13, 104, faceIndex, 7));
+                    firstIndex = surface.Triangles.Count;
+                }
                 if (type == 2) PatchFace(faceIndex, surface);
                 else MeshFace(faceIndex, surface);
+                if (surface is null) continue;
+                var face = Faces.Count;
+                Faces.Add(new Face(Surfaces.IndexOf(surface), firstIndex, surface.Triangles.Count - firstIndex));
+                _drawnFaces.Add(faceIndex, face);
+                faces.Add(face);
             }
+            Leaves.Add(new LeafNode(cluster, minimum, maximum, [.. faces]));
+            return Leaves.Count - 1;
+        }
+
+        // Q3BSPRep::createVis: n_vecs rows of vis_sz bytes.
+        private void ReadVisibility()
+        {
+            var lump = Lump(16);
+            if (lump.Length < 8) return;
+            var rows = MemoryMarshal.Read<int>(lump);
+            var size = MemoryMarshal.Read<int>(lump[4..]);
+            if (rows <= 0 || size <= 0 || (long)rows * size > lump.Length - 8) return;
+            Visibility = lump.Slice(8, rows * size).ToArray();
+            VisibilityRowSize = size;
         }
 
         private Surface SurfaceFor(int texture, int lightMap)
@@ -294,20 +525,20 @@ public static partial class LegacyGraphics
         private static Vertex ToVertex(RawVertex raw) => new(Convert(raw.Coords), new Vector2(raw.U, raw.V),
             new Vector2(raw.LightMapU, raw.LightMapV), Convert(raw.Normal), new Vector3(raw.R, raw.G, raw.B));
 
+        // meshFace: drawn triangles go to the surface; every triangle is also solid.
         private void MeshFace(int faceIndex, Surface? surface)
         {
             var firstVertex = Field(13, 104, faceIndex, 3);
             var firstMeshVert = Field(13, 104, faceIndex, 5);
             var count = Field(13, 104, faceIndex, 6);
             var map = new Dictionary<int, int>();
+            Span<Vector3> corners = stackalloc Vector3[3];
             for (var k = 0; k < count; k++)
             {
                 var vertex = Int(11, firstMeshVert + k) + firstVertex;
-                if (surface is null)
-                {
-                    CollisionTriangles.Add(CollisionVertex(vertex));
-                    continue;
-                }
+                corners[k % 3] = Convert(ReadVertex(vertex).Coords);
+                if (k % 3 == 2) CollisionTriangles.Add((corners[0], corners[1], corners[2]));
+                if (surface is null) continue;
                 if (!map.TryGetValue(vertex, out var local))
                 {
                     local = surface.Vertices.Count;
@@ -318,28 +549,46 @@ public static partial class LegacyGraphics
             }
         }
 
-        private int CollisionVertex(int vertex)
-        {
-            if (_collisionVertexMap.TryGetValue(vertex, out var local)) return local;
-            local = CollisionVertices.Count;
-            CollisionVertices.Add(Convert(ReadVertex(vertex).Coords));
-            _collisionVertexMap.Add(vertex, local);
-            return local;
-        }
-
+        // patchFace: a drawn patch is subdivided at level 1; its solid copy is always built at level 0.
         private void PatchFace(int faceIndex, Surface? surface)
         {
-            var firstVertex = Field(13, 104, faceIndex, 3);
             var patchX = Field(13, 104, faceIndex, 24);
             var patchY = Field(13, 104, faceIndex, 25);
             if (patchX < 3 || patchY < 3) return;
-            // Drawn patches are subdivided at level 1; collision-only patches at level 0, as patchFace does.
-            var level = surface is null ? 0 : 1;
+            if (surface is not null)
+            {
+                var (vertices, sizeX, sizeY) = Patch(faceIndex, 1);
+                var baseIndex = surface.Vertices.Count;
+                foreach (var vertex in vertices) surface.Vertices.Add(ToVertex(vertex));
+                for (var y = 0; y < sizeY - 1; y++)
+                {
+                    var n = y * sizeX + baseIndex;
+                    for (var x = 0; x < sizeX - 1; ++n, ++x)
+                    {
+                        surface.Triangles.Add(n); surface.Triangles.Add(n + sizeX); surface.Triangles.Add(n + 1);
+                        surface.Triangles.Add(n + sizeX + 1); surface.Triangles.Add(n + 1); surface.Triangles.Add(n + sizeX);
+                    }
+                }
+            }
+            var (solid, solidX, solidY) = Patch(faceIndex, 0);
+            for (var y = 0; y < solidY - 1; y++)
+            {
+                var n = y * solidX;
+                for (var x = 0; x < solidX - 1; ++n, ++x)
+                {
+                    CollisionTriangles.Add((Convert(solid[n].Coords), Convert(solid[n + solidX].Coords), Convert(solid[n + 1].Coords)));
+                    CollisionTriangles.Add((Convert(solid[n + solidX + 1].Coords), Convert(solid[n + 1].Coords), Convert(solid[n + solidX].Coords)));
+                }
+            }
+        }
+
+        private (RawVertex[] Vertices, int SizeX, int SizeY) Patch(int faceIndex, int level)
+        {
+            var source = Field(13, 104, faceIndex, 3);
             var step = 1 << level;
-            var sizeX = (patchX - 1) * step + 1;
-            var sizeY = (patchY - 1) * step + 1;
+            var sizeX = (Field(13, 104, faceIndex, 24) - 1) * step + 1;
+            var sizeY = (Field(13, 104, faceIndex, 25) - 1) * step + 1;
             var vertices = new RawVertex[sizeX * sizeY];
-            var source = firstVertex;
             for (var y = 0; y < sizeY; y += step)
                 for (var x = 0; x < sizeX; x += step)
                     vertices[y * sizeX + x] = ReadVertex(source++);
@@ -349,28 +598,7 @@ public static partial class LegacyGraphics
             for (var x = 0; x < sizeX; x++)
                 for (var y = 0; y < sizeY - 1; y += step * 2)
                     Subdivide(vertices, level, y * sizeX + x, sizeX * step);
-
-            int baseIndex;
-            if (surface is null)
-            {
-                baseIndex = CollisionVertices.Count;
-                foreach (var vertex in vertices) CollisionVertices.Add(Convert(vertex.Coords));
-            }
-            else
-            {
-                baseIndex = surface.Vertices.Count;
-                foreach (var vertex in vertices) surface.Vertices.Add(ToVertex(vertex));
-            }
-            var triangles = surface?.Triangles ?? CollisionTriangles;
-            for (var y = 0; y < sizeY - 1; y++)
-            {
-                var n = y * sizeX + baseIndex;
-                for (var x = 0; x < sizeX - 1; ++n, ++x)
-                {
-                    triangles.Add(n); triangles.Add(n + sizeX); triangles.Add(n + 1);
-                    triangles.Add(n + sizeX + 1); triangles.Add(n + 1); triangles.Add(n + sizeX);
-                }
-            }
+            return (vertices, sizeX, sizeY);
         }
 
         private static RawVertex Average(in RawVertex a, in RawVertex b) => new()

@@ -64,8 +64,16 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         SamplerState Sampler7 : register(s7);
         struct VertexInput { float3 Position : POSITION; float4 Color : COLOR; float3 Normal : NORMAL; float2 TexCoord : TEXCOORD; float2 TexCoord2 : TEXCOORD2; };
         struct BlitVertexInput { float3 Position : POSITION; float4 Color : COLOR; float2 TexCoord : TEXCOORD; float4 RegionUvBounds : TEXCOORD1; };
-        struct PixelInput { float4 Position : SV_POSITION; float4 Color : COLOR; nointerpolation float4 FlatColor : COLOR1; float2 TexCoord : TEXCOORD; float4 RegionUvBounds : TEXCOORD1; float2 TexCoord2 : TEXCOORD2; float ViewDepth : TEXCOORD3; float3 Specular : TEXCOORD4; nointerpolation float3 FlatSpecular : TEXCOORD5; float3 ViewNormal : TEXCOORD6; float3 ViewPosition : TEXCOORD7; float3 WorldNormal : TEXCOORD8; float3 WorldPosition : TEXCOORD9; };
+        struct PixelInput { float4 Position : SV_POSITION; float4 Color : COLOR; nointerpolation float4 FlatColor : COLOR1; float2 TexCoord : TEXCOORD; float4 RegionUvBounds : TEXCOORD1; float2 TexCoord2 : TEXCOORD2; float ViewDepth : TEXCOORD3; float3 Specular : TEXCOORD4; nointerpolation float3 FlatSpecular : TEXCOORD5; float3 ViewNormal : TEXCOORD6; float3 ViewPosition : TEXCOORD7; float3 WorldNormal : TEXCOORD8; float3 WorldPosition : TEXCOORD9; float3 ViewReflection : TEXCOORD10; float3 WorldReflection : TEXCOORD11; };
         float3 SafeNormalize(float3 value) { return value * rsqrt(max(dot(value, value), 1.0e-20)); }
+        // Fixed-function D3D transforms normals by the inverse transpose: the cofactor matrix, signed by the determinant.
+        float3 InverseTransposeNormal(float3 normal, float3x3 m)
+        {
+            float3 c0 = cross(m[1], m[2]);
+            float3 c1 = cross(m[2], m[0]);
+            float3 c2 = cross(m[0], m[1]);
+            return (normal.x * c0 + normal.y * c1 + normal.z * c2) * (dot(m[0], c0) < 0 ? -1.0 : 1.0);
+        }
         void EvaluateLighting(VertexInput input, out float4 diffuse, out float3 specular)
         {
             uint effects = (uint)RegionFlags.y;
@@ -134,11 +142,14 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             output.TexCoord = input.TexCoord;
             output.TexCoord2 = input.TexCoord2;
             output.RegionUvBounds = float4(0, 0, 1, 1);
-            output.ViewNormal = mul(input.Normal, (float3x3)WorldView);
+            // D3D7 texgen (gxscene.cpp:144-172) runs per vertex on the NORMALIZENORMALS normal. The normal matrix is
+            // only uploaded for lit draws; texgen also runs on fullbright ones.
+            output.ViewNormal = SafeNormalize(InverseTransposeNormal(input.Normal, (float3x3)WorldView));
             output.ViewPosition = mul(float4(input.Position, 1.0), WorldView).xyz;
-            // The normal matrix is only uploaded for lit draws; texgen also runs on fullbright ones.
-            output.WorldNormal = mul(input.Normal, (float3x3)World);
+            output.WorldNormal = SafeNormalize(InverseTransposeNormal(input.Normal, (float3x3)World));
             output.WorldPosition = mul(float4(input.Position, 1.0), World).xyz;
+            output.ViewReflection = reflect(SafeNormalize(output.ViewPosition), output.ViewNormal);
+            output.WorldReflection = reflect(SafeNormalize(output.WorldPosition - EyePosition.xyz), output.WorldNormal);
             return output;
         }
         PixelInput VSBlit(BlitVertexInput input)
@@ -154,6 +165,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             output.TexCoord2 = input.TexCoord;
             output.RegionUvBounds = input.RegionUvBounds;
             output.ViewNormal = 0;
+            output.ViewReflection = 0;
+            output.WorldReflection = 0;
             output.ViewPosition = 0;
             output.WorldNormal = 0;
             output.WorldPosition = 0;
@@ -257,21 +270,19 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         // Texture coordinate generation (gxscene.cpp:144-172), stored per stage in UvRowsY[stage].w:
         // 1 sphere map (camera-space normal scaled by .5/-.5 and offset by .5); 2 + cube mode for cube maps, where
         // mode & 3 picks reflection (1, or 0), normal (2) or position (3) and mode & 4 keeps camera space instead
-        // of rotating back to world space.
+        // of rotating back to world space. The vectors come from the vertex shader, interpolated like D3D7 texcoords.
         float2 SphereUV(PixelInput input)
         {
-            float3 normal = SafeNormalize(input.ViewNormal);
+            float3 normal = input.ViewNormal;
             return float2(normal.x * 0.5 + 0.5, -normal.y * 0.5 + 0.5);
         }
         float3 CubeDirection(PixelInput input, uint generator)
         {
             uint mode = generator - 2;
             bool cameraSpace = (mode & 4) != 0;
-            float3 normal = SafeNormalize(cameraSpace ? input.ViewNormal : input.WorldNormal);
-            float3 position = cameraSpace ? input.ViewPosition : input.WorldPosition - EyePosition.xyz;
-            if ((mode & 3) == 2) return normal;
-            if ((mode & 3) == 3) return position;
-            return reflect(SafeNormalize(position), normal);
+            if ((mode & 3) == 2) return cameraSpace ? input.ViewNormal : input.WorldNormal;
+            if ((mode & 3) == 3) return cameraSpace ? input.ViewPosition : input.WorldPosition - EyePosition.xyz;
+            return cameraSpace ? input.ViewReflection : input.WorldReflection;
         }
         #define DEFINE_STAGE(N) float4 SampleStage##N(PixelInput input) { uint generator = (uint)UvRowsY[N].w; \
             if (generator >= 2) return Cube##N.Sample(Sampler##N, CubeDirection(input, generator)); \
@@ -570,6 +581,22 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         mesh.IndexCount = (uint)indices.Length;
         if (D3D11FrameCounters.Enabled) { D3D11FrameCounters.Add(D3D11FrameCounters.DynamicVertexUploads); D3D11FrameCounters.AddSince(D3D11FrameCounters.DynamicUploadTicks, profileStart); }
         return true;
+    }
+
+    /// <summary>Rewrites only the triangle indices of a resizable mesh; they must fit its index buffer.</summary>
+    public void UpdateResizableMeshIndices(D3D11Mesh mesh, ReadOnlySpan<uint> indices)
+    {
+        CheckAccessKeepDraws();
+        ArgumentNullException.ThrowIfNull(mesh);
+        if (!ReferenceEquals(mesh.Owner, this)) throw new ArgumentException("The mesh belongs to a different renderer.", nameof(mesh));
+        mesh.ThrowIfDisposed();
+        if (!mesh.IsResizable) throw new ArgumentException("The mesh must have been created with CreateResizableMesh.", nameof(mesh));
+        if ((uint)indices.Length > mesh.IndexCapacity || indices.Length % 3 != 0) throw new ArgumentOutOfRangeException(nameof(indices));
+        foreach (var index in indices)
+            if (index >= (uint)mesh.VertexCount) throw new ArgumentOutOfRangeException(nameof(indices));
+        FlushDrawsReferencing(mesh);
+        if (indices.Length > 0) Upload(mesh.IndexBuffer, MemoryMarshal.AsBytes(indices));
+        mesh.IndexCount = (uint)indices.Length;
     }
 
     public void UpdateMeshVertices(D3D11Mesh mesh, ReadOnlySpan<D3D11Vertex> vertices)
@@ -979,8 +1006,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         if (fog is not null)
         {
             if (worldView is null) throw new ArgumentException("Fog requires the mesh world-view transform.", nameof(worldView));
-            if (!float.IsFinite(fog.Value.Start) || !float.IsFinite(fog.Value.End))
-                throw new ArgumentOutOfRangeException(nameof(fog), "Fog range endpoints must be finite.");
+            // gxScene::setFogRange passes any float to D3D, as here.
             ValidateColor(fog.Value.Color.X, nameof(fog));
             ValidateColor(fog.Value.Color.Y, nameof(fog));
             ValidateColor(fog.Value.Color.Z, nameof(fog));
@@ -1755,7 +1781,9 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         constants.RegionFlags = new Vector4(clampRegion ? 1 : 0, effects, 0, 0);
         constants.FogColor = fog is { } activeFog ? new Vector4(activeFog.Color, 1) : Vector4.Zero;
         constants.FogParameters = fog is { } parameters ? new Vector4(parameters.Start, parameters.End, 1, 0) : Vector4.Zero;
-        constants.Shininess = new Vector4(Math.Clamp(shininess, 0, 1), Math.Clamp(shininess, 0, 1) * 128, 0, 0);
+        // gxScene::setRenderState: specular colour clamp(shininess, 0, 1), power shininess * 128 (unclamped), and
+        // specular enabled only when shininess > 0 (a NaN shininess disables it).
+        constants.Shininess = new Vector4(shininess > 0 ? MathF.Min(shininess, 1) : 0, shininess * 128, 0, 0);
         if (layers.Length > 0 && layers[0].Texture is not null && layers[0].Masked)
         {
             constants.RegionFlags.Z = 1;

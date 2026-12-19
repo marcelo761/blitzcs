@@ -67,7 +67,17 @@ public sealed class LegacyGraphicsDrawingTests
             LegacyGraphics.LockBuffer(textureBuffer);
             Assert.Equal(unchecked((int)0xFFFFFF00), LegacyGraphics.ReadPixelFast(2, 2, textureBuffer));
             Assert.Equal(unchecked((int)0xFF000000), LegacyGraphics.ReadPixelFast(0, 0, textureBuffer));
+
+            // gxCanvas::line writes pixels inside a nested lock; the Blt-based Rect fails on the locked surface.
+            LegacyGraphics.SetBuffer(textureBuffer);
+            LegacyGraphics.Color(0, 0, 255);
+            LegacyGraphics.Line(0, 7, 3, 4);
+            LegacyGraphics.Rect(5, 0, 3, 3);
+            Assert.Equal(unchecked((int)0xFF0000FF), LegacyGraphics.ReadPixelFast(0, 7, textureBuffer));
+            Assert.Equal(unchecked((int)0xFF0000FF), LegacyGraphics.ReadPixelFast(2, 5, textureBuffer));
+            Assert.Equal(unchecked((int)0xFF000000), LegacyGraphics.ReadPixelFast(6, 1, textureBuffer));
             LegacyGraphics.UnlockBuffer(textureBuffer);
+            LegacyGraphics.SetBuffer(LegacyGraphics.BackBuffer());
         }
         finally
         {

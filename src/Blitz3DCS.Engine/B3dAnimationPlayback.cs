@@ -37,12 +37,15 @@ public sealed class B3dAnimationPlayback
         ArgumentNullException.ThrowIfNull(model);
         _model = model;
         var frameCount = (model.Animation ?? model.FileAnimation)?.FrameCount ?? 0;
-        if (frameCount > 0) _sequences.Add(new B3dAnimationSequence(0, frameCount));
+        // Loader_B3D adds an animator only for a nonzero ANIM length (or bones); Loader_X and the 3DS keyframer
+        // add one to every animated load, even when no key is present (version 0 marks those formats here).
+        if (frameCount > 0 || model.Version == 0 && model.Animation is not null)
+            _sequences.Add(new B3dAnimationSequence(0, frameCount));
     }
 
-    private B3dAnimationPlayback(B3dAnimationPlayback source)
+    private B3dAnimationPlayback(B3dAnimationPlayback source, B3dModel model)
     {
-        _model = source._model;
+        _model = model;
         _sequences.AddRange(source._sequences);
         // Upstream Animator's copy constructor copies the sequence/key data, then reset()s playback.
         _sequenceIndex = 0;
@@ -56,7 +59,14 @@ public sealed class B3dAnimationPlayback
     }
 
     /// <summary>Copies available sequences into an independent playback stopped at sequence zero.</summary>
-    public B3dAnimationPlayback Copy() => new(this);
+    public B3dAnimationPlayback Copy() => new(this, _model);
+
+    /// <summary>Copies the sequences for a model that shares this model's key timeline, such as one of its subtrees.</summary>
+    public B3dAnimationPlayback CopyFor(B3dModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return new(this, model);
+    }
 
     public int SequenceCount => _sequences.Count;
     public int SequenceIndex => _sequenceIndex;
@@ -152,6 +162,8 @@ public sealed class B3dAnimationPlayback
         }
 
         var range = _sequences[_sequenceIndex];
+        // A zero-length sequence has no frame to move to (the source's fmod by zero yields no usable time).
+        if (range.Length == 0) return;
         _time += _speed * elapsed;
         switch (Mode)
         {

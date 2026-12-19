@@ -11,9 +11,6 @@ public static partial class LegacyGraphics
     public static int CreateBrush(float red = 255, float green = 255, float blue = 255)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(red, nameof(red));
-        ValidateFiniteColor(green, nameof(green));
-        ValidateFiniteColor(blue, nameof(blue));
         var brush = new EntityMaterial
         {
             Color = new Vector4(red / 255f, green / 255f, blue / 255f, 1)
@@ -24,17 +21,14 @@ public static partial class LegacyGraphics
     public static int LoadBrush(string file, int textureFlags = 1, float uScale = 1, float vScale = 1)
     {
         ArgumentException.ThrowIfNullOrEmpty(file);
-        ValidateFiniteColor(uScale, nameof(uScale));
-        ValidateFiniteColor(vScale, nameof(vScale));
-        if (uScale == 0) throw new ArgumentOutOfRangeException(nameof(uScale));
-        if (vScale == 0) throw new ArgumentOutOfRangeException(nameof(vScale));
 
         var texture = LoadTexture(file, textureFlags);
         if (texture == 0) return 0;
         var brush = 0;
         try
         {
-            ScaleTexture(texture, uScale, vScale);
+            // bbLoadBrush: t.setScale( 1/u_scale,1/v_scale ) only when a scale differs from one; zero gives infinity.
+            if (uScale != 1 || vScale != 1) ScaleTexture(texture, uScale, vScale);
             brush = CreateBrush();
             BrushTexture(brush, texture, 0, 0);
             return brush;
@@ -64,9 +58,6 @@ public static partial class LegacyGraphics
     public static void BrushColor(int brush, float red, float green, float blue)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(red, nameof(red));
-        ValidateFiniteColor(green, nameof(green));
-        ValidateFiniteColor(blue, nameof(blue));
         var material = GetBrush(brush);
         material.Color = new Vector4(red / 255f, green / 255f, blue / 255f, material.Color.W);
     }
@@ -74,7 +65,6 @@ public static partial class LegacyGraphics
     public static void BrushAlpha(int brush, float alpha)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(alpha, nameof(alpha));
         var material = GetBrush(brush);
         material.Color = new Vector4(material.Color.X, material.Color.Y, material.Color.Z, alpha);
     }
@@ -82,7 +72,6 @@ public static partial class LegacyGraphics
     public static void BrushShininess(int brush, float shininess)
     {
         CheckThreadIfStarted();
-        ValidateFiniteColor(shininess, nameof(shininess));
         GetBrush(brush).Shininess = shininess;
     }
 

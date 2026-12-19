@@ -28,6 +28,28 @@ public sealed class ScenePickingDifferentialTests
         }
     }
 
+    [Theory]
+    [InlineData(0.99999994f, 2f, 0f)]
+    [InlineData(0.99999994f, 2f, 0.5f)]
+    [InlineData(0.9999999f, 1.5f, 0f)]
+    public void A_ray_nearly_tangent_to_a_sphere_behind_its_start_picks_like_the_full_scan(float centreY, float startX, float radius)
+    {
+        // Collision::sphereCollide accepts the entry point behind the start when the start lies within
+        // COLLISION_EPSILON of its tangent plane, which happens for a nearly tangent ray.
+        var p = new Pair();
+        var sphere = p.Create(0);
+        p.Each(scene =>
+        {
+            scene.PositionEntity(sphere, 0, centreY, 0);
+            scene.EntityRadius(sphere, 1);
+            scene.EntityPickMode(sphere, 1);
+        });
+        var legacy = p.Legacy.LinePick(startX, 0, 0, 10, 0, 0, radius);
+        var fast = p.Fast.LinePick(startX, 0, 0, 10, 0, 0, radius);
+        Assert.Equal(legacy, fast);
+        Assert.Equal(Bits(p.Legacy.PickedTime), Bits(p.Fast.PickedTime));
+    }
+
     [ThreadStatic] private static int LastOp;
     private static int Bits(float v) => BitConverter.SingleToInt32Bits(v);
 

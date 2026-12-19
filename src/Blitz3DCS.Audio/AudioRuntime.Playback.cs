@@ -114,16 +114,6 @@ public sealed partial class AudioRuntime
     }
 
     public int StreamPlay(int channel, int handle) => Play(handle, channel, true);
-    // The mixer retains the decoded clip until playback ends. A music channel
-    // has no BASIC sound handle, so release the temporary asset registration.
-    internal int PlayOnce(int handle)
-    {
-        lock (_gate)
-        {
-            try { return PlaySample(handle); }
-            finally { _assets.Remove(handle); }
-        }
-    }
     public int PlaySample(int handle) => Play(handle, -1, false);
     public int PlaySample3D(int handle, AudioEmitterState emitter) => Play(handle, -1, false, emitter);
     private int Play(int handle, int channel, bool stream, AudioEmitterState? emitter = null)
@@ -232,8 +222,9 @@ public sealed partial class AudioRuntime
         static (mixer, slot, value) => mixer.SetVolume(slot, value));
     public int SetPan(int channel, int pan) => pan is < 0 or > 255 ? InvalidParameter("Pan must be between 0 and 255.")
         : Control(channel, pan, static (mixer, slot, value) => mixer.SetPan(slot, value));
-    public int SetFrequency(int channel, int frequency) => frequency <= 0 ? InvalidParameter("Frequency must be positive.")
-        : Control(channel, frequency, static (mixer, slot, value) => mixer.SetFrequency(slot, value));
+    /// <summary>FMOD 3.75 accepts any rate here: zero holds the channel's position, a negative rate plays it backwards.</summary>
+    public int SetFrequency(int channel, int frequency) =>
+        Control(channel, frequency, static (mixer, slot, value) => mixer.SetFrequency(slot, value));
     public int SetPaused(int channel, int paused) => Control(channel, (States: _paused, Token: channel, Paused: paused != 0),
         static (mixer, slot, update) =>
         {

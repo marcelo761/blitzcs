@@ -6,22 +6,17 @@ public sealed partial class SceneGraph
     private readonly Dictionary<int, Node> _nodes = [];
     private int _nextId = 1;
 
-    // Root entities ordered by dictionary slot, i.e. the order `_nodes.Values` enumerates them. Slots are assigned with
-    // the same LIFO free-list policy as Dictionary<TKey,TValue>, so iterating _roots matches the original root scan.
+    // Root entities in Entity::_orphans order: an entity is appended when it becomes a root (creation or
+    // EntityParent to zero) and unlinked when it stops being one, so a freed root leaves no gap for a later one.
+    // Node.Slot is the append sequence; stale entries are dropped lazily.
     private readonly List<Node> _rootList = [];
-    private readonly List<int> _freeSlots = [];
-    private int _nextSlot;
+    private readonly List<(Node Node, int Order)> _rootEntries = [];
+    private int _nextRootOrder;
     /// <summary>Bumped by every change that can alter enabled-node order, collision types or rules.</summary>
     private int _structureVersion;
 
     private void RegisterNode(Node node)
     {
-        if (_freeSlots.Count > 0)
-        {
-            node.Slot = _freeSlots[^1];
-            _freeSlots.RemoveAt(_freeSlots.Count - 1);
-        }
-        else node.Slot = _nextSlot++;
         if (node.Parent is null) AddRoot(node);
         _structureVersion++;
     }
@@ -29,26 +24,21 @@ public sealed partial class SceneGraph
     private void UnregisterNode(Node node)
     {
         if (node.InRoots) RemoveRoot(node);
-        _freeSlots.Add(node.Slot);
         _structureVersion++;
     }
 
-    // O(1) add/remove: roots are indexed by slot and the slot-ordered list is rebuilt lazily on first read after a change.
-    private Node?[] _rootBySlot = new Node?[64];
     private bool _rootsDirty;
 
-    /// <summary>Slot-ordered root list (the original dictionary iteration order), rebuilt on demand.</summary>
+    /// <summary>Roots in the source runtime's orphan-list order.</summary>
     private List<Node> _roots
     {
         get
         {
             if (_rootsDirty)
             {
+                _rootEntries.RemoveAll(entry => !entry.Node.InRoots || entry.Node.Slot != entry.Order);
                 _rootList.Clear();
-                var slots = _rootBySlot;
-                var limit = Math.Min(_nextSlot, slots.Length);
-                for (var i = 0; i < limit; i++)
-                    if (slots[i] is { } root) _rootList.Add(root);
+                foreach (var entry in _rootEntries) _rootList.Add(entry.Node);
                 _rootsDirty = false;
             }
             return _rootList;
@@ -57,17 +47,31 @@ public sealed partial class SceneGraph
 
     private void AddRoot(Node node)
     {
-        if (node.Slot >= _rootBySlot.Length) Array.Resize(ref _rootBySlot, Math.Max(node.Slot + 1, _rootBySlot.Length * 2));
-        _rootBySlot[node.Slot] = node;
-        _rootsDirty = true;
+        if (_nextRootOrder == int.MaxValue) CompactRootOrder();
+        node.Slot = _nextRootOrder++;
         node.InRoots = true;
+        _rootEntries.Add((node, node.Slot));
+        if (!_rootsDirty) _rootList.Add(node);
     }
 
     private void RemoveRoot(Node node)
     {
-        _rootBySlot[node.Slot] = null;
         _rootsDirty = true;
         node.InRoots = false;
+    }
+
+    private void CompactRootOrder()
+    {
+        var roots = _roots.ToArray();
+        _rootEntries.Clear();
+        _rootList.Clear();
+        _nextRootOrder = 0;
+        foreach (var root in roots)
+        {
+            root.Slot = _nextRootOrder++;
+            _rootEntries.Add((root, root.Slot));
+            _rootList.Add(root);
+        }
     }
 
     /// <summary>Creates an identity pivot. A nonzero parent ID attaches it as that parent's last child.</summary>
@@ -91,10 +95,9 @@ public sealed partial class SceneGraph
     {
         _nodes.Clear();
         _rootList.Clear();
-        Array.Clear(_rootBySlot);
+        _rootEntries.Clear();
         _rootsDirty = false;
-        _freeSlots.Clear();
-        _nextSlot = 0;
+        _nextRootOrder = 0;
         _structureVersion++;
 
         _collisionEntities.Clear();

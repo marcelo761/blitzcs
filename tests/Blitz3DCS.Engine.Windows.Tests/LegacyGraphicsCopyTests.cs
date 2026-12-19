@@ -75,19 +75,22 @@ public sealed class LegacyGraphicsCopyTests
     }
 
     [Fact]
-    public void Copy_entity_rejects_a_camera_subtree_without_mutating_the_scene()
+    public void Copied_camera_light_and_terrain_become_plain_objects_like_object_clone()
     {
         WithCleanState(_ =>
         {
             var root = LegacyScene.CreatePivot();
             var mesh = LegacyGraphics.CreateMesh(root);
-            var camera = LegacyGraphics.CreateCamera(mesh);
-            var before = LegacyScene.Current.GetSubtreeEntityIds(root);
+            LegacyGraphics.CreateCamera(mesh);
+            LegacyGraphics.CreateLight(1, mesh);
+            LegacyScene.NameEntity(LegacyGraphics.CreateTerrain(4, mesh), "ground");
 
-            Assert.Throws<NotSupportedException>(() => LegacyGraphics.CopyEntity(root));
+            var copy = LegacyGraphics.CopyEntity(root);
 
-            Assert.Equal(before, LegacyScene.Current.GetSubtreeEntityIds(root));
-            Assert.Equal(camera + 1, LegacyScene.Current.CreatePivot());
+            var copies = LegacyScene.Current.GetSubtreeEntityIds(copy);
+            Assert.Equal(5, copies.Length);
+            Assert.Equal(new[] { "Pivot", "Mesh", "Pivot", "Pivot", "Pivot" }, copies.Select(LegacyGraphics.EntityClass));
+            Assert.Equal("ground", LegacyScene.EntityName(copies[4]));
         });
     }
 

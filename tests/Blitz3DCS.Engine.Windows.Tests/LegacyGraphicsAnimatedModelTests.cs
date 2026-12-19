@@ -298,6 +298,46 @@ public sealed class LegacyGraphicsAnimatedModelTests
         return Chunk("BB3D", Write(w => { w.Write(1); w.Write(root); }));
     }
 
+    [Fact]
+    public void Copying_a_skinned_mesh_without_its_root_copies_the_animator_of_its_bones()
+    {
+        var previous = LegacyScene.Current;
+        var file = Path.Combine(Path.GetTempPath(), $"blitz-animated-subtree-{Guid.NewGuid():N}.b3d");
+        LegacyGraphics.ResetForTests();
+        LegacyScene.Current = new SceneGraph();
+        try
+        {
+            File.WriteAllBytes(file, AnimatedModelBytes());
+            var root = LegacyGraphics.LoadAnimMesh(file);
+            var mesh = LegacyScene.FindChild(root, "mesh");
+
+            var copy = LegacyGraphics.CopyEntity(mesh);
+
+            var animated = LegacyGraphics.AnimatedModels[copy];
+            var copyMesh = Assert.Single(animated.Meshes);
+            Assert.NotNull(copyMesh.Skin);
+            Assert.Equal(copy, copyMesh.Entity);
+            var bone = LegacyScene.FindChild(copy, "bone");
+            Assert.Equal(new[] { copy, bone }, animated.Entities);
+            var surface = Assert.Single(copyMesh.Surfaces);
+
+            LegacyGraphics.SetAnimTime(copy, 2);
+            LegacyGraphics.PrepareAnimatedGeometry();
+
+            // The copy's bone follows its keys and deforms the copy; the source model stays at its first frame.
+            Assert.Equal(2f, LegacyScene.EntityX(bone));
+            Assert.Equal(0f, LegacyScene.EntityX(LegacyScene.FindChild(mesh, "bone")));
+            Assert.NotEqual(surface.BaseSurfaceVertices[0].Position, surface.Vertices[0].Position);
+            Assert.Equal(4, LegacyGraphics.AnimLength(copy));
+        }
+        finally
+        {
+            LegacyGraphics.ResetForTests();
+            LegacyScene.Current = previous;
+            File.Delete(file);
+        }
+    }
+
     internal static byte[] AnimatedModelBytes(bool keyedRoot = true)
     {
         var vertices = Chunk("VRTS", Write(w =>

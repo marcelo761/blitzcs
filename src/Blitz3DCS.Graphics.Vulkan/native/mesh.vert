@@ -22,6 +22,14 @@ layout(location=6) out vec3 viewNormal;
 layout(location=7) out vec3 viewPosition;
 layout(location=8) out vec3 worldNormal;
 layout(location=9) out vec3 worldFromEye;
+layout(location=10) out vec3 viewReflection;
+layout(location=11) out vec3 worldReflection;
+vec3 safeNormalize(vec3 v) { float l=length(v); return l>1e-20?v/l:vec3(0); }
+// Fixed-function D3D transforms normals by the inverse transpose: the cofactor matrix, signed by the determinant.
+vec3 inverseTransposeNormal(mat3 m,vec3 n) {
+    vec3 c0=cross(m[1],m[2]),c1=cross(m[2],m[0]),c2=cross(m[0],m[1]);
+    return (n.x*c0+n.y*c1+n.z*c2)*(dot(m[0],c0)<0?-1.0:1.0);
+}
 void main() {
     int fx=int(params.x);
     gl_Position=wvp*vec4(pos,1);
@@ -29,11 +37,15 @@ void main() {
     tex=vec4(uv,uv2);
     diffuse=material*vec4((fx&2)!=0?color.rgb:vec3(1),(fx&32)!=0?color.a:1);
     specular=vec3(0);
-    viewNormal=mat3(view)*normal;
+    // D3D7 texgen runs per vertex on the NORMALIZENORMALS normal. The normal matrix is only meaningful for lit
+    // draws; texgen also runs on fullbright ones.
+    // The matrices arrive row-major, so column i of mat3(view) is the image of basis vector i.
+    viewNormal=safeNormalize(inverseTransposeNormal(mat3(view),normal));
     viewPosition=(view*vec4(pos,1)).xyz;
-    // The normal matrix is only meaningful for lit draws; texgen also runs on fullbright ones.
-    worldNormal=mat3(world)*normal;
+    worldNormal=safeNormalize(inverseTransposeNormal(mat3(world),normal));
     worldFromEye=(world*vec4(pos,1)).xyz-eye.xyz;
+    viewReflection=reflect(safeNormalize(viewPosition),viewNormal);
+    worldReflection=reflect(safeNormalize(worldFromEye),worldNormal);
     if ((fx&1)==0) {
         vec3 p=(world*vec4(pos,1)).xyz,n=normalize(mat3(normalMatrix)*normal);
         // FX_CONDLIGHT (16384) lights with point and spot lights over a second ambient (BSPAmbientLight).
@@ -51,7 +63,8 @@ void main() {
             }
             float ndl=max(dot(n,v),0);
             illumination+=l.color.rgb*ndl*a;
-            if(params.y>0 && ndl>0) specular+=vec3(pow(max(dot(n,normalize(v+normalize(eye.xyz-p))),0),128*params.y)*a*params.y);
+            // gxScene: specular colour clamp(shininess,0,1) and power shininess*128, enabled when shininess > 0.
+            if(params.y>0 && ndl>0) specular+=vec3(pow(max(dot(n,normalize(v+normalize(eye.xyz-p))),0),128*params.y)*a*min(params.y,1));
         }
         diffuse.rgb*=illumination;
         // FX_EMISSIVE (32768), the Quake 3 BSP mode: the vertex colour is emitted on top of the lit material.
