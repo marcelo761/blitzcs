@@ -212,8 +212,11 @@ internal static class ExternalCatalog
             }
             else
             {
-                throw new ArgumentException(
-                    $"Userlib '{Path.GetFileName(group.Key)}' is a 32-bit PE32 x86 DLL, which conflicts with target '{compilationTarget.CanonicalName()}' ({compilationTarget.RuntimeIdentifier()}). Use '--target windows-x86' (or omit '--target' to select Win32 automatically).");
+                var conflict = $"Userlib '{Path.GetFileName(group.Key)}' is a 32-bit PE32 x86 DLL, which conflicts with target '{compilationTarget.CanonicalName()}' ({compilationTarget.RuntimeIdentifier()}). Use '--target windows-x86' (or omit '--target' to select Win32 automatically).";
+                // A discovered DLL next to the program blocks the build only when the program calls one of its commands.
+                if (!group.All(d => d.IsAutoDiscovered)) throw new ArgumentException(conflict);
+                foreach (var decl in group)
+                    unboundAutoUserLibDecls.Add((decl, conflict));
             }
         }
         var specs = ReadLibrarySpecs(root, binaryItems, bcsbreUserLibDecls, directUserLibDecls, catalogDirectory, compilationTarget, isPackageBuild,

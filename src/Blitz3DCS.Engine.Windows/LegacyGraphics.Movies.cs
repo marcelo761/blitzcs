@@ -7,7 +7,8 @@ public static partial class LegacyGraphics
 {
     private static MoviePlayback? _movie;
 #if BLITZ_VULKAN
-    internal static Func<string, IMovieVideo> MovieVideoFactory = path => new LinuxVideo(path);
+    internal static Func<string, IMovieVideo> MovieVideoFactory = path =>
+        OperatingSystem.IsWindows() ? new MediaFoundationVideo(path) : new LinuxVideo(path);
 #else
     internal static Func<string, IMovieVideo> MovieVideoFactory = path => new MediaFoundationVideo(path);
 #endif

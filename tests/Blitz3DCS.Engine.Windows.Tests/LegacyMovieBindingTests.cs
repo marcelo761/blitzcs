@@ -27,6 +27,30 @@ public sealed class LegacyMovieBindingTests
     }
 
     [Fact]
+    public void Default_decoder_draws_the_picture_of_an_xvid_avi_on_windows()
+    {
+        // SCP: Containment Breach ships XVID (MPEG-4 Part 2) AVIs; both renderers decode them with Media Foundation.
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("BLITZCS_RUN_D3D11_SMOKE") != "1") return;
+        var path = Path.Combine(Path.GetTempPath(), $"blitzcs-xvid-{Guid.NewGuid():N}.avi");
+        using (var resource = typeof(LegacyMovieBindingTests).Assembly.GetManifestResourceStream(
+            "Blitz3DCS.Engine.Windows.Tests.Fixtures.tiny-xvid.avi")!)
+        using (var file = File.Create(path))
+            resource.CopyTo(file);
+        try
+        {
+            using var video = LegacyGraphics.MovieVideoFactory(path);
+            Assert.Equal((32, 32), (video.Width, video.Height));
+            Assert.True(video.DecodeAt(0));
+            var center = (16 * 32 + 16) * 4;
+            // Encoded as 0xE02010; YUV 4:2:0 conversion leaves a small error.
+            Assert.InRange(video.RgbaFrame[center], 0xE0 - 24, 0xE0 + 24);
+            Assert.InRange(video.RgbaFrame[center + 1], 0x20 - 24, 0x20 + 24);
+            Assert.InRange(video.RgbaFrame[center + 2], 0x10 - 24, 0x10 + 24);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Movie_without_a_decoder_reports_the_avi_size_so_the_game_keeps_running()
     {
         // SCP: Containment Breach sizes CreateImage from BlitzMovie_GetWidth/GetHeight. Without

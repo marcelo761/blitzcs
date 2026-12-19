@@ -151,14 +151,23 @@ var scpFunctions = functions.Values
         .Contains(f["name"]!.GetValue<string>(), StringComparer.OrdinalIgnoreCase))
     .ToArray();
 #if BLITZ_VULKAN
-var targets = new[] { ("Linux64", "linux-x64") };
+// The Vulkan provider builds for the host: Linux x64, or Windows x64 through blitzvk.dll.
+var targets = OperatingSystem.IsWindows() ? new[] { ("Win64", "win-x64") } : new[] { ("Linux64", "linux-x64") };
 #else
 var targets = new[] { ("Win32", "win-x86"), ("Win64", "win-x64") };
 #endif
 foreach (var (target, rid) in targets)
 {
 #if BLITZ_VULKAN
-    var native = new[] { Path.Combine(nativeRoot, "libblitzvk.so") };
+    var native = rid == "win-x64"
+        ? new[]
+        {
+            Path.Combine(nativeRoot, "blitzvk.dll"),
+            Path.Combine(nativeRoot, "SDL3_ttf.dll"),
+            Path.Combine(nativeRoot, "sdl3", rid, "SDL3.dll"),
+            Path.Combine(nativeRoot, "libsndfile", rid, "sndfile.dll")
+        }
+        : new[] { Path.Combine(nativeRoot, "libblitzvk.so") };
 #else
     var native = new[]
     {

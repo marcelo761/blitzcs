@@ -16,7 +16,7 @@
     <ProjectReference Include="../Blitz3DCS.Runtime/Blitz3DCS.Runtime.csproj" />
     <ProjectReference Include="../Blitz3DCS.Windowing/Blitz3DCS.Windowing.csproj" />
     <PackageReference Include="StbImageSharp" Version="2.30.16" />
-    <Compile Condition="'$(BlitzVulkan)' == 'true'" Remove="MediaFoundationVideo.cs" />
-    <PackageReference Condition="'$(BlitzVulkan)' != 'true'" Include="Vortice.MediaFoundation" Version="3.8.3" />
+    <!-- Media Foundation decodes movies on Windows with either renderer; the Vulkan build uses ffmpeg on Linux. -->
+    <PackageReference Include="Vortice.MediaFoundation" Version="3.8.3" />
   </ItemGroup>
 </Project>

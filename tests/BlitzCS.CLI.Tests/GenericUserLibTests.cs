@@ -129,6 +129,19 @@ public sealed class GenericUserLibTests : IDisposable
     }
 
     [Fact]
+    public void AcceptsExplicitX64TargetWhenAnUnused32BitUserLibIsPresent()
+    {
+        // Games ship legacy x86 DLLs next to Main.bb; only calling one of their commands is an error.
+        WriteBytes("mymath32.dll", NativePeFixtureBuilder.BuildX86MathDll("mymath32.dll"));
+        WriteFile("mymath32.decls", ".lib \"mymath32.dll\"\nAddInts%(a%, b%)\n");
+        var main = WriteFile("Main.bb", "x = 1 + 2\n");
+
+        var result = RunCliInProcess("check-semantics", main, "--target", "windows-x64");
+
+        Assert.True(result.Code == 0, result.Error);
+    }
+
+    [Fact]
     public void RejectsExplicitX64TargetWhenStandalone32BitUserLibIsPresent()
     {
         WriteBytes("mymath32.dll", NativePeFixtureBuilder.BuildX86MathDll("mymath32.dll"));
