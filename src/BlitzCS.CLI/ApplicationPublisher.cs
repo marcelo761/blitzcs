@@ -147,8 +147,17 @@ internal static class ApplicationPublisher
                 RedirectStandardError = true,
                 UseShellExecute = false
             };
+            // Avoid mixing MSBuild/HostModel assemblies when invoked from dotnet test or a multi-SDK host.
+            foreach (var variable in new[]
+                     {
+                         "MSBUILD_EXE_PATH", "MSBuildSDKsPath", "MSBuildExtensionsPath", "MSBuildUserExtensionsPath",
+                         "MSBuildLoadMicrosoftTargetsReadOnly", "DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR",
+                         "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR", "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_VER"
+                     })
+                start.Environment.Remove(variable);
+            start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
             foreach (var arg in new[] { "publish", projectPath, "-c", "Release", "-r",
-                         target.RuntimeIdentifier(), "--self-contained", "true", "-o", publishedRuntime, "--nologo" })
+                         target.RuntimeIdentifier(), "--self-contained", "true", "-o", publishedRuntime, "--nologo", "-nr:false" })
                 start.ArgumentList.Add(arg);
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the .NET SDK publisher.");
             var stdout = process.StandardOutput.ReadToEndAsync();

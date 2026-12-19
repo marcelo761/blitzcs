@@ -255,58 +255,22 @@ The result is the single file `artifacts/scpcb/SCPCB/SCPCB.exe`. Place the game'
 <details>
 <summary>How the maturity scores were calculated</summary>
 
-Start with the [December 17 estimates](https://github.com/marcelo761/blitzcs/blob/5dca795/README.md#project-maturity). For this checkpoint, move a component by one five-point step when the commits and validation show a material capability added or lost. Retain the baseline when the evidence only shows maintenance, wider test coverage, or a build without the runtime validation needed to establish a capability. The five-point step is an estimation convention. Each step needs a documented reason, and commit volume alone carries no weight. The deprecated BCSBRE binary recompiler is not one of the eight components: its features and test results do not move any estimate.
+Start with the [December 17 estimates](https://github.com/marcelo761/blitzcs/blob/5dca795/README.md#project-maturity). Each component moves in five-point steps when commits and validation show a material capability added or lost; commit volume alone carries no weight. The deprecated BCSBRE binary recompiler is not one of the eight components.
 
-| Component | Dec 17 | Change | Dec 19 | Reason |
+| Component | Dec 17 | Change | Dec 19 (`d40499b`) | Reason |
 | --- | ---: | ---: | ---: | --- |
-| BlitzBasic compiler | 95% | 0 | 95% | No compiler capability changed after the previous checkpoint. |
-| BASIC/C# integration | 90% | 0 | 90% | The typed bridge and hosted compilation are unchanged. |
-| Runtime and memory management | 85% | +5 | 90% | The runtime gained Multiplay sessions over TCP with LAN discovery and `CallDLL` bank calls, both covered by tests. The broader memory and lifetime assessment is unchanged. [Runtime change](https://github.com/marcelo761/blitzcs/commit/c62f0ab) |
-| Direct3D 11 | 90% | +5 | 95% | Mirrors, `FrontBuffer`, sphere and cube maps, DOT3 blending, `RenderWorld` tweening, and Quake 3 BSP lighting are implemented and pass GPU tests on Windows. [Rendering change](https://github.com/marcelo761/blitzcs/commit/c62f0ab) |
-| Vulkan | 75% | +5 | 80% | The provider ran on a GPU for the first time since the viewport changes, on Windows with an AMD Radeon RX 6600 (Vulkan 1.4.315), and gained the features previously exclusive to Direct3D 11 (front buffer, mirrors, sphere and cube maps, DOT3, BSP lighting). All 306 engine tests passed with GPU tests enabled in three consecutive runs. [Vulkan change](https://github.com/marcelo761/blitzcs/commit/16003d3) · [Windows Vulkan run](docs/linux-vulkan.md#windows-x64-build-of-the-native-library) |
-| Audio | 80% | 0 | 80% | Opening files with Unicode paths is a fix. `PlayCDTrack` has not been run against a physical CD drive. [Unicode paths](https://github.com/marcelo761/blitzcs/commit/8911c61) |
-| Overall Blitz3D compatibility | 70% | +5 | 75% | All 534 historical commands are bound with exact signatures on Windows x86 and x64, and each newly bound command has a behavioral test. No game was run again on this runtime, so the step reflects command behavior, not application validation. [Coverage change](https://github.com/marcelo761/blitzcs/commit/c62f0ab) |
-| Distribution and automation | 65% | 0 | 65% | Single-file self-contained publishing was added without a recorded run of the produced executables. [Single-file publishing](https://github.com/marcelo761/blitzcs/commit/62664bc) |
-
-The unweighted mean rose from **81.25%** (650 ÷ 8) to **83.75%** (670 ÷ 8). The chart rounds the overall estimate to a whole percent. Catalog coverage and test results are reported separately.
-
-A second checkpoint the same day applies the same rule to the commits after `16003d3`. Only the Vulkan estimate moves. Each provider is scored on the platforms where it was validated. Linux packaging and the Linux command catalog belong to distribution and compatibility, not to the renderer.
-
-| Component | Dec 19 (`16003d3`) | Change | Dec 19 (`8d32d60`) | Reason |
-| --- | ---: | ---: | ---: | --- |
-| Vulkan | 80% | +5 | 85% | SCP: Containment Breach 1.3.11 was packaged for Windows x64 with the Vulkan provider and no Direct3D 11 assembly. The game loaded the AMD Vulkan driver, played its XVID startup videos through Media Foundation and rendered gameplay. The run was short: no playthrough, saves or frame-time measurement. [Packaging and movie change](https://github.com/marcelo761/blitzcs/commit/8d32d60) · [SCP:CB with Vulkan on Windows](docs/linux-vulkan.md#windows-x64-build-of-the-native-library) |
-
-The other seven components keep their `16003d3` values. The unweighted mean is **84.375%** (675 ÷ 8), shown as 84%.
-
-A third checkpoint the same day applies the rule to the work after `12359ef`. Every managed suite passed with GPU tests enabled on Direct3D 11, the Vulkan build of the engine suite passed all 311 tests in three consecutive runs, the 347-file corpus gave the same results as before (339 accepted, and the 8 rejected files are also rejected by the original compiler), and SCP: Containment Breach 1.3.11 still compiled for Windows x64.
-
-| Component | Dec 19 (`8d32d60`) | Change | Dec 19 (third) | Reason |
-| --- | ---: | ---: | ---: | --- |
-| BlitzBasic compiler | 95% | 0 | 95% | Dialect fixes (unterminated strings, statement separators, `Print` without an argument, a `Global` or `Const` sharing an external function's name) are corrections found by the corpus. Floating-point and encoding corner cases still lack differential coverage. |
+| BlitzBasic compiler | 95% | 0 | 95% | Dialect fixes found by the corpus (unterminated strings, statement separators, bare `Print`, extern-name shadowing) are corrections; floating-point and encoding corner cases still lack differential coverage. |
 | BASIC/C# integration | 90% | +5 | 95% | Types (`BB.Types`) and `Dim` arrays (`BB.Arrays`) are shared with embedded C#; `CS::` passes and returns Type instances and `Null` and calls `void` methods, with compile-time type checks and BASIC bounds checks. [Typed semantics](docs/typed-interop.md#objetos-e-arrays) |
-| Runtime and memory management | 90% | 0 | 90% | No new runtime capability. |
-| Direct3D 11 | 95% | 0 | 95% | The renderer changes serve command compatibility and are counted there. |
-| Vulkan | 85% | 0 | 85% | Same shader changes as Direct3D 11 and the same 311 tests; no new provider capability. |
-| Audio | 80% | +5 | 85% | `PlaySound`/`EmitSound` reuse channels as gxAudio does, `PlayMusic` streams and restarts its cached channel, and `FSOUND_SetFrequency` with 0 or a negative rate and `FSOUND_Init` flags behave as the recorded FMOD 3.75 probes. [Audio commands](src/Blitz3DCS.Audio/README.md#blitz3d-sound-commands) |
-| Overall Blitz3D compatibility | 75% | +5 | 80% | Behavior was matched to the original source: collision and picking order, tangent sphere picks, keyed X and 3DS animation, partial and camera copies, `RenderWorld` tweening of bones and alpha, Quake 3 BSP cluster culling with one collider, sphere and cube maps under non-uniform scale, locked-buffer drawing, and command arguments the original accepts. |
-| Distribution and automation | 65% | +5 | 70% | Self-contained single-file executables are the default (`--folder` keeps the folder layout), and the single-file SCP: Containment Breach build was run on Windows. |
+| Runtime and memory management | 85% | +5 | 90% | Added Multiplay sessions over TCP with LAN discovery and `CallDLL` bank calls, both covered by tests. [Runtime change](https://github.com/marcelo761/blitzcs/commit/c62f0ab) |
+| Direct3D 11 | 90% | +5 | 95% | Mirrors, `FrontBuffer`, sphere and cube maps, DOT3 blending, `RenderWorld` tweening, and Quake 3 BSP lighting are implemented and pass GPU tests on Windows. [Rendering change](https://github.com/marcelo761/blitzcs/commit/c62f0ab) |
+| Vulkan | 75% | +10 | 85% | Ran on Windows with an AMD Radeon RX 6600 (Vulkan 1.4.315) with full D3D11 feature parity (`16003d3`) and packaged SCP: Containment Breach 1.3.11 with Media Foundation video playback and no Direct3D 11 assembly (`8d32d60`). Passing 284/284 non-skipped tests (30 skipped without GPU env) at `d40499b`. [Vulkan change](https://github.com/marcelo761/blitzcs/commit/16003d3) · [SCP:CB with Vulkan](https://github.com/marcelo761/blitzcs/commit/8d32d60) |
+| Audio | 80% | +10 | 90% | Restored gxAudio channel reuse and `PlayMusic` caching (`a879641`), then replaced SDL audio/`libsndfile`/managed mixer/module player with all 232 FMOD 3.75 exports (`FSOUND_*`/`FMUSIC_*`, including MOD/S3M/XM/IT/MIDI) over FMOD Core 2.04 (`fmodcore.dll` / `libfmod.so`), passing 6/6 differential parity scripts against `fmod.dll` 3.75 and identical x86/x64 smoke runs (`d40499b`). Physical speaker and CD-drive playback remain unverified manually. [Blitz3DCS.Audio](src/Blitz3DCS.Audio/README.md) |
+| Overall Blitz3D compatibility | 70% | +15 | 85% | All 534/534 historical commands match exact signatures on Win32 and Win64 (`c62f0ab`), engine/rendering behavior was matched to original Blitz3D source (collision/picking order, keyed X/3DS animation, BSP culling, sphere/cube maps, locked buffers at `a879641`), plus `TerrainGrid`/`TerrainRep` refinement, `MD2` animation/normals parity, and the full 232-export FMOD 3.75 + `FMUSIC` API (`d40499b`). |
+| Distribution and automation | 65% | +5 | 70% | Self-contained single-file executables are the default (`--folder` keeps the folder layout), the single-file SCP:CB build ran on Windows (`a879641`), and Windows `fmodcore.dll` binaries (`win-x64`, `win-x86`, `win-arm64`) are included under `native/fmod/`. Linux `libfmod.so` is not yet bundled. |
 
-The unweighted mean is **86.875%** (695 ÷ 8), shown as 87%.
+The unweighted mean rose from **81.25%** (`650 ÷ 8`) to **88.125%** (`705 ÷ 8`), shown as **88%**.
 
-A fourth checkpoint the same day applies the rule to [`d40499b`](https://github.com/marcelo761/blitzcs/commit/d40499b) and the bundled Windows FMOD binaries. All 8 test suites passed (**1,831 passed, 0 failed, 95 skipped**), `command-parity.py --strict` exited 0 on Win32 and Win64 (534/534 exact historical bindings), `AudioNativeSmoke` matched identically on `win-x86` and `win-x64`, and SCP: Containment Breach 1.3.11 compiled with `fmodcore.dll` and `SDL3.dll` (no `sndfile.dll`).
-
-| Component | Dec 19 (third) | Change | Dec 19 (`d40499b`) | Reason |
-| --- | ---: | ---: | ---: | --- |
-| BlitzBasic compiler | 95% | 0 | 95% | No compiler changes. |
-| BASIC/C# integration | 95% | 0 | 95% | No interop changes. |
-| Runtime and memory management | 90% | 0 | 90% | No new core runtime capability outside audio/engine. |
-| Direct3D 11 | 95% | 0 | 95% | Terrain and MD2 changes serve Blitz3D compatibility and are counted there. |
-| Vulkan | 85% | 0 | 85% | Same 284 passed / 30 skipped Engine.Windows suite on Vulkan; no new provider capability. |
-| Audio | 85% | +5 | 90% | All 232 FMOD 3.75 exports (`FSOUND_*`/`FMUSIC_*`, including MOD/S3M/XM/IT/MIDI) are implemented over FMOD Core 2.04 (`fmodcore.dll` / `libfmod.so`), pass all 6 differential parity scripts against `fmod.dll` 3.75, and produce identical x86/x64 smoke outputs. SDL audio, `libsndfile`, the managed mixer and the managed module player are removed. Physical speaker and CD-drive playback remain unverified manually. |
-| Overall Blitz3D compatibility | 80% | +5 | 85% | Added `TerrainGrid`/`TerrainRep` refinement and collision parity, `MD2` animation/normals parity, and the full 232-export FMOD 3.75 + `FMUSIC` API with 534/534 exact historical bindings on Win32 and Win64. |
-| Distribution and automation | 70% | 0 | 70% | Windows `fmodcore.dll` binaries (`win-x64`, `win-x86`, `win-arm64`) are included under `native/fmod/`; Linux `libfmod.so` is not yet bundled in the repository. |
-
-The unweighted mean is **88.125%** (705 ÷ 8), shown as 88%.
+Checkpoint progression: **81%** ([`5dca795`](https://github.com/marcelo761/blitzcs/blob/5dca795/README.md#project-maturity), Dec 17) → **84%** ([`16003d3`](https://github.com/marcelo761/blitzcs/commit/16003d3) / [`8d32d60`](https://github.com/marcelo761/blitzcs/commit/8d32d60)) → **87%** ([`a879641`](https://github.com/marcelo761/blitzcs/commit/a879641)) → **88%** ([`d40499b`](https://github.com/marcelo761/blitzcs/commit/d40499b)). At `d40499b`, all 8 test suites passed (**1,831 passed, 0 failed, 95 skipped**), `command-parity.py --strict` exited 0 on Win32 and Win64, `AudioNativeSmoke` matched identically on `win-x86` and `win-x64`, and SCP:CB 1.3.11 compiled with `fmodcore.dll` and `SDL3.dll` (no `sndfile.dll`).
 
 </details>
 
