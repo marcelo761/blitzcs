@@ -130,21 +130,29 @@ var targets = new[] { ("Win32", "win-x86"), ("Win64", "win-x64") };
 #endif
 foreach (var (target, rid) in targets)
 {
+    string FmodCorePath(string targetRid)
+    {
+        var tracked = Path.Combine(repository, "native", "fmod", targetRid, "fmodcore.dll");
+        return File.Exists(tracked) ? tracked : Path.Combine(nativeRoot, "fmod", targetRid, "fmodcore.dll");
+    }
 #if BLITZ_VULKAN
+    var linuxFmod = Path.Combine(repository, "native", "fmod", rid, "libfmod.so");
     var native = rid == "win-x64"
         ? new[]
         {
             Path.Combine(nativeRoot, "blitzvk.dll"),
             Path.Combine(nativeRoot, "SDL3_ttf.dll"),
             Path.Combine(nativeRoot, "sdl3", rid, "SDL3.dll"),
-            Path.Combine(nativeRoot, "fmod", rid, "fmodcore.dll")
+            FmodCorePath(rid)
         }
-        : new[] { Path.Combine(nativeRoot, "libblitzvk.so") };
+        : File.Exists(linuxFmod)
+            ? new[] { Path.Combine(nativeRoot, "libblitzvk.so"), linuxFmod }
+            : new[] { Path.Combine(nativeRoot, "libblitzvk.so") };
 #else
     var native = new[]
     {
         Path.Combine(nativeRoot, "sdl3", rid, "SDL3.dll"),
-        Path.Combine(nativeRoot, "fmod", rid, "fmodcore.dll")
+        FmodCorePath(rid)
     };
 #endif
     foreach (var path in native)

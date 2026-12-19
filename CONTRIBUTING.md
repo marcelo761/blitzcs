@@ -4,7 +4,7 @@ BlitzCS is created and led by Marcelo Buratti de Freitas Filho. Contributions sh
 
 ## Development setup
 
-Install the .NET 10 SDK, restore `BlitzCS.slnx`, and follow the [README](README.md). Full verification also requires Python 3, a C compiler, SDL3 and libsndfile on the verified Linux platform. No original game assets or proprietary SDK are required for the ordinary regression suite.
+Install the .NET 10 SDK, restore `BlitzCS.slnx`, and follow the [README](README.md). Full verification also requires Python 3, a C compiler, SDL3 (windowing/input) and FMOD Core (audio; Windows `fmodcore.dll` binaries are included under `native/fmod/`). No original game assets or proprietary SDK are required for the ordinary regression suite.
 
 ```bash
 dotnet build BlitzCS.slnx -c Release --nologo
@@ -29,7 +29,7 @@ Keep agent instructions, session handoffs and generated context graphs local. Th
 
 Submit only work you have the right to contribute under the project's [licensing scope](LICENSING.md). Unless explicitly agreed otherwise, intentionally submitted original contributions use Apache-2.0. Identify all third-party code and retain its copyright, license and provenance; update `THIRD_PARTY_NOTICES.md` when necessary. A contribution does not transfer its author's copyright.
 
-Do not add proprietary FMOD binaries, SCP assets/source snapshots, credentials, personal files or downloaded SDKs. Synthetic fixtures must have a clear creation method and license. Separate third-party licenses are not automatically replaced by the repository license.
+Do not add SCP assets/source snapshots, credentials, personal files or downloaded SDKs. Proprietary FMOD binaries under `native/fmod/` and `tools/Fmod375Oracle/fmod.dll` remain under Firelight Technologies' license terms rather than Apache-2.0. Synthetic fixtures must have a clear creation method and license. Separate third-party licenses are not automatically replaced by the repository license.
 
 ## Reports and review
 

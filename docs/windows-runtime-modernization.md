@@ -6,10 +6,10 @@ The compiler selects compatible runtime implementations from the compilation tar
 
 | Target | Graphics | Keyboard/mouse input | Audio |
 |---|---|---|---|
-| Win32 | Direct3D 11, native x86 | SDL3, native x86 | FSOUND compatibility engine, SDL3 output and libsndfile x86 |
-| Win64 | Direct3D 11, native x64 | SDL3, native x64 | FSOUND compatibility engine, SDL3 output and libsndfile x64 |
+| Win32 | Direct3D 11, native x86 | SDL3, native x86 | FMOD 3.75 layer (232 exports) over FMOD Core 2.04 (`fmodcore.dll` x86) |
+| Win64 | Direct3D 11, native x64 | SDL3, native x64 | FMOD 3.75 layer (232 exports) over FMOD Core 2.04 (`fmodcore.dll` x64) |
 
-SDL is the input/windowing and audio-output dependency on both Windows targets. libsndfile supplies decoding; channel management and legacy playback semantics belong to the compatibility engine above those libraries. Other libraries retain their current bindings unless a matching-target equivalent is required. Native dependencies must have matching architecture and explicitly implemented semantic adapters where APIs differ.
+SDL3 is the input/windowing dependency on both Windows targets. Audio runs through `Blitz3DCS.Audio.Fmod375` on top of FMOD Core 2.04 (`native/fmod/<rid>/fmodcore.dll`), replacing the earlier SDL audio and `libsndfile` path. Other libraries retain their current bindings unless a matching-target equivalent is required. Native dependencies must have matching architecture and explicitly implemented semantic adapters where APIs differ.
 
 The Windows graphics path covers both Windows architectures. [Linux x64 Vulkan](linux-vulkan.md) uses a separate provider build and Linux64 catalogs. Linux x86 remains unimplemented.
 

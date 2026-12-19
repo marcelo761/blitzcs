@@ -24,7 +24,7 @@ dotnet build tests\Blitz3DCS.Engine.Windows.Tests -c Release -p:BlitzVulkan=true
 
 Copy `blitzvk.dll` and `SDL3_ttf.dll` next to the test assembly, then run it with `BLITZCS_RUN_D3D11_SMOKE=1` to include the GPU tests. On December 19 this ran on an AMD Radeon RX 6600 with the AMD 26.12.1 driver (Vulkan 1.4.315). The native library was built with MSVC against the SDL 3.4.20 headers and ran with the project's SDL 3.4.18. **All 306** Windows engine tests passed in three consecutive runs. At the third December 19 checkpoint the suite had grown to 311 tests, and the Vulkan build passed all of them in three consecutive runs. These are the same tests the Direct3D 11 renderer passes, including front buffer, mirror, cube and sphere map, DOT3 and BSP lighting pixel checks. On Windows, this build uses the Win32 implementations of the native window commands. The Linux native library uses the same C++ source and shaders but has not been rebuilt or run on Linux since these changes.
 
-To package a game with Vulkan on Windows, build the catalog generator with the Vulkan provider and run it on a directory holding `blitzvk.dll`, `SDL3_ttf.dll`, `sdl3/win-x64/SDL3.dll` and `libsndfile/win-x64/sndfile.dll`. On Windows it writes a Win64 catalog that lists those four libraries.
+To package a game with Vulkan on Windows, build the catalog generator with the Vulkan provider and run it on a directory holding `blitzvk.dll`, `SDL3_ttf.dll` and `sdl3/win-x64/SDL3.dll` (it picks up `native/fmod/win-x64/fmodcore.dll` automatically, or falls back to `<native dir>/fmod/win-x64/fmodcore.dll`). On Windows it writes a Win64 catalog that lists those four libraries.
 
 ```bat
 dotnet build tools\GenerateWindowsRuntimeCatalog -c Release -p:BlitzVulkan=true --artifacts-path <build dir>
@@ -60,9 +60,9 @@ bash scripts/build-scpcb-vulkan.sh /path/to/scpcb-master "$HOME/Games/SCP-CB-Vul
 "$HOME/Games/SCP-CB-Vulkan/Jogar.sh"
 ```
 
-The game uses a separate catalog to avoid collisions with three functions declared in its sources. The script copies the assets, credits, maps and a local options file. It disables the launcher, startup videos, automatic update check and fullscreen modes in the package. The launcher selects X11 when DISPLAY is set unless SDL_VIDEO_DRIVER is supplied. Saves go in the package's Saves folder. Keep the directory together and writable. Main.bb checks the sizes of fmod.dll and zlibwapi.dll on startup, so the original files are copied. Linux uses managed compression and the SDL3 audio implementation with libsndfile.
+The game uses a separate catalog to avoid collisions with three functions declared in its sources. The script copies the assets, credits, maps and a local options file. It disables the launcher, startup videos, automatic update check and fullscreen modes in the package. The launcher selects X11 when DISPLAY is set unless SDL_VIDEO_DRIVER is supplied. Saves go in the package's Saves folder. Keep the directory together and writable. Main.bb checks the sizes of fmod.dll and zlibwapi.dll on startup, so the original files are copied. Audio runs through the FMOD 3.75 layer over FMOD Core (`libfmod.so` on Linux, `fmodcore.dll` on Windows).
 
-Runtime dependencies include a Vulkan driver, SDL3, SDL3_ttf and libsndfile.so.1. Constant-rate movie playback uses ffmpeg and ffprobe if enabled. No separate .NET installation is required.
+Runtime dependencies include a Vulkan driver, SDL3, SDL3_ttf and FMOD Core (`libfmod.so` on Linux; place it under `native/fmod/linux-x64/` or in the system library path). Constant-rate movie playback uses ffmpeg and ffprobe if enabled. No separate .NET installation is required.
 
 ## Verification and limits
 

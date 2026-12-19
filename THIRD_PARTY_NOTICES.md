@@ -21,13 +21,12 @@ License copies: [.NET](licenses/dotnet-MIT.txt), [Roslyn](licenses/roslyn-MIT.tx
 
 Primary sources: [Roslyn](https://github.com/dotnet/roslyn), [.NET runtime](https://github.com/dotnet/runtime), [VSTest](https://github.com/microsoft/vstest), [Newtonsoft.Json 13.0.3](https://github.com/JamesNK/Newtonsoft.Json/tree/13.0.3), [xUnit 2.9.3 license](https://github.com/xunit/xunit/blob/v2-2.9.3/license.txt). Packages are restored from NuGet; their implementation binaries are not tracked in this source repository.
 
-## Audio runtime libraries
+## Windowing and historical audio dependencies
 
-- **SDL3**: zlib license, SDL contributors. The verified system library is SDL 3.4.18. Preserve the [installed license text](licenses/SDL3-zlib.txt) when redistributing it. [Official licensing](https://www.libsdl.org/license.php).
-- **libsndfile**: the core library uses the GNU Lesser General Public License, version 2.1 or optionally version 3; the verified system library is 1.2.2. Copies of [LGPL 2.1](licenses/libsndfile-COPYING.txt), [LGPL 3](licenses/LGPL-3.0.txt) and its accompanying [GPL 3](licenses/GPL-3.0.txt) are provided. Copyright belongs to Erik de Castro Lopo and other libsndfile contributors. [Official licensing and redistribution guidance](https://libsndfile.github.io/libsndfile/FAQ.html).
-- **Codec dependencies**: the decoder uses system libsndfile, whose enabled codecs and transitive libraries depend on the installed build. Ogg/Vorbis and FLAC may be involved; they are not vendored here. A binary distributor must inventory the actual native dependency closure, preserve each license and comply with the LGPL obligations for its exact build. No universal codec bundle is licensed by this notice.
+- **SDL3**: zlib license, SDL contributors. Used by `Blitz3DCS.Windowing` for windowing and input (no longer used for audio). The verified library is SDL 3.4.18. Preserve the [installed license text](licenses/SDL3-zlib.txt) when redistributing it. [Official licensing](https://www.libsdl.org/license.php).
+- **libsndfile** (historical; removed from current `Blitz3DCS.Audio`): previously used for audio decoding before the FMOD Core migration. Copies of [LGPL 2.1](licenses/libsndfile-COPYING.txt), [LGPL 3](licenses/LGPL-3.0.txt) and its accompanying [GPL 3](licenses/GPL-3.0.txt) are retained for earlier tags and historical evidence. [Official licensing and redistribution guidance](https://libsndfile.github.io/libsndfile/FAQ.html).
 
-The native libraries are dynamically loaded from the host; their binaries are not committed. Apache-2.0 on Blitz3DCS.Audio and Blitz3DCS.Windowing does not relicense them. The window/input backend independently loads SDL3; it does not incorporate SDL source or binaries. FFmpeg/libvorbis was used as an external tool to create the synthetic Vorbis fixture, not incorporated as source or distributed as a binary here.
+SDL3 is dynamically loaded from the host and not committed. Apache-2.0 on `Blitz3DCS.Audio` and `Blitz3DCS.Windowing` does not relicense SDL3 or FMOD. FFmpeg/libvorbis was used as an external tool to create the synthetic Vorbis fixture, not incorporated as source or distributed as a binary here.
 
 ## Blitz3D reference implementation
 
@@ -41,11 +40,11 @@ It is distributed under the zlib/libpng license. The original notice and build t
 
 The separately obtained original source is used for compatibility auditing. [The pinned upstream README](https://github.com/Regalis11/scpcb/blob/edb8fe0840b78f14d1aef3a0bf6174630e7be296/README.md) identifies the game and source as **Creative Commons Attribution-ShareAlike 3.0** and acknowledges the SCP Foundation community. Attribution belongs to Regalis/Regalis11, the SCP: Containment Breach contributors and the respective SCP authors; upstream credits and asset-specific terms remain relevant.
 
-No complete game source, game recording, graphics, FMOD binary or game asset archive is tracked here. Research reports contain paths, hashes, API declarations and limited reference excerpts; those excerpts retain upstream terms, including ShareAlike where applicable. See the [CC BY-SA 3.0 legal text](licenses/CC-BY-SA-3.0.txt). This notice does not purport to clear redistribution of every file in the original game's distribution. A genuine game audio file used locally in M15 was not committed; its hash in a report is not the asset.
+No complete game source, game recording, graphics or game asset archive is tracked here. Research reports contain paths, hashes, API declarations and limited reference excerpts; those excerpts retain upstream terms, including ShareAlike where applicable. See the [CC BY-SA 3.0 legal text](licenses/CC-BY-SA-3.0.txt). This notice does not purport to clear redistribution of every file in the original game's distribution. A genuine game audio file used locally in M15 was not committed; its hash in a report is not the asset.
 
 ## FMOD
 
-FMOD 3.75 is proprietary software by Firelight Technologies. The original Win32 library was executed in a separate x86 process via Proton solely as a semantic reference. It is not the implementation behind the SDL3 compatibility layer and is not included in this repository or licensed by Apache-2.0. Historical free/non-commercial availability must not be interpreted as a general redistribution license. Obtain any original library and permission separately from its rights holder. [FMOD licensing](https://www.fmod.com/licensing).
+FMOD Core 2.04 (`native/fmod/win-x64/fmodcore.dll`, `native/fmod/win-x86/fmodcore.dll`, `native/fmod/win-arm64/fmodcore.dll`) and FMOD 3.75 (`tools/Fmod375Oracle/fmod.dll`, used solely as the differential test oracle) are proprietary software by Firelight Technologies. They are included in the repository as provided by the repository owner and are **not** licensed under Apache-2.0; they remain governed by Firelight Technologies' license terms. [FMOD licensing](https://www.fmod.com/licensing).
 
 ## Project fixtures and tools
 

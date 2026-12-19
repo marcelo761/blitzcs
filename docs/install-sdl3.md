@@ -1,7 +1,6 @@
 # SDL3 Windows runtime files
 
-`Blitz3DCS.Audio` and `Blitz3DCS.Windowing` use SDL3. Install the official
-Windows runtime binaries with:
+`Blitz3DCS.Windowing` uses SDL3 for windowing and input. (Audio no longer uses SDL3 or `libsndfile`; it uses FMOD Core under `native/fmod/`.) Install the official Windows SDL3 runtime binaries with:
 
 ```sh
 python3 tools/install_sdl3.py
@@ -27,78 +26,25 @@ To install only one target, pass `--target win-x64` or `--target win-x86`.
 Linux distributions should use their package manager to install SDL3 for the
 required process architectures.
 
-The Windows audio decoder also uses libsndfile. Install its official x86 and
-x64 runtimes with:
+## Audio runtime (`native/fmod/`)
 
-```sh
-python3 tools/install_libsndfile.py
-```
+Audio is no longer decoded by `libsndfile` or played through SDL3. `Blitz3DCS.Audio` implements all 232 FMOD 3.75 exports on top of FMOD Core 2.04 (`fmodcore.dll` on Windows, `libfmod.so` on Linux). The Windows binaries (`win-x64`, `win-x86`, `win-arm64`) are included under `native/fmod/` and can be refreshed from a local FMOD Engine install with `./scripts/stage-fmod.ps1`. See [Blitz3DCS.Audio](../src/Blitz3DCS.Audio/README.md).
 
-This pins the official [libsndfile 1.2.2 release](https://github.com/libsndfile/libsndfile/releases/tag/1.2.2),
-verifies each archive checksum and PE architecture, and installs
-`sndfile.dll`, the upstream `COPYING` license, and verified ALAC and Opus
-license texts under
-`artifacts/native/libsndfile/win-x86/` and `win-x64/`. The library is
-LGPL-2.1-or-later; each installed manifest records archive, runtime, and
-license hashes and labels the overall codec-notice inventory as incomplete.
-Both release archives have detached signatures from the
-release signer; the installer uses pinned SHA-256 digests for reproducible
-verification.
+`tools/install_libsndfile.py` is retained only for historical reproduction of pre-FMOD checkpoints and is no longer needed by the current runtime.
 
 ## Installing without Python
 
-The runtime looks only for `SDL3.dll` and `sndfile.dll`. Nothing reads the
-`manifest.json` files that the scripts write, so the same files can be
-installed by hand. Download each archive from the release pages above, then
-check it against the pinned SHA-256 before extracting anything. In PowerShell:
+The runtime looks only for `SDL3.dll` (window/input) and `fmodcore.dll` (audio, already included under `native/fmod/`). Nothing reads the `manifest.json` files that `tools/install_sdl3.py` writes, so `SDL3.dll` can be installed by hand. Download each SDL3 archive from the release page above, then check it against the pinned SHA-256 before extracting anything. In PowerShell:
 
 ```powershell
 (Get-FileHash .\SDL3-3.4.18-win32-x64.zip -Algorithm SHA256).Hash
 ```
 
-The libsndfile 1.2.2 pins are:
-
-| Target | Archive | SHA-256 |
-|---|---|---|
-| Windows x64 | `libsndfile-1.2.2-win64.zip` | `2173935c0c1ed13cf627951d34483f9d405ead2eb473190461c42ba220643a3f` |
-| Windows x86 | `libsndfile-1.2.2-win32.zip` | `2fafc8e06f84d8e42b9665b665a5084364454944dee81f47d67f317391f6c7f2` |
-
-Copy these files, keeping the license texts beside each DLL:
+Copy these files, keeping the license text beside each DLL:
 
 | From the archive | To |
 |---|---|
 | `SDL3.dll` and `LICENSE.txt` from `SDL3-3.4.18-win32-x64.zip` | `artifacts/native/sdl3/win-x64/` |
 | `SDL3.dll` and `LICENSE.txt` from `SDL3-3.4.18-win32-x86.zip` | `artifacts/native/sdl3/win-x86/` |
-| `libsndfile-1.2.2-win64/bin/sndfile.dll` | `artifacts/native/libsndfile/win-x64/` |
-| `libsndfile-1.2.2-win32/bin/sndfile.dll` | `artifacts/native/libsndfile/win-x86/` |
 
-Also put the license texts that the script installs next to each
-`sndfile.dll`: libsndfile's
-[`COPYING`](https://github.com/libsndfile/libsndfile/blob/1.2.2/COPYING), the
-[ALAC license](https://github.com/libsndfile/libsndfile/blob/1.2.2/src/ALAC/LICENSE)
-and Opus's [`COPYING`](https://github.com/xiph/opus/blob/v1.4/COPYING). Unlike the scripts, a manual install does not check
-each DLL's PE architecture or record hashes, so take each DLL from the archive
-for its own target. The codec notice gap described below applies either way.
-
-### Codec notice status
-
-The `COPYING` file above is the libsndfile license, not a complete inventory of
-all code in the published DLLs. The inspected x86 and x64 release archives each
-contain only `sndfile.dll`; their PE import tables name only `KERNEL32.dll`.
-The DLLs' embedded strings indicate code for ALAC, FLAC, GSM, G.72x, Vorbis,
-Opus (including an Opus 1.4 source path), mpg123, and LAME 3.100. This is
-consistent with codec implementations being built into the DLL. However, the
-archives provide no codec source manifest, dependency versions, configuration,
-or per-codec notices. The release README describes Windows build machinery,
-while the DLL strings also retain vcpkg build paths; the upstream 1.2.2 source
-manifest is not sufficient to identify the exact build of these binaries.
-
-Therefore the installed libsndfile `manifest.json` records the libsndfile
-license and two verified embedded-code licenses, but does not claim complete
-third-party notice coverage. The current Windows packages are not ready for
-redistribution as a fully audited codec bundle. Close this gap with upstream
-build provenance or a reproducible build whose codec versions, options,
-license texts, and hashes are captured in the package output. See the upstream
-[1.2.2 README](https://github.com/libsndfile/libsndfile/blob/1.2.2/README),
-[1.2.2 CMake configuration](https://github.com/libsndfile/libsndfile/blob/1.2.2/CMakeLists.txt),
-and [1.2.2 vcpkg manifest](https://github.com/libsndfile/libsndfile/blob/1.2.2/vcpkg.json).
+Unlike the script, a manual install does not check each DLL's PE architecture or record hashes, so take each DLL from the archive for its own target.

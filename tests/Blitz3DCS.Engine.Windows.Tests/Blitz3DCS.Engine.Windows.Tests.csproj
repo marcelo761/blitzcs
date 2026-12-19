@@ -22,8 +22,12 @@
           Condition="$([MSBuild]::IsOSPlatform('Windows')) and Exists('../../artifacts/native/sdl3/win-x64/SDL3.dll')"
           Link="SDL3.dll"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../native/fmod/win-x64/fmodcore.dll"
+          Condition="$([MSBuild]::IsOSPlatform('Windows')) and Exists('../../native/fmod/win-x64/fmodcore.dll')"
+          Link="fmodcore.dll"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../artifacts/native/fmod/win-x64/fmodcore.dll"
-          Condition="$([MSBuild]::IsOSPlatform('Windows')) and Exists('../../artifacts/native/fmod/win-x64/fmodcore.dll')"
+          Condition="$([MSBuild]::IsOSPlatform('Windows')) and !Exists('../../native/fmod/win-x64/fmodcore.dll') and Exists('../../artifacts/native/fmod/win-x64/fmodcore.dll')"
           Link="fmodcore.dll"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
