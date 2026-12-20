@@ -92,6 +92,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
     private readonly Dictionary<string, IReadOnlyList<IrExpression?>> functionDefaults = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ValueType> globals = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, (int Slot, ValueType Type)> locals = new(StringComparer.OrdinalIgnoreCase);
+    private string? currentFunction;
     private CSharpBridge bridge = null!;
     private readonly Dictionary<string, IrExpression> constants = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> dataLabels = new(StringComparer.OrdinalIgnoreCase);
@@ -200,7 +201,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
         foreach (var function in functions.Values)
         {
             var type = DeclaredType(function.Name, function.Position);
-            boundFunctions.Add(new(Primitive.Name(function.Name), type, BindScope(function.Body, function.Parameters, type, declaration: function.Position), function.Position));
+            boundFunctions.Add(new(Primitive.Name(function.Name), type, BindScope(function.Body, function.Parameters, type, function: function), function.Position));
         }
         return new(main, arrays.Values.ToArray(), globals.Select(g => new IrGlobal(g.Key, g.Value)).ToArray(), boundFunctions, statements.OfType<CSharp>().Where(code => code.IsModule).ToArray(), objectTypes.Values.ToArray(), data.ToArray(), usesData);
     }
@@ -325,13 +326,15 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
         return false;
     }
 
-    private IrScope BindScope(IReadOnlyList<Statement> statements, IReadOnlyList<string> parameters, ValueType returnType, bool isMain = false, SourcePosition? declaration = null)
+    private IrScope BindScope(IReadOnlyList<Statement> statements, IReadOnlyList<string> parameters, ValueType returnType, bool isMain = false, Function? function = null)
     {
         locals = new(StringComparer.OrdinalIgnoreCase);
+        currentFunction = function is null ? null : Primitive.Name(function.Name);
         scopeLabels = CollectScopeLabels(statements, checkDuplicates: !isMain);
+        var position = function?.Position ?? statements.FirstOrDefault()?.Position ?? new(1, 1);
         foreach (var name in parameters)
-            if (!locals.TryAdd(Primitive.Name(name), (locals.Count, DeclaredType(name, declaration ?? statements.FirstOrDefault()?.Position ?? new(1, 1)))))
-                throw Error(declaration ?? statements.FirstOrDefault()?.Position ?? new(1, 1), $"Duplicate parameter '{name}'.");
+            if (!locals.TryAdd(Primitive.Name(name), (locals.Count, DeclaredType(name, position))))
+                throw Error(position, $"Duplicate parameter '{name}'.");
         var output = BindStatements(statements, returnType, isMain, 0);
         return new(locals.Values.Select(v => v.Type).ToArray(), parameters.Count, output, returnType, ContainsUnstructuredControlFlow(output));
     }
@@ -459,7 +462,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                     else output.Add(new IrReturn(ret.Value is null ? Default(returnType) : Convert(Bind(ret.Value), returnType, ret.Position), ret.Position));
                     break;
                 case CSharp { IsModule: false } code:
-                    var embedded = locals.Count == 0 ? code.Code : EmbeddedCSharp.BindLocalReferences(code.Code,
+                    var embedded = EmbeddedCSharp.BindLocalReferences(code, currentFunction, sourcePath,
                         (name, isCall) => locals.TryGetValue(name, out var local) && !(isCall && functions.ContainsKey(name))
                             ? $"v{local.Slot}" : null);
                     output.Add(new IrCSharp(embedded, code.Position));

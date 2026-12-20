@@ -20,7 +20,7 @@ internal static class EmbeddedCSharp
         fileItems.AddRange(root.AttributeLists.Select(node => ((SyntaxNode)node, CSharpPart.Attribute)));
 
         foreach (var (node, part) in fileItems)
-            yield return new CSharp(block.Text[node.Span.Start..node.Span.End], part, PositionAt(node.Span));
+            yield return new CSharp(block.Text[node.Span.Start..node.Span.End], part, PositionAt(tree, block.Position, node.Span));
 
         var declarations = root.Members.Where(node => node is not GlobalStatementSyntax).ToArray();
         var statements = root.Members.OfType<GlobalStatementSyntax>().ToArray();
@@ -41,35 +41,56 @@ internal static class EmbeddedCSharp
             var source = Mask(block.Text, fileItems.Select(item => item.Node.Span).Concat(declarations.Select(node => node.Span)));
             yield return new CSharp(new string(source), CSharpPart.Inline, block.Position);
         }
-
-        SourcePosition PositionAt(TextSpan span)
-        {
-            var location = tree.GetLineSpan(span).StartLinePosition;
-            return new(block.Position.Line + location.Line,
-                (location.Line == 0 ? block.Position.Column : 1) + location.Character, block.Position.File);
-        }
     }
 
-    internal static string BindLocalReferences(string code, Func<string, bool, string?> resolveStorage)
+    private static SourcePosition PositionAt(SyntaxTree tree, SourcePosition block, TextSpan span)
     {
+        var location = tree.GetLineSpan(span).StartLinePosition;
+        return new(block.Line + location.Line,
+            (location.Line == 0 ? block.Column : 1) + location.Character, block.File);
+    }
+
+    internal static string BindLocalReferences(CSharp block, string? currentFunction, string sourcePath,
+        Func<string, bool, string?> resolveStorage)
+    {
+        var code = block.Code;
         if (!code.Contains("BB", StringComparison.Ordinal)) return code;
 
         var tree = CSharpSyntaxTree.ParseText(code, ParseOptions);
         var changes = new List<TextChange>();
         foreach (var access in tree.GetRoot().DescendantNodes().OfType<MemberAccessExpressionSyntax>())
         {
-            if (access.Expression is not IdentifierNameSyntax { Identifier.Text: "BB" } bridge ||
-                access.Name is not IdentifierNameSyntax { Identifier.IsMissing: false } name ||
+            if (access.Name is not IdentifierNameSyntax { Identifier.IsMissing: false } name ||
                 access.OperatorToken.IsMissing)
                 continue;
 
+            string? qualifier;
+            switch (access.Expression)
+            {
+                case IdentifierNameSyntax { Identifier.Text: "BB" }:
+                    qualifier = null;
+                    break;
+                case AliasQualifiedNameSyntax { Alias.Identifier.Text: "BB", Name: IdentifierNameSyntax function }:
+                    qualifier = function.Identifier.ValueText;
+                    if (!string.Equals(currentFunction, qualifier, StringComparison.OrdinalIgnoreCase))
+                        throw Error(function.Span, $"BB::{qualifier} can only access locals inside BASIC function '{qualifier}'.");
+                    break;
+                default:
+                    continue;
+            }
+
             var identifier = name.Identifier.ValueText;
-            if (identifier is "Types" or "Arrays" &&
+            if (qualifier is null && identifier is ("Types" or "Arrays") &&
                 access.Parent is MemberAccessExpressionSyntax qualified && qualified.Expression == access)
                 continue;
 
-            var isCall = access.Parent is InvocationExpressionSyntax call && call.Expression == access;
-            if (resolveStorage(identifier, isCall) is not { } storage) continue;
+            var isUnqualifiedCall = qualifier is null && access.Parent is InvocationExpressionSyntax call && call.Expression == access;
+            if (resolveStorage(identifier, isUnqualifiedCall) is not { } storage)
+            {
+                if (qualifier is not null)
+                    throw Error(name.Span, $"No local variable or parameter '{identifier}' is in scope in BASIC function '{qualifier}'.");
+                continue;
+            }
 
             if (access.Parent is ArgumentSyntax
                 {
@@ -83,22 +104,29 @@ internal static class EmbeddedCSharp
                     .Where(character => character is '\r' or '\n').ToArray());
                 changes.Add(new(invocation.Span, literal + lineBreaks));
             }
-            else if (bridge.Span.End == access.OperatorToken.SpanStart && access.OperatorToken.Span.End == name.SpanStart
-                && storage.Length <= access.Span.Length)
+            else if (storage.Length <= access.Span.Length &&
+                access.DescendantTokens().Sum(token => token.Span.Length) == access.Span.Length)
             {
-                // Keep the following source columns stable in the common BB.name form.
+                // Keep the following source columns stable when there is no trivia between tokens.
                 changes.Add(new(access.Span, storage.PadLeft(access.Span.Length)));
             }
             else
             {
                 // Preserve comments and line breaks between tokens in a qualified access.
-                changes.Add(new(bridge.Span, new string(' ', bridge.Span.Length)));
+                foreach (var token in access.Expression.DescendantTokens())
+                    changes.Add(new(token.Span, new string(' ', token.Span.Length)));
                 changes.Add(new(access.OperatorToken.Span, " "));
                 changes.Add(new(name.Span, storage));
             }
         }
 
         return changes.Count == 0 ? code : tree.GetText().WithChanges(changes).ToString();
+
+        BasicDiagnosticException Error(TextSpan span, string message)
+        {
+            var position = PositionAt(tree, block.Position, span);
+            return new(position.File ?? sourcePath, position.Line, position.Column, message);
+        }
     }
 
     // Retain original line and column positions and the trivia around each fragment.

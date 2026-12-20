@@ -57,6 +57,45 @@ public sealed class HybridInteropTests : IDisposable
     }
 
     [Fact]
+    public async Task QualifiedBasicLocalsUseTheCurrentRecursiveCall()
+    {
+        var basic = """
+            Global vida%=40
+            Print Atualizar(2)
+            Print vida
+
+            Function Atualizar%(n%)
+                Local vida%=n*10
+                If n>0 Then
+                    Local inner%=Atualizar(n-1)
+                EndIf
+                <?cs
+                BB::ATUALIZAR.vida += BB::Atualizar.n;
+                global::BB.vida++;
+                ?>
+                Return vida
+            End Function
+            """;
+        Assert.Equal(Lines("22", "43"), await BuildAndRun(basic));
+    }
+
+    [Theory]
+    [InlineData("Local vida%=1\n<?cs BB::Atualizar.vida++; ?>",
+        "can only access locals inside BASIC function 'Atualizar'")]
+    [InlineData("Function Atualizar%()\nLocal vida%=1\nEnd Function\nFunction Outra%()\nLocal vida%=2\n<?cs BB::Atualizar.vida++; ?>\nEnd Function",
+        "can only access locals inside BASIC function 'Atualizar'")]
+    [InlineData("Global vida%=1\nFunction Atualizar%()\n<?cs BB::Atualizar.vida++; ?>\nEnd Function",
+        "No local variable or parameter 'vida' is in scope")]
+    public void QualifiedBasicLocalsRequireTheDeclaringFunctionAndAnInScopeBinding(string source, string diagnostic)
+    {
+        var (code, errors, assembly) = Build(source);
+        Assert.Equal(1, code);
+        Assert.Contains("hybrid.bb(", errors);
+        Assert.Contains(diagnostic, errors);
+        Assert.False(File.Exists(assembly));
+    }
+
+    [Fact]
     public async Task GlobalMutationsAreVisibleAcrossBasicAndCSharpCalls()
     {
         var basic = """

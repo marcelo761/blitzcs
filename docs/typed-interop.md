@@ -83,6 +83,25 @@ Print vida
 
 Dentro de uma função BASIC, a referência local tem precedência quando há uma
 global com o mesmo nome. Nesse caso, `global::BB.nome` acessa a global.
+Para indicar a local explicitamente, use `BB::Funcao.nome` num bloco C#
+executado dentro dessa função BASIC. A forma qualificada também acessa os
+parâmetros da chamada atual. Por exemplo:
+
+```blitzbasic
+Global vida% = 40
+Print Atualizar(5)
+
+Function Atualizar%(quanto%)
+    Local vida% = 20
+    <?cs
+    BB::Atualizar.vida += BB::Atualizar.quanto;
+    Console.WriteLine(global::BB.vida);
+    ?>
+    Return vida
+End Function
+```
+
+Cada chamada, inclusive numa recursão, acessa suas próprias variáveis locais.
 No programa principal, uma declaração `Local` e uma `Global` precisam ter nomes
 diferentes. Métodos declarados em classes C# acessam globais por `BB` e recebem
 valores locais como argumentos.
