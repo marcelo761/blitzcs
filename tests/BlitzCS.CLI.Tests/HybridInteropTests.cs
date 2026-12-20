@@ -46,14 +46,14 @@ public sealed class HybridInteropTests : IDisposable
             Print x
             Function Update%(n%)
                 Local total%=n
-                <?cs BB.total += 2; ?>
+                <?cs BB.total += 2; global::BB.total += 3; ?>
                 Return total
             End Function
             Function Isolated%()
                 Return x
             End Function
             """;
-        Assert.Equal(Lines("7", "42", "0", "99"), await BuildAndRun(basic));
+        Assert.Equal(Lines("9", "43", "0", "99"), await BuildAndRun(basic));
     }
 
     [Fact]
@@ -168,10 +168,12 @@ public sealed class HybridInteropTests : IDisposable
         Assert.Contains("CS0029", errors);
     }
 
-    [Fact]
-    public void FunctionLocalsAreNotExposedThroughTheGlobalBridge()
+    [Theory]
+    [InlineData("Function F%()\nLocal secret%=1\n<?cs global::BB.secret=42; ?>\nReturn secret\nEnd Function\nPrint F()")]
+    [InlineData("Function F%()\nLocal secret%=1\nReturn secret\nEnd Function\n<?cs BB.secret=42; ?>\nPrint F()")]
+    public void FunctionLocalsAreNotAccessibleThroughTheGlobalBridgeOrOutsideTheFunction(string source)
     {
-        var (code, errors, _) = Build("Function F%()\nLocal secret%=1\n<?cs BB.secret=42; ?>\nReturn secret\nEnd Function\nPrint F()");
+        var (code, errors, _) = Build(source);
         Assert.Equal(1, code);
         Assert.Contains("CS0117", errors);
     }
@@ -186,6 +188,7 @@ public sealed class HybridInteropTests : IDisposable
     [Theory]
     [InlineData("Print Add(1)\nFunction Add%(a%,b%)\nReturn a+b\nEnd Function")]
     [InlineData("Global n%=1\nGlobal N%=2")]
+    [InlineData("Global n%=1\nLocal n%=2")]
     [InlineData("Function Add%(x%,X%)\nReturn x\nEnd Function")]
     [InlineData("Global n%=1\n<?cs\nBB.n=42;")]
     public void InvalidHybridProgramsProduceDiagnostics(string basic)

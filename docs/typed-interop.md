@@ -81,10 +81,11 @@ Console.WriteLine($"Vida: {BB.vida}");
 Print vida
 ```
 
-A referência local tem precedência quando há uma global com o mesmo nome.
-Use `global::BB.nome` para acessar a global explicitamente. Métodos
-declarados em classes C# acessam globais por `BB` e recebem valores locais
-como argumentos.
+Dentro de uma função BASIC, a referência local tem precedência quando há uma
+global com o mesmo nome. Nesse caso, `global::BB.nome` acessa a global.
+No programa principal, uma declaração `Local` e uma `Global` precisam ter nomes
+diferentes. Métodos declarados em classes C# acessam globais por `BB` e recebem
+valores locais como argumentos.
 
 Chamadas de C# para `BB` seguem a tipagem C#: a conversão histórica acontece em
 atribuições, parâmetros e retornos controlados pelo compilador BASIC. Não se
