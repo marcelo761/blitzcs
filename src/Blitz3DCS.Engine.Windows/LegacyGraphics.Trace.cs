@@ -34,7 +34,7 @@ public static partial class LegacyGraphics
     {
         if (!EngineTrace.Hooked) return LoadTextureCore(file, flags);
         var outer = EngineTrace.Enter(TraceCall.LoadTexture);
-        try { var id = LoadTextureCore(file, flags); if (outer) EngineTrace.Detail("LoadTexture", id, $"src={Path.GetFileName(file)} flags={flags}"); return id; }
+        try { var id = LoadTextureCore(file, flags); if (outer && EngineTrace.Entities) EngineTrace.Detail("LoadTexture", id, $"src={Path.GetFileName(file)} flags={flags}"); return id; }
         catch (Exception e) when (EngineTrace.Failed("LoadTexture", e, file)) { throw; }
         finally { EngineTrace.Exit(); }
     }
@@ -43,7 +43,7 @@ public static partial class LegacyGraphics
     {
         if (!EngineTrace.Hooked) return CreateTextureCore(width, height, flags, frames);
         var outer = EngineTrace.Enter(TraceCall.CreateTexture);
-        try { var id = CreateTextureCore(width, height, flags, frames); if (outer) EngineTrace.Detail("CreateTexture", id, $"size={width}x{height} frames={frames}"); return id; }
+        try { var id = CreateTextureCore(width, height, flags, frames); if (outer && EngineTrace.Entities) EngineTrace.Detail("CreateTexture", id, $"size={width}x{height} frames={frames}"); return id; }
         catch (Exception e) when (EngineTrace.Failed("CreateTexture", e, $"{width}x{height}")) { throw; }
         finally { EngineTrace.Exit(); }
     }
@@ -93,14 +93,14 @@ public static partial class LegacyGraphics
     public static void EntityAlpha(int entity, float alpha)
     {
         if (!EngineTrace.Hooked) { EntityAlphaCore(entity, alpha); return; }
-        try { EntityAlphaCore(entity, alpha); EngineTrace.Detail("EntityAlpha", entity, $"alpha={alpha:F2}"); }
+        try { EntityAlphaCore(entity, alpha); if (EngineTrace.Entities) EngineTrace.Detail("EntityAlpha", entity, $"alpha={alpha:F2}"); }
         catch (Exception e) when (EngineTrace.Failed("EntityAlpha", e, $"entity={entity}")) { throw; }
     }
 
     public static void EntityFX(int entity, int effects)
     {
         if (!EngineTrace.Hooked) { EntityFXCore(entity, effects); return; }
-        try { EntityFXCore(entity, effects); EngineTrace.Detail("EntityFX", entity, $"fx={effects}"); }
+        try { EntityFXCore(entity, effects); if (EngineTrace.Entities) EngineTrace.Detail("EntityFX", entity, $"fx={effects}"); }
         catch (Exception e) when (EngineTrace.Failed("EntityFX", e, $"entity={entity}")) { throw; }
     }
 

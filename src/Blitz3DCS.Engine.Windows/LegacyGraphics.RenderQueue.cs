@@ -112,9 +112,13 @@ public static partial class LegacyGraphics
                 if (EngineProfile.Enabled) _tally.Category(blend, isSprite, masked, entity.Animated is { Skin: not null });
                 if (_sceneDrawCount == _sceneDraws.Length)
                     Array.Resize(ref _sceneDraws, _sceneDraws.Length * 2);
-                _sceneDraws[_sceneDrawCount++] = new SceneDraw(entity, surface, index, world, wvp, color, blend,
-                    entity.Order, distanceSquared, entityIndex,
-                    bspOrder is null ? null : Bsps[id].Views[id][index], terrainView);
+                // Filled in place: assigning a whole SceneDraw (~200 bytes holding references) went through a
+                // write-barrier bulk copy for every draw.
+                ref var draw = ref _sceneDraws[_sceneDrawCount++];
+                draw.Entity = entity; draw.Surface = surface; draw.SurfaceIndex = index;
+                draw.World = world; draw.WorldViewProjection = wvp; draw.Color = color; draw.Blend = blend;
+                draw.Order = entity.Order; draw.DistanceSquared = distanceSquared; draw.EntityIndex = entityIndex;
+                draw.BspView = bspOrder is null ? null : Bsps[id].Views[id][index]; draw.TerrainView = terrainView;
             }
         }
     }
@@ -280,11 +284,11 @@ public static partial class LegacyGraphics
         return new Vector4(Channel(color.X), Channel(color.Y), Channel(color.Z), Channel(color.W));
     }
 
-    private readonly record struct SceneDraw(MeshEntity Entity, SurfaceState Surface, int SurfaceIndex,
+    private record struct SceneDraw(MeshEntity Entity, SurfaceState Surface, int SurfaceIndex,
         Matrix4x4 World, Matrix4x4 WorldViewProjection, Vector4 Color, int Blend, int Order,
         float DistanceSquared, int EntityIndex, BspSurfaceView? BspView = null, TerrainView? TerrainView = null)
     {
-        internal int Category => Order > 0 ? 0 : Order < 0 ? 3 : Blend == 0 ? 1 : 2;
+        internal readonly int Category => Order > 0 ? 0 : Order < 0 ? 3 : Blend == 0 ? 1 : 2;
     }
 
     private sealed class SceneDrawIndexComparer : IComparer<int>

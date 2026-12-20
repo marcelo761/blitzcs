@@ -33,25 +33,25 @@ public static partial class LegacyScene
     private static void VisibilityTraced(int entity, bool show)
     {
         var name = show ? "ShowEntity" : "HideEntity";
-        try { if (show) Current.ShowEntity(entity); else Current.HideEntity(entity); EngineTrace.Detail(name, entity, $"visible={(show ? 1 : 0)}"); }
+        try { if (show) Current.ShowEntity(entity); else Current.HideEntity(entity); if (EngineTrace.Entities) EngineTrace.Detail(name, entity, $"visible={(show ? 1 : 0)}"); }
         catch (Exception e) when (EngineTrace.Failed(name, e, $"entity={entity}")) { throw; }
     }
 
     private static void EntityTypeTraced(int entity, int type, int recursive)
     {
-        try { Current.EntityType(entity, type, recursive != 0); EngineTrace.Detail("EntityType", entity, $"type={type} recursive={recursive}"); }
+        try { Current.EntityType(entity, type, recursive != 0); if (EngineTrace.Entities) EngineTrace.Detail("EntityType", entity, $"type={type} recursive={recursive}"); }
         catch (Exception e) when (EngineTrace.Failed("EntityType", e, $"entity={entity} type={type}")) { throw; }
     }
 
     private static void EntityRadiusTraced(int entity, float xRadius, float yRadius)
     {
-        try { Current.EntityRadius(entity, xRadius, yRadius); EngineTrace.Detail("EntityRadius", entity, string.Create(CultureInfo.InvariantCulture, $"x={xRadius} y={yRadius}")); }
+        try { Current.EntityRadius(entity, xRadius, yRadius); if (EngineTrace.Entities) EngineTrace.Detail("EntityRadius", entity, string.Create(CultureInfo.InvariantCulture, $"x={xRadius} y={yRadius}")); }
         catch (Exception e) when (EngineTrace.Failed("EntityRadius", e, $"entity={entity}")) { throw; }
     }
 
     private static void EntityBoxTraced(int entity, float x, float y, float z, float width, float height, float depth)
     {
-        try { Current.EntityBox(entity, x, y, z, width, height, depth); EngineTrace.Detail("EntityBox", entity, string.Create(CultureInfo.InvariantCulture, $"box=({x},{y},{z}) size=({width},{height},{depth})")); }
+        try { Current.EntityBox(entity, x, y, z, width, height, depth); if (EngineTrace.Entities) EngineTrace.Detail("EntityBox", entity, string.Create(CultureInfo.InvariantCulture, $"box=({x},{y},{z}) size=({width},{height},{depth})")); }
         catch (Exception e) when (EngineTrace.Failed("EntityBox", e, $"entity={entity}")) { throw; }
     }
 
@@ -63,7 +63,7 @@ public static partial class LegacyScene
 
     private static void ScaleEntityTraced(int entity, float x, float y, float z, int global)
     {
-        try { Current.ScaleEntity(entity, x, y, z, global != 0); EngineTrace.Detail("ScaleEntity", entity, string.Create(CultureInfo.InvariantCulture, $"scale=({x},{y},{z})")); }
+        try { Current.ScaleEntity(entity, x, y, z, global != 0); if (EngineTrace.Entities) EngineTrace.Detail("ScaleEntity", entity, string.Create(CultureInfo.InvariantCulture, $"scale=({x},{y},{z})")); }
         catch (Exception e) when (EngineTrace.Failed("ScaleEntity", e, $"entity={entity}")) { throw; }
     }
 }

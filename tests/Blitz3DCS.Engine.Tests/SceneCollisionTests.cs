@@ -78,6 +78,41 @@ public sealed class SceneCollisionTests
     }
 
     [Fact]
+    public void FreeEntity_removes_results_from_states_that_collide_again_after_their_results_were_emptied()
+    {
+        var scene = new SceneGraph();
+        var target = scene.CreatePivot();
+        var source = scene.CreatePivot();
+        var other = scene.CreatePivot();
+        scene.PositionEntity(target, 5, 0, 0);
+        scene.EntityType(source, 1);
+        scene.EntityType(target, 2);
+        scene.EntityRadius(source, 1);
+        scene.EntityRadius(target, 1);
+        scene.Collisions(1, 2, method: 1, response: 1);
+
+        scene.PositionEntity(source, 10, 0, 0);
+        scene.UpdateWorld();
+        Assert.Equal(1, scene.CountCollisions(source));
+        // Freeing an entity the results do not name keeps them.
+        var spare = scene.CreatePivot();
+        scene.UpdateWorld();
+        Assert.Equal(0, scene.CountCollisions(source));
+        scene.FreeEntity(spare);
+
+        // The emptied states left the tracked set; a new collision has to track them again.
+        scene.PositionEntity(source, 10, 0, 0);
+        scene.UpdateWorld();
+        Assert.Equal(1, scene.CountCollisions(source));
+        Assert.Equal(1, scene.CountCollisions(target));
+        scene.FreeEntity(other);
+        Assert.Equal(1, scene.CountCollisions(source));
+        Assert.Equal(target, scene.CollisionEntity(source, 1));
+        scene.FreeEntity(target);
+        Assert.Equal(0, scene.CountCollisions(source));
+    }
+
+    [Fact]
     public void Box_collision_slides_along_wall_and_box_stop_halts_at_contact()
     {
         var scene = new SceneGraph();

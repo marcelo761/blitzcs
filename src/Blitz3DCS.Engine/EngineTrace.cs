@@ -231,6 +231,8 @@ public static class EngineTrace
         LogCall("FreeEntity", anim, string.Create(CultureInfo.InvariantCulture, $"FreeEntity id={id}"));
     }
 
+    /// <summary>Logs a call detail when entity tracing is on. Guard call sites with <see cref="Entities"/>: the
+    /// detail text is built before the call, and call counting alone (the engine profiler) must not allocate it.</summary>
     public static void Detail(string call, int id, string detail)
     {
         if (!Entities) return;

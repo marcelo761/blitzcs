@@ -101,6 +101,7 @@ public sealed partial class SceneGraph
         _structureVersion++;
 
         _collisionEntities.Clear();
+        _statesWithResults.Clear();
         _enabledCollisionNodes.Clear();
         _enabledCollisionStates.Clear();
         Array.Clear(_collisionEntitiesByType);

@@ -30,6 +30,8 @@ public sealed partial class SceneGraph
     private const float Epsilon = 0.000001f;
 
     private readonly Dictionary<int, CollisionEntityState> _collisionEntities = [];
+    /// <summary>Every state whose <see cref="CollisionEntityState.Collisions"/> may be non-empty (plus some emptied ones).</summary>
+    private readonly List<CollisionEntityState> _statesWithResults = [];
     private readonly List<CollisionRule> _collisionRules = [];
     private readonly List<Node> _enabledCollisionNodes = [];
     private readonly List<CollisionEntityState> _enabledCollisionStates = [];
@@ -379,8 +381,30 @@ public sealed partial class SceneGraph
         if (!existed) return; // never had collision state: nothing references it
         _structureVersion++;
         NoteSelectionChanged(entity);
-        foreach (var state in _collisionEntities.Values)
-            state.Collisions.RemoveAll(collision => collision.Entity == entity);
+        removedState!.Detached = true;
+        // Only states that received a result can name the entity; UpdateWorld gives every enabled entity a state, so
+        // scanning all of them made each FreeEntity cost O(entities).
+        var listed = _statesWithResults;
+        var kept = 0;
+        for (var i = 0; i < listed.Count; i++)
+        {
+            var state = listed[i];
+            var collisions = state.Collisions;
+            for (var j = collisions.Count - 1; j >= 0; j--)
+                if (collisions[j].Entity == entity) collisions.RemoveAt(j);
+            if (state.Detached || collisions.Count == 0) { state.ResultListed = false; continue; }
+            listed[kept++] = state;
+        }
+        listed.RemoveRange(kept, listed.Count - kept);
+    }
+
+    /// <summary>Appends a collision result and keeps <see cref="_statesWithResults"/> covering every state with results.</summary>
+    private void AddCollisionResult(CollisionEntityState state, SceneCollisionInfo result)
+    {
+        state.Collisions.Add(result);
+        if (state.ResultListed) return;
+        state.ResultListed = true;
+        _statesWithResults.Add(state);
     }
 
     internal void CopyCollisionState(int source, int destination)
@@ -408,7 +432,7 @@ public sealed partial class SceneGraph
             PreviousTransform = GetWorldTransform(target),
             HasPreviousTransform = true
         };
-        if (_collisionEntities.TryGetValue(destination, out var replaced)) PickUntrack(replaced);
+        if (_collisionEntities.TryGetValue(destination, out var replaced)) { PickUntrack(replaced); replaced.Detached = true; }
         _collisionEntities[destination] = state;
         target.CollisionState = state;
         PickTrack(target, state);
@@ -499,8 +523,8 @@ public sealed partial class SceneGraph
             var resultPosition = ScaleY(Subtract(contact, Multiply(hit.Normal, sourceRadius)), inverseYScale);
             EngineStats.Add(EngineStats.ColHits);
             var result = new SceneCollisionInfo(hit.Target.Id, resultPosition, hit.Normal, hit.Time, hit.Triangle, hit.Surface);
-            sourceState.Collisions.Add(result);
-            (hit.Target.CollisionState ?? GetCollisionState(hit.Target.Id)).Collisions.Add(result with { Entity = source.Id });
+            AddCollisionResult(sourceState, result);
+            AddCollisionResult(hit.Target.CollisionState ?? GetCollisionState(hit.Target.Id), result with { Entity = source.Id });
 
             var collisionPlane = new CollisionPlane(hit.Normal, contact);
             collisionPlane = collisionPlane with { Point = Add(collisionPlane.Point, Multiply(hit.Normal, CollisionEpsilon)) };
@@ -989,6 +1013,10 @@ public sealed partial class SceneGraph
         public SceneTransform PreviousTransform { get; set; }
         public bool HasPreviousTransform { get; set; }
         public List<SceneCollisionInfo> Collisions { get; } = [];
+        /// <summary>In <see cref="_statesWithResults"/>.</summary>
+        public bool ResultListed;
+        /// <summary>No longer the entity's state (forgotten or replaced); dropped from <see cref="_statesWithResults"/>.</summary>
+        public bool Detached;
         /// <summary>Pick-index entry while this state has a nonzero pick mode.</summary>
         public PickEntry? PickEntry;
     }
