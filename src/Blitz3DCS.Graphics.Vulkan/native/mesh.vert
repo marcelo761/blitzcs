@@ -5,12 +5,16 @@ layout(location=2) in vec3 normal;
 layout(location=3) in vec2 uv;
 layout(location=4) in vec2 uv2;
 struct Light {vec4 dir,position,color,cone;};
-layout(set=1,binding=0,std140) uniform Scene {
+struct Scene {
     mat4 wvp,world,view,normalMatrix;
     vec4 material,ambient,eye,params;
     Light lights[8];
     vec4 condAmbient;
 };
+// Every draw of a frame writes its record into one buffer; the push constant selects it.
+layout(set=0,binding=0,std430) readonly buffer Scenes {Scene scenes[];};
+layout(push_constant) uniform Draw {uint record,samplers; uvec4 textures[2];} draw;
+#define S scenes[draw.record]
 layout(location=0) out vec4 diffuse;
 layout(location=1) out vec4 tex;
 layout(location=2) out float depth;
@@ -31,11 +35,13 @@ vec3 inverseTransposeNormal(mat3 m,vec3 n) {
     return (n.x*c0+n.y*c1+n.z*c2)*(dot(m[0],c0)<0?-1.0:1.0);
 }
 void main() {
+    vec4 params=S.params,eye=S.eye;
+    mat4 view=S.view,world=S.world;
     int fx=int(params.x);
-    gl_Position=wvp*vec4(pos,1);
+    gl_Position=S.wvp*vec4(pos,1);
     depth=abs((view*vec4(pos,1)).z);
     tex=vec4(uv,uv2);
-    diffuse=material*vec4((fx&2)!=0?color.rgb:vec3(1),(fx&32)!=0?color.a:1);
+    diffuse=S.material*vec4((fx&2)!=0?color.rgb:vec3(1),(fx&32)!=0?color.a:1);
     specular=vec3(0);
     // D3D7 texgen runs per vertex on the NORMALIZENORMALS normal. The normal matrix is only meaningful for lit
     // draws; texgen also runs on fullbright ones.
@@ -47,11 +53,11 @@ void main() {
     viewReflection=reflect(safeNormalize(viewPosition),viewNormal);
     worldReflection=reflect(safeNormalize(worldFromEye),worldNormal);
     if ((fx&1)==0) {
-        vec3 p=(world*vec4(pos,1)).xyz,n=normalize(mat3(normalMatrix)*normal);
+        vec3 p=(world*vec4(pos,1)).xyz,n=normalize(mat3(S.normalMatrix)*normal);
         // FX_CONDLIGHT (16384) lights with point and spot lights over a second ambient (BSPAmbientLight).
-        vec3 illumination=(fx&16384)!=0?condAmbient.rgb:ambient.rgb;
+        vec3 illumination=(fx&16384)!=0?S.condAmbient.rgb:S.ambient.rgb;
         for(int i=0;i<int(params.z);i++) {
-            Light l=lights[i];
+            Light l=S.lights[i];
             int kind=int(l.dir.w);
             if(kind==1 && (fx&16384)!=0) continue;
             vec3 v=kind==1?-l.dir.xyz:l.position.xyz-p;

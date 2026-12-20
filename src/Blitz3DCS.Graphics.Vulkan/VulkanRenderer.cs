@@ -370,7 +370,8 @@ internal sealed unsafe class VulkanRenderer : IDisposable
         var color = materialColor ?? Vector4.One;
         var matrices = MemoryMarshal.Cast<Vector4, Matrix4x4>(scene.AsSpan(0, 16));
         matrices[0] = wvp; matrices[1] = world ?? Matrix4x4.Identity; matrices[2] = worldView ?? Matrix4x4.Identity;
-        matrices[3] = Matrix4x4.Invert(matrices[1], out var inv) ? Matrix4x4.Transpose(inv) : Matrix4x4.Identity;
+        // The shader reads the normal matrix only for lit draws (FX_FULLBRIGHT is 1).
+        matrices[3] = (state.Effects & 1) == 0 && Matrix4x4.Invert(matrices[1], out var inv) ? Matrix4x4.Transpose(inv) : Matrix4x4.Identity;
         scene[16] = color; scene[19].X = state.Effects; scene[19].Y = state.Shininess;
         scene[52] = new(state.ConditionalAmbient, 0);
         // Fragment data: fog and parameters followed by 8 stages of 3 vectors each.
@@ -378,15 +379,17 @@ internal sealed unsafe class VulkanRenderer : IDisposable
         fs[0] = new(fog?.Color ?? Vector3.Zero, fog?.Start ?? -1);
         float mask = layers.Length > 0 && layers[0].Masked ? ((state.Effects & 32) != 0 ? 0 : MathF.Truncate(128 * color.W) / 255) : -1;
         fs[1] = new(fog?.End ?? 0, mask, state.Effects, TextureLodBias);
+        D3D11TextureLayer none = default;
         for (int i = 0; i < 8; i++)
         {
-            var l = i < layers.Length ? layers[i] : default;
+            // By reference: the layer is a large struct and every draw visits all eight stages.
+            ref readonly var l = ref i < layers.Length ? ref layers[i] : ref none;
             tex[i] = l.Texture?.Handle ?? 0; samplers[i] = (l.ClampU ? 1 : 0) | (l.ClampV ? 2 : 0);
-            var m = l.UvTransform ?? Matrix3x2.Identity;
+            var m = l.UvTransform.GetValueOrDefault(Matrix3x2.Identity);
             // w: coordinate set in bit 0, texgen (1 sphere map, 2 + CubeMode cube map) above it.
             fs[2 + i * 3] = new(m.M11, m.M21, m.M31, (l.CoordinateSet != 0 ? 1 : 0) + 2 * l.TexGen);
             fs[3 + i * 3] = new(m.M12, m.M22, m.M32, tex[i] == 0 ? 0 : l.UseAlpha ? l.Blend : -l.Blend);
-            fs[4 + i * 3] = l.BumpMatrix ?? Vector4.Zero;
+            fs[4 + i * 3] = l.BumpMatrix.GetValueOrDefault();
         }
         int blend = state.Blend == 0 && alphaBlend ? 1 : state.Blend;
         if ((uint)blend > 3 || (uint)state.DepthMode > 2) throw new ArgumentOutOfRangeException(nameof(lightingDrawState));

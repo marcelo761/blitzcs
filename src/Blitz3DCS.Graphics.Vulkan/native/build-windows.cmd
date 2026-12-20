@@ -1,6 +1,6 @@
 @echo off
 rem Builds blitzvk.dll, the Vulkan provider's native library, on Windows x64.
-rem Needs the Visual Studio C++ build tools, the LunarG Vulkan SDK (VULKAN_SDK), Python 3,
+rem Needs the Visual Studio C++ build tools, the LunarG Vulkan SDK (VULKAN_SDK: headers and shaderc), Python 3,
 rem and the SDL3 and SDL3_ttf "devel-VC" packages. Usage:
 rem   build-windows.cmd <output dir> <SDL3 devel dir> <SDL3_ttf devel dir>
 setlocal
@@ -18,7 +18,7 @@ pushd "%HERE%" || exit /b 1
 python compile.py "%OUT%\shaders.h" || (popd & exit /b 1)
 popd
 pushd "%OUT%" || exit /b 1
-cl /nologo /std:c++17 /O2 /EHsc /W3 /utf-8 /I"%SDL%\include" /I"%OUT%" /LD "%HERE%gpu.cpp" /Fe:blitzvk.dll ^
+cl /nologo /std:c++17 /O2 /EHsc /W3 /utf-8 /I"%SDL%\include" /I"%VULKAN_SDK%\Include" /I"%OUT%" /LD "%HERE%gpu.cpp" /Fe:blitzvk.dll ^
     /link /DEF:"%HERE%blitzvk.def" "%SDL%\lib\x64\SDL3.lib" "%TTF%\lib\x64\SDL3_ttf.lib" || (popd & exit /b 1)
 copy /y "%TTF%\lib\x64\SDL3_ttf.dll" . >nul
 popd

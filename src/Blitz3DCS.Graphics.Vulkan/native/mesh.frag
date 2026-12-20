@@ -1,4 +1,7 @@
 #version 450
+// IMAGES and CUBES must match maxImages and maxCubes in gpu.cpp.
+#define IMAGES 16384
+#define CUBES 1024
 layout(location=0) in vec4 diffuse;
 layout(location=1) in vec4 tex;
 layout(location=2) in float depth;
@@ -13,26 +16,29 @@ layout(location=10) in vec3 viewReflection;
 layout(location=11) in vec3 worldReflection;
 layout(location=0) out vec4 result;
 struct Stage {vec4 x,y,bump;};
-layout(set=3,binding=0,std140) uniform Material {
-    vec4 fog,params;
-    Stage stage[8];
-};
-layout(set=2,binding=0) uniform sampler2D tex0;
-layout(set=2,binding=1) uniform sampler2D tex1;
-layout(set=2,binding=2) uniform sampler2D tex2;
-layout(set=2,binding=3) uniform sampler2D tex3;
-layout(set=2,binding=4) uniform sampler2D tex4;
-layout(set=2,binding=5) uniform sampler2D tex5;
-layout(set=2,binding=6) uniform sampler2D tex6;
-layout(set=2,binding=7) uniform sampler2D tex7;
-layout(set=2,binding=8) uniform samplerCube cube0;
-layout(set=2,binding=9) uniform samplerCube cube1;
-layout(set=2,binding=10) uniform samplerCube cube2;
-layout(set=2,binding=11) uniform samplerCube cube3;
-layout(set=2,binding=12) uniform samplerCube cube4;
-layout(set=2,binding=13) uniform samplerCube cube5;
-layout(set=2,binding=14) uniform samplerCube cube6;
-layout(set=2,binding=15) uniform samplerCube cube7;
+struct Material {vec4 fog,params; Stage stage[8];};
+layout(set=0,binding=1,std430) readonly buffer Materials {Material materials[];};
+// textures[i] packs stage i's 2D image index (low 16 bits) and cube map index (high 16 bits);
+// samplers packs each stage's clamp mode in 2 bits.
+layout(push_constant) uniform Draw {uint record,samplers; uvec4 textures[2];} draw;
+layout(set=1,binding=0) uniform texture2D images[IMAGES];
+layout(set=1,binding=1) uniform textureCube cubes[CUBES];
+layout(set=1,binding=2) uniform sampler samplers[4];
+#define M materials[draw.record]
+// The clamp mode picks one of four immutable samplers. Each branch names its sampler with a constant: indexing
+// the sampler array with a variable reads the wrong sampler on some drivers (AMD on Windows samples point-filtered).
+vec4 sample2D(uint image,uint mode,vec2 uv,float bias) {
+    if(mode==0u) return texture(sampler2D(images[image],samplers[0]),uv,bias);
+    if(mode==1u) return texture(sampler2D(images[image],samplers[1]),uv,bias);
+    if(mode==2u) return texture(sampler2D(images[image],samplers[2]),uv,bias);
+    return texture(sampler2D(images[image],samplers[3]),uv,bias);
+}
+vec4 sampleCube(uint cube,uint mode,vec3 direction,float bias) {
+    if(mode==0u) return texture(samplerCube(cubes[cube],samplers[0]),direction,bias);
+    if(mode==1u) return texture(samplerCube(cubes[cube],samplers[1]),direction,bias);
+    if(mode==2u) return texture(samplerCube(cubes[cube],samplers[2]),direction,bias);
+    return texture(samplerCube(cubes[cube],samplers[3]),direction,bias);
+}
 vec2 offset=vec2(0);
 vec3 safeNormalize(vec3 v) { float l=length(v); return l>1e-20?v/l:vec3(0); }
 // Stage x.w holds the coordinate set in bit 0 and the texgen mode above it: 1 sphere map, 2 + CubeMode cube map.
@@ -44,19 +50,21 @@ vec3 cubeDirection(int generator) {
     if((mode&3)==3) return cameraSpace?viewPosition:worldFromEye;
     return cameraSpace?viewReflection:worldReflection;
 }
-void applyLayer(int i,sampler2D t,samplerCube c) {
-    Stage s=stage[i];
+void applyLayer(int i,float bias) {
+    Stage s=M.stage[i];
     int mode=int(abs(s.y.w));
     if(mode==0) return;
+    uint packed=draw.textures[i>>2][i&3];
+    uint image=packed&0xffffu,cube=packed>>16,clampMode=(draw.samplers>>(2*i))&3u;
     int coords=int(s.x.w);
     int generator=coords>>1;
     vec4 v;
-    if(generator>=2) v=texture(c,cubeDirection(generator),params.w);
+    if(generator>=2) v=sampleCube(cube,clampMode,cubeDirection(generator),bias);
     else if(generator==1) {
-        v=texture(t,vec2(viewNormal.x*0.5+0.5,-viewNormal.y*0.5+0.5),params.w);
+        v=sample2D(image,clampMode,vec2(viewNormal.x*0.5+0.5,-viewNormal.y*0.5+0.5),bias);
     } else {
         vec3 p=vec3((coords&1)==0?tex.xy:tex.zw,1);
-        v=texture(t,vec2(dot(p,s.x.xyz),dot(p,s.y.xyz))+offset,params.w);
+        v=sample2D(image,clampMode,vec2(dot(p,s.x.xyz),dot(p,s.y.xyz))+offset,bias);
     }
     offset=vec2(0);
     if(mode==6) {offset=mat2(s.bump.xy,s.bump.zw)*(2*v.rg-1); return;}
@@ -69,10 +77,10 @@ void applyLayer(int i,sampler2D t,samplerCube c) {
     if(s.y.w>0) result.a*=v.a;
 }
 void main() {
+    vec4 fog=M.fog,params=M.params;
     bool flatShading=(int(params.z)&4)!=0;
     result=flatShading?flatColor:diffuse;
-    applyLayer(0,tex0,cube0);applyLayer(1,tex1,cube1);applyLayer(2,tex2,cube2);applyLayer(3,tex3,cube3);
-    applyLayer(4,tex4,cube4);applyLayer(5,tex5,cube5);applyLayer(6,tex6,cube6);applyLayer(7,tex7,cube7);
+    for(int i=0;i<8;i++) applyLayer(i,params.w);
     if(result.a<=params.y) discard;
     result.rgb=clamp(result.rgb+(flatShading?flatSpec:specular),0,1);
     if(fog.w>=0) {
