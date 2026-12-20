@@ -122,7 +122,7 @@ Function Add%(left%, right%)
 End Function
 ```
 
-`CS::` calls C# from BASIC. `BB.` exposes BASIC globals and functions to C#, `BB.Types.<name>` each BASIC Type and its list operations, and `BB.Arrays.<name>` each `Dim` array. Use `<?cs ... ?>` for C# declarations and executable statements, including both in the same block. The legacy opener `<?cs module` is accepted with the same behavior. Both languages share the same generated state and assembly. `CS::` passes Integer `%` (`System.Int32`), Float `#` (`System.Single`), String `$` (`System.String`) and Type instances (`BB.Types.<name>`, or `Null`), calls `void` methods as statements, and checks signatures and overloads statically.
+`CS::` calls C# from BASIC. `BB.` exposes BASIC globals and functions to C#, `BB.Types.<name>` each BASIC Type and its list operations, and `BB.Arrays.<name>` each `Dim` array. Use `<?cs ... ?>` for C# declarations and executable statements, including both in the same block. The legacy opener `<?cs module` is accepted with the same behavior. Both languages share the same generated state and assembly. Inline C# also uses `BB.name` to access BASIC locals and parameters in scope. `CS::` passes Integer `%` (`System.Int32`), Float `#` (`System.Single`), String `$` (`System.String`) and Type instances (`BB.Types.<name>`, or `Null`), calls `void` methods as statements, and checks signatures and overloads statically.
 
 The [typed example](samples/Hybrid/typed.bb) prints `42`, `3.5` and `[Blitz] C#`:
 

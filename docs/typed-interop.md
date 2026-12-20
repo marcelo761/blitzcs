@@ -68,6 +68,24 @@ produz `BB.message` de tipo `string`. Funções preservam parâmetros e retornos
 Globais usam os mesmos campos estáticos, sem serialização nem cópia de estado.
 C# usa nomes normalizados para minúsculas, com escape `@` quando necessário.
 
+Em instruções C# embutidas, `BB.nome` também acessa variáveis locais e
+parâmetros BASIC já disponíveis naquele ponto. Ler, atribuir ou passar uma
+variável por `ref` opera sobre a própria variável BASIC.
+
+```blitzbasic
+vida# = 40
+<?cs
+BB.vida -= 10;
+Console.WriteLine($"Vida: {BB.vida}");
+?>
+Print vida
+```
+
+A referência local tem precedência quando há uma global com o mesmo nome.
+Use `global::BB.nome` para acessar a global explicitamente. Métodos
+declarados em classes C# acessam globais por `BB` e recebem valores locais
+como argumentos.
+
 Chamadas de C# para `BB` seguem a tipagem C#: a conversão histórica acontece em
 atribuições, parâmetros e retornos controlados pelo compilador BASIC. Não se
 reescrevem as operações do próprio código C# embutido.

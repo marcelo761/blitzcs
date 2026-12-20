@@ -458,7 +458,12 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                     if (isMain) output.Add(new IrGosubReturn(ret.Position));
                     else output.Add(new IrReturn(ret.Value is null ? Default(returnType) : Convert(Bind(ret.Value), returnType, ret.Position), ret.Position));
                     break;
-                case CSharp { IsModule: false } code: output.Add(new IrCSharp(code.Code, code.Position)); break;
+                case CSharp { IsModule: false } code:
+                    var embedded = locals.Count == 0 ? code.Code : EmbeddedCSharp.BindLocalReferences(code.Code,
+                        (name, isCall) => locals.TryGetValue(name, out var local) && !(isCall && functions.ContainsKey(name))
+                            ? $"v{local.Slot}" : null);
+                    output.Add(new IrCSharp(embedded, code.Position));
+                    break;
                 case CallStatement call: output.Add(new IrCallStatement((IrCall)Bind(call.Value, allowVoid: true), call.Position)); break;
                 case CSharpMemberAssignment assign: output.Add(bridge.BindMemberWrite(assign, Bind(assign.Value), assign.Target.Receiver is { } receiver ? Bind(receiver) : null)); break;
                 case End end: output.Add(new IrEnd(end.Position)); break;

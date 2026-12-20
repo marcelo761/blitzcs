@@ -112,6 +112,75 @@ public class HybridCompilerTests
     }
 
     [Fact]
+    public void Embedded_csharp_reads_and_writes_the_same_implicit_and_declared_BASIC_locals()
+    {
+        ArrayCompilerTests.WithAssembly("""
+            Global total#, text$
+            vida# = 40
+            Local extra# = 5
+            <?cs
+            BB.VIDA -= 10;
+            Bump(ref BB.extra);
+            void Bump(ref float value) => value += 2;
+            BB.text = $"BB.vida: {BB.vida:0} ({nameof(BB.vida)})";
+            ?>
+            total = vida + extra
+            """, assembly =>
+        {
+            var bridge = assembly.GetType("BB")!;
+            Assert.Equal(37f, bridge.GetField("total")!.GetValue(null));
+            Assert.Equal("BB.vida: 30 (vida)", bridge.GetField("text")!.GetValue(null));
+            Assert.Null(bridge.GetField("vida"));
+        }, "bridge-local.bb");
+    }
+
+    [Fact]
+    public void Embedded_csharp_follows_the_BASIC_scope_and_can_still_access_a_shadowed_global()
+    {
+        ArrayCompilerTests.WithAssembly("""
+            Global shared% = 10, result%, observed%
+            Local mainOnly% = 5
+            <?cs BB.mainOnly++; ?>
+            result = Compute(1) + mainOnly
+            Function Compute%(shared%)
+                Local count% = 20
+                <?cs
+                BB.shared++;
+                BB.count += global::BB.shared;
+                BB.observed = ShowGlobal.Read();
+                ?>
+                Return shared + count
+            End Function
+            <?cs public static class ShowGlobal { public static int Read() => BB.shared; } ?>
+            """, assembly =>
+        {
+            var bridge = assembly.GetType("BB")!;
+            Assert.Equal(38, bridge.GetField("result")!.GetValue(null));
+            Assert.Equal(10, bridge.GetField("shared")!.GetValue(null));
+            Assert.Equal(10, bridge.GetField("observed")!.GetValue(null));
+        }, "bridge-shadowing.bb");
+    }
+
+    [Fact]
+    public void Embedded_csharp_distinguishes_BASIC_function_calls_from_local_references()
+    {
+        ArrayCompilerTests.WithAssembly("""
+            Global result%
+            Local count% = 2
+            <?cs
+            BB.result = BB.count() + BB
+                /* comment */ .count;
+            ?>
+            Function Count%()
+                Return 40
+            End Function
+            """, assembly =>
+        {
+            Assert.Equal(42, assembly.GetType("BB")!.GetField("result")!.GetValue(null));
+        }, "bridge-call-or-local.bb");
+    }
+
+    [Fact]
     public void LocalInitializerReadsGlobalBeforeShadowDeclaration()
     {
         var code = BasicCompiler.Compile("Global answer=42\nFunction ReadValue()\nLocal answer=answer\nReturn answer\nEnd Function", "scope.bb");

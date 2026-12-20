@@ -50,6 +50,57 @@ internal static class EmbeddedCSharp
         }
     }
 
+    internal static string BindLocalReferences(string code, Func<string, bool, string?> resolveStorage)
+    {
+        if (!code.Contains("BB", StringComparison.Ordinal)) return code;
+
+        var tree = CSharpSyntaxTree.ParseText(code, ParseOptions);
+        var changes = new List<TextChange>();
+        foreach (var access in tree.GetRoot().DescendantNodes().OfType<MemberAccessExpressionSyntax>())
+        {
+            if (access.Expression is not IdentifierNameSyntax { Identifier.Text: "BB" } bridge ||
+                access.Name is not IdentifierNameSyntax { Identifier.IsMissing: false } name ||
+                access.OperatorToken.IsMissing)
+                continue;
+
+            var identifier = name.Identifier.ValueText;
+            if (identifier is "Types" or "Arrays" &&
+                access.Parent is MemberAccessExpressionSyntax qualified && qualified.Expression == access)
+                continue;
+
+            var isCall = access.Parent is InvocationExpressionSyntax call && call.Expression == access;
+            if (resolveStorage(identifier, isCall) is not { } storage) continue;
+
+            if (access.Parent is ArgumentSyntax
+                {
+                    Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } arguments
+                } && arguments.Arguments.Count == 1 &&
+                invocation.Expression is IdentifierNameSyntax { Identifier.Text: "nameof" })
+            {
+                // The lowered storage slot is an implementation detail, including inside nameof.
+                var literal = SyntaxFactory.Literal(identifier).Text;
+                var lineBreaks = new string(code[invocation.Span.Start..invocation.Span.End]
+                    .Where(character => character is '\r' or '\n').ToArray());
+                changes.Add(new(invocation.Span, literal + lineBreaks));
+            }
+            else if (bridge.Span.End == access.OperatorToken.SpanStart && access.OperatorToken.Span.End == name.SpanStart
+                && storage.Length <= access.Span.Length)
+            {
+                // Keep the following source columns stable in the common BB.name form.
+                changes.Add(new(access.Span, storage.PadLeft(access.Span.Length)));
+            }
+            else
+            {
+                // Preserve comments and line breaks between tokens in a qualified access.
+                changes.Add(new(bridge.Span, new string(' ', bridge.Span.Length)));
+                changes.Add(new(access.OperatorToken.Span, " "));
+                changes.Add(new(name.Span, storage));
+            }
+        }
+
+        return changes.Count == 0 ? code : tree.GetText().WithChanges(changes).ToString();
+    }
+
     // Retain original line and column positions and the trivia around each fragment.
     private static char[] Mask(string text, IEnumerable<TextSpan> spans)
     {
