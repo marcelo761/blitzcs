@@ -1,7 +1,7 @@
 {
   "name": "blitzcs",
   "displayName": "BlitzCS (BlitzBasic + C#)",
-  "description": "BlitzCS syntax highlighting, C# interop and Run, Build and Check commands for Antigravity IDE.",
+  "description": "BlitzCS syntax highlighting, C# interop and Run, Build and Check commands for Visual Studio Code.",
   "publisher": "marcelo761",
   "version": "0.1.0",
   "engines": {
