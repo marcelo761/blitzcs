@@ -33,6 +33,7 @@ internal sealed record IrDataRestore(int Index, SourcePosition At) : IrStatement
 internal sealed record IrDataValue(ValueType Type, int Integer, float Float, string? Text);
 internal sealed record IrConvert(IrExpression Value, ValueType Target) : IrExpression(Target);
 internal sealed record IrCall(string Name, IReadOnlyList<IrExpression> Arguments, bool IsCSharp, ValueType Result) : IrExpression(Result);
+internal sealed record IrCSharpMember(string Name, ValueType Result) : IrExpression(Result);
 internal sealed record IrNativeFollowupCall(
     string FollowupTarget,
     IReadOnlyList<IrExpression> Arguments,
@@ -61,6 +62,7 @@ internal sealed record IrAssign(string Storage, IrExpression Value, SourcePositi
 internal sealed record IrReturn(IrExpression Value, SourcePosition At) : IrStatement(At);
 internal sealed record IrCSharp(string Code, SourcePosition At) : IrStatement(At);
 internal sealed record IrCallStatement(IrCall Value, SourcePosition At) : IrStatement(At);
+internal sealed record IrCSharpMemberAssign(string Name, IrExpression Value, SourcePosition At) : IrStatement(At);
 internal sealed record IrNativeFollowupStatement(IrNativeFollowupCall Value, SourcePosition At) : IrStatement(At);
 internal sealed record IrEnd(SourcePosition At) : IrStatement(At);
 internal sealed record IrIf(IrExpression Condition, IReadOnlyList<IrStatement> Then, IReadOnlyList<IrStatement> Else, SourcePosition At) : IrStatement(At);
@@ -455,6 +457,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                     break;
                 case CSharp { IsModule: false } code: output.Add(new IrCSharp(code.Code, code.Position)); break;
                 case CallStatement call: output.Add(new IrCallStatement((IrCall)Bind(call.Value, allowVoid: true), call.Position)); break;
+                case CSharpMemberAssignment assign: output.Add(bridge.BindMemberWrite(assign, Bind(assign.Value))); break;
                 case End end: output.Add(new IrEnd(end.Position)); break;
                 case If conditional:
                     var condition = Condition(conditional.Condition);
@@ -727,6 +730,9 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                 if (bindingConstant) throw Error(variable.Position, "Const initializer must use previously declared constants.");
                 return Slot(variable.Name, variable.Position);
             case ArrayAccess access: return BindArray(access);
+            case CSharpMemberAccess member:
+                if (bindingConstant) throw Error(member.Position, "Const initializer cannot access C# members.");
+                return bridge.BindMemberRead(member);
             case Call call:
                 var arguments = call.Arguments.Select(argument => Bind(argument)).ToArray();
                 if (call.IsCSharp)

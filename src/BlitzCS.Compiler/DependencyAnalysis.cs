@@ -81,6 +81,7 @@ public static class BasicDependencyAnalysis
                         break;
                     case Return result: VisitExpression(result.Value); break;
                     case CallStatement call: VisitExpression(call.Value, usedAsStatement: true); break;
+                    case CSharpMemberAssignment assignment: VisitExpression(assignment.Value); break;
                     case If branch:
                         VisitExpression(branch.Condition); VisitStatements(branch.Then); VisitStatements(branch.Else); break;
                     case While loop:
@@ -109,7 +110,7 @@ public static class BasicDependencyAnalysis
         {
             switch (expression)
             {
-                case null or Literal or Variable: break;
+                case null or Literal or Variable or CSharpMemberAccess: break;
                 case Call call:
                     var name = Primitive.Name(call.Name);
                     // These are the conversion intrinsics bound directly by SemanticAnalysis.

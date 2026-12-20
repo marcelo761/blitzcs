@@ -118,4 +118,156 @@ public sealed class HybridObjectArrayTests
         Assert.Equal(14, voidValue.Line);
         BasicCompiler.Compile(types + "CS::Game.Reset()", "hybrid-types.bb");
     }
+
+    [Fact]
+    public void Cs_members_read_and_write_static_fields_constants_properties_and_objects()
+    {
+        ArrayCompilerTests.WithAssembly("""
+            Type Hero
+              Field name$
+              Field hp%
+            End Type
+            Global msg$, emptyStr$, vida%, speed#, constVal%, roVal%, wideByte%, wideShort%, wideChar%
+            Global heroName$, heroAfterNull%, nsValue%, fnRead%, fnWrite%
+            <?cs module
+            namespace MyGame.Core
+            {
+                public static class Config
+                {
+                    public static int Bonus = 7;
+                }
+            }
+            public static class State
+            {
+                public static string Message = "rebentado";
+                public static string NullText = null;
+                public static int Hp = 100;
+                public static float Speed { get; set; } = 1.5f;
+                public const int MaxHp = 250;
+                public static readonly int ReadOnlyVal = 42;
+                public static byte SmallByte = 12;
+                public static short SmallShort = -34;
+                public static char Letter = 'A';
+                public static BB.Types.hero Current = null;
+            }
+            ?>
+            msg = CS::State.Message
+            emptyStr = CS::State.NullText
+            CS::State.Hp = 80
+            vida = CS::State.Hp
+            CS::State.Speed = 3
+            speed = CS::State.Speed
+            constVal = CS::State.MaxHp
+            roVal = CS::State.ReadOnlyVal
+            wideByte = CS::State.SmallByte
+            wideShort = CS::State.SmallShort
+            wideChar = CS::State.Letter
+            CS::State.Current = New Hero
+            CS::State.Current\name = "Ana"
+            heroName = CS::State.Current\name
+            CS::State.Current = Null
+            heroAfterNull = CS::State.Current = Null
+            nsValue = CS::MyGame.Core.Config.Bonus
+            Function UpdateFromBasic%()
+              CS::MyGame.Core.Config.Bonus = 99
+              Return CS::MyGame.Core.Config.Bonus
+            End Function
+            fnRead = UpdateFromBasic()
+            fnWrite = CS::MyGame.Core.Config.Bonus
+            """, assembly =>
+        {
+            Assert.Equal("rebentado", Global(assembly, "msg"));
+            Assert.Equal("", Global(assembly, "emptyStr"));
+            Assert.Equal(80, Global(assembly, "vida"));
+            Assert.Equal(3f, Global(assembly, "speed"));
+            Assert.Equal(250, Global(assembly, "constVal"));
+            Assert.Equal(42, Global(assembly, "roVal"));
+            Assert.Equal(12, Global(assembly, "wideByte"));
+            Assert.Equal(-34, Global(assembly, "wideShort"));
+            Assert.Equal((int)'A', Global(assembly, "wideChar"));
+            Assert.Equal("Ana", Global(assembly, "heroName"));
+            Assert.Equal(1, Global(assembly, "heroAfterNull"));
+            Assert.Equal(7, Global(assembly, "nsValue"));
+            Assert.Equal(99, Global(assembly, "fnRead"));
+            Assert.Equal(99, Global(assembly, "fnWrite"));
+        }, "hybrid-members.bb");
+    }
+
+    [Fact]
+    public void Cs_members_reject_invalid_access_and_assignments()
+    {
+        const string module = """
+            <?cs module
+            public class Box
+            {
+                public const int Limit = 10;
+                public static readonly int Fixed = 20;
+                public static int GetOnly { get; } = 30;
+                public static int PrivateSet { get; private set; } = 40;
+                private static int _hidden;
+                public static int WriteOnly { set { _hidden = value; } }
+                public int InstanceField = 50;
+                public int InstanceProp { get; set; } = 60;
+                public static int Count = 1;
+                public static double Unsupported = 2.5;
+                public static bool Flag = true;
+                public static object AnyObj = "x";
+                public static int Ping() => 7;
+            }
+            ?>
+
+            """;
+
+        var writeConst = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "CS::Box.Limit = 5", "m.bb"));
+        Assert.Contains("read-only or constant", writeConst.Message);
+
+        var writeRo = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "CS::Box.Fixed = 5", "m.bb"));
+        Assert.Contains("read-only or constant", writeRo.Message);
+
+        var writeGetOnly = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "CS::Box.GetOnly = 5", "m.bb"));
+        Assert.Contains("does not have an accessible setter", writeGetOnly.Message);
+
+        var writePrivateSet = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "CS::Box.PrivateSet = 5", "m.bb"));
+        Assert.Contains("does not have an accessible setter", writePrivateSet.Message);
+
+        var readWriteOnly = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "x = CS::Box.WriteOnly", "m.bb"));
+        Assert.Contains("does not have an accessible getter", readWriteOnly.Message);
+
+        var readInstanceField = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "x = CS::Box.InstanceField", "m.bb"));
+        Assert.Contains("must be static", readInstanceField.Message);
+
+        var writeInstanceProp = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "CS::Box.InstanceProp = 1", "m.bb"));
+        Assert.Contains("must be static", writeInstanceProp.Message);
+
+        var methodNoParens = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "x = CS::Box.Ping", "m.bb"));
+        Assert.Contains("add '()'", methodNoParens.Message);
+
+        var wrongAssignType = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "CS::Box.Count = \"bad\"", "m.bb"));
+        Assert.Contains("expects exact Integer", wrongAssignType.Message);
+
+        var unsupportedDouble = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "x# = CS::Box.Unsupported", "m.bb"));
+        Assert.Contains("unsupported type 'double'", unsupportedDouble.Message);
+
+        var unsupportedBool = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "x = CS::Box.Flag", "m.bb"));
+        Assert.Contains("unsupported type 'bool'", unsupportedBool.Message);
+
+        var unsupportedObject = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "x$ = CS::Box.AnyObj", "m.bb"));
+        Assert.Contains("unsupported type 'object'", unsupportedObject.Message);
+
+        var constInit = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(module + "Const X = CS::Box.Limit", "m.bb"));
+        Assert.Contains("Const initializer cannot access C# members", constInit.Message);
+    }
 }

@@ -68,6 +68,15 @@ Assinaturas .NET não suportadas não ocultam alternativas primitivas válidas.
 Métodos ausentes, tipos inválidos e ambiguidades apontam para o `.bb`;
 erros nos corpos C# usam `#line` na compilação final.
 
+Campos estáticos, constantes (`const`) e propriedades estáticas acessíveis em
+`<?cs module ?>` também podem ser lidos como `CS::Namespace.Type.Member` (sem
+parênteses) e gravados como `CS::Namespace.Type.Member = valor`. Aplicam-se as
+mesmas regras de tipagem da ponte (`int`, `float`, `string` com normalização
+`null`→`""` na leitura, `BB.Types.*`, promoção Integer→Float e alargamento seguro
+de `byte`/`sbyte`/`short`/`ushort`/`char` na leitura). Membros de instância,
+`const`/`readonly`/`init` na escrita e propriedades sem getter/setter acessível
+geram diagnóstico em tempo de compilação.
+
 ## Objetos e arrays
 
 Cada `Type` BASIC é a classe `BB.Types.<nome>` (nome em minúsculas), a mesma

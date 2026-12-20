@@ -14,6 +14,7 @@ internal sealed record ObjectOperation(string Operation, string? TypeName, Expre
 internal sealed record VectorAccess(Expression Owner, Expression Index, SourcePosition At) : Expression(At);
 internal sealed record FieldAccess(Expression Owner, string Name, SourcePosition At) : Expression(At);
 internal sealed record Call(string Name, IReadOnlyList<Expression> Arguments, bool IsCSharp, SourcePosition At) : Expression(At);
+internal sealed record CSharpMemberAccess(string Name, SourcePosition At) : Expression(At);
 internal sealed record Unary(TokenKind Operator, Expression Operand, SourcePosition At) : Expression(At);
 internal sealed record Binary(Expression Left, TokenKind Operator, Expression Right, SourcePosition At) : Expression(At);
 internal abstract record Statement(SourcePosition Position);
@@ -40,6 +41,7 @@ internal sealed record Function(string Name, IReadOnlyList<string> Parameters, I
 internal sealed record Return(Expression? Value, SourcePosition At) : Statement(At);
 internal sealed record CSharp(string Code, bool IsModule, SourcePosition At) : Statement(At);
 internal sealed record CallStatement(Call Value, SourcePosition At) : Statement(At);
+internal sealed record CSharpMemberAssignment(CSharpMemberAccess Target, Expression Value, SourcePosition At) : Statement(At);
 internal sealed record End(SourcePosition At) : Statement(At);
 internal sealed record If(Expression Condition, IReadOnlyList<Statement> Then, IReadOnlyList<Statement> Else, SourcePosition At) : Statement(At);
 internal sealed record While(Expression Condition, IReadOnlyList<Statement> Body, SourcePosition At) : Statement(At);
@@ -490,7 +492,26 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
                         statements.Add(new Function(functionName.Text, parameters, defaults, functionBody, first.Position)); break;
                     default:
                         if (first.Text == "cs" && Current.Kind == TokenKind.Bridge)
-                            statements.Add(new CallStatement(ParseCSharpCall(first), first.Position));
+                        {
+                            var target = ParseFields(ParseCSharpAccess(first));
+                            if (target is FieldAccess field)
+                            {
+                                Expect(TokenKind.Equal);
+                                statements.Add(new FieldAssignment(field, ParseExpression(), first.Position));
+                            }
+                            else if (target is VectorAccess vector)
+                            {
+                                Expect(TokenKind.Equal);
+                                statements.Add(new VectorAssignment(vector, ParseExpression(), first.Position));
+                            }
+                            else if (target is Call call)
+                                statements.Add(new CallStatement(call, first.Position));
+                            else
+                            {
+                                Expect(TokenKind.Equal);
+                                statements.Add(new CSharpMemberAssignment((CSharpMemberAccess)target, ParseExpression(), first.Position));
+                            }
+                        }
                         else
                         {
                             RequireVariable(first); first = WithSuffix(first);
@@ -630,7 +651,7 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
         Expect(TokenKind.Close);
         return arguments;
     }
-    private Call ParseCSharpCall(Token first)
+    private Expression ParseCSharpAccess(Token first)
     {
         Expect(TokenKind.Bridge);
         var name = Expect(TokenKind.Identifier).Original!;
@@ -639,8 +660,10 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
         {
             Take(); name += "." + Expect(TokenKind.Identifier).Original; parts++;
         }
-        if (parts < 2) throw Error(first, "CS:: calls require a qualified type and static method.");
-        return new(name, ParseArguments(), true, first.Position);
+        if (parts < 2) throw Error(first, "CS:: access requires a qualified type and static member.");
+        return Current.Kind == TokenKind.Open
+            ? new Call(name, ParseArguments(), true, first.Position)
+            : new CSharpMemberAccess(name, first.Position);
     }
     private Expression ParseExpression(int minimum = 0, bool allowNot = true)
     {
@@ -677,7 +700,7 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
                 left = new Literal(floating, token.Position); break;
             case TokenKind.String: left = new Literal(token.Text, token.Position); break;
             case TokenKind.Identifier:
-                if (token.Text == "cs" && Current.Kind == TokenKind.Bridge) { left = ParseCSharpCall(token); break; }
+                if (token.Text == "cs" && Current.Kind == TokenKind.Bridge) { left = ParseCSharpAccess(token); break; }
                 if (token.Text is "int" or "float" or "str")
                 {
                     var suffix = token.Text == "int" ? TokenKind.Percent : token.Text == "float" ? TokenKind.Hash : TokenKind.Dollar;

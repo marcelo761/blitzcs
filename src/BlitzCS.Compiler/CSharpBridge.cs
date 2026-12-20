@@ -83,12 +83,117 @@ internal sealed class CSharpBridge
                 : new IrConvert(arguments[i], type.Value);
         }
         // A void method is a statement: binding refuses its use as a value.
-        var result = method.ReturnsVoid ? ValueType.Void : Map(method.ReturnType);
-        // Preserve the earlier bridge's safe integral widening without accepting double/bool/object.
-        if (method.ReturnType.SpecialType is SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Char)
-            result = ValueType.Integer;
+        var result = method.ReturnsVoid ? ValueType.Void : MapReadable(method.ReturnType);
         if (result is null) throw Error($"C# call '{call.Name}' returns unsupported type '{method.ReturnType.ToDisplayString()}'; expected int, float, string or a BB.Types class.");
         return new(call.Name, converted, true, result.Value);
+    }
+
+    internal IrCSharpMember BindMemberRead(CSharpMemberAccess access)
+    {
+        BasicDiagnosticException Error(string message) => new(access.Position.File ?? sourcePath, access.Position.Line, access.Position.Column, message);
+        var (probe, within, symbolInfo, diagnostics) = ProbeMember(access.Name);
+        var symbol = symbolInfo.Symbol ?? (symbolInfo.CandidateSymbols.Length == 1 ? symbolInfo.CandidateSymbols[0] : null);
+        if (symbol is IFieldSymbol field)
+        {
+            if (!field.IsStatic) throw Error($"C# field '{access.Name}' must be static to access via CS::.");
+            if (!probe.IsSymbolAccessibleWithin(field, within))
+                throw Error($"Cannot access C# field '{access.Name}': member is not accessible.");
+            var type = MapReadable(field.Type);
+            if (type is null)
+                throw Error($"C# member '{access.Name}' has unsupported type '{field.Type.ToDisplayString()}'; expected int, float, string or a BB.Types class.");
+            return new IrCSharpMember(access.Name, type.Value);
+        }
+        if (symbol is IPropertySymbol prop)
+        {
+            if (!prop.IsStatic) throw Error($"C# property '{access.Name}' must be static to access via CS::.");
+            if (prop.IsIndexer || !probe.IsSymbolAccessibleWithin(prop, within))
+                throw Error($"Cannot access C# property '{access.Name}': member is not accessible.");
+            if (prop.GetMethod is null || !probe.IsSymbolAccessibleWithin(prop.GetMethod, within))
+                throw Error($"C# property '{access.Name}' does not have an accessible getter.");
+            var type = MapReadable(prop.Type);
+            if (type is null)
+                throw Error($"C# member '{access.Name}' has unsupported type '{prop.Type.ToDisplayString()}'; expected int, float, string or a BB.Types class.");
+            return new IrCSharpMember(access.Name, type.Value);
+        }
+        if (symbol is IMethodSymbol || symbolInfo.CandidateSymbols.OfType<IMethodSymbol>().Any())
+            throw Error($"C# member '{access.Name}' is a method; add '()' to call it via CS::.");
+        if (symbolInfo.CandidateSymbols.OfType<IFieldSymbol>().Any(f => !f.IsStatic)
+            || symbolInfo.CandidateSymbols.OfType<IPropertySymbol>().Any(p => !p.IsStatic))
+            throw Error($"C# member '{access.Name}' must be static to access via CS::.");
+        var detail = string.Join(" ", diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.GetMessage()));
+        throw Error($"Cannot resolve C# static field or property '{access.Name}'. Expected an accessible static field, constant, or readable property in <?cs module ?>. {detail}");
+    }
+
+    internal IrCSharpMemberAssign BindMemberWrite(CSharpMemberAssignment assignment, IrExpression value)
+    {
+        BasicDiagnosticException Error(string message) => new(assignment.Position.File ?? sourcePath, assignment.Position.Line, assignment.Position.Column, message);
+        if (value.Type.IsVector) throw Error("Blitz arrays cannot cross the C# bridge; pass their elements.");
+        var (probe, within, symbolInfo, diagnostics) = ProbeMember(assignment.Target.Name);
+        var symbol = symbolInfo.Symbol ?? (symbolInfo.CandidateSymbols.Length == 1 ? symbolInfo.CandidateSymbols[0] : null);
+        ITypeSymbol targetSymbolType;
+        if (symbol is IFieldSymbol field)
+        {
+            if (!field.IsStatic) throw Error($"C# field '{assignment.Target.Name}' must be static to assign via CS::.");
+            if (!probe.IsSymbolAccessibleWithin(field, within))
+                throw Error($"Cannot assign C# field '{assignment.Target.Name}': member is not accessible.");
+            if (field.IsConst || field.IsReadOnly)
+                throw Error($"C# field '{assignment.Target.Name}' is read-only or constant and cannot be assigned.");
+            targetSymbolType = field.Type;
+        }
+        else if (symbol is IPropertySymbol prop)
+        {
+            if (!prop.IsStatic) throw Error($"C# property '{assignment.Target.Name}' must be static to assign via CS::.");
+            if (prop.IsIndexer || !probe.IsSymbolAccessibleWithin(prop, within))
+                throw Error($"Cannot assign C# property '{assignment.Target.Name}': member is not accessible.");
+            if (prop.SetMethod is null || prop.SetMethod.IsInitOnly || !probe.IsSymbolAccessibleWithin(prop.SetMethod, within))
+                throw Error($"C# property '{assignment.Target.Name}' does not have an accessible setter.");
+            targetSymbolType = prop.Type;
+        }
+        else if (symbolInfo.CandidateSymbols.OfType<IFieldSymbol>().Any(f => !f.IsStatic)
+            || symbolInfo.CandidateSymbols.OfType<IPropertySymbol>().Any(p => !p.IsStatic))
+        {
+            throw Error($"C# member '{assignment.Target.Name}' must be static to assign via CS::.");
+        }
+        else
+        {
+            var detail = string.Join(" ", diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.GetMessage()));
+            throw Error($"Cannot resolve writable C# static field or property '{assignment.Target.Name}'. Expected an accessible mutable static field or settable property in <?cs module ?>. {detail}");
+        }
+        var targetType = Map(targetSymbolType);
+        if (targetType is null)
+            throw Error($"C# member '{assignment.Target.Name}' has unsupported type '{targetSymbolType.ToDisplayString()}'; expected int, float, string or a BB.Types class.");
+        IrExpression converted;
+        if (value.Type == targetType.Value)
+            converted = value;
+        else if (value.Type == ValueType.Null && targetType.Value.IsObject)
+            converted = new IrObjectOperation("null", targetType.Value, null, "");
+        else if (value.Type == ValueType.Integer && targetType.Value == ValueType.Float)
+            converted = new IrConvert(value, ValueType.Float);
+        else
+            throw Error($"C# assignment to '{assignment.Target.Name}' expects exact {targetType.Value} (or Integer-to-Float promotion); use Int, Float or Str explicitly.");
+        return new IrCSharpMemberAssign(assignment.Target.Name, converted, assignment.Position);
+    }
+
+    private (CSharpCompilation Probe, INamedTypeSymbol Within, SymbolInfo SymbolInfo, System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics) ProbeMember(string name)
+    {
+        var source = $"internal static class __BlitzProbe {{ static void Probe() {{ _ = global::{name}; }} }}";
+        var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp14));
+        var probe = compilation.AddSyntaxTrees(tree);
+        var assignment = tree.GetRoot().DescendantNodes().OfType<AssignmentExpressionSyntax>().Single();
+        var memberExpr = assignment.Right;
+        var model = probe.GetSemanticModel(tree);
+        var within = model.GetEnclosingSymbol(memberExpr.SpanStart)!.ContainingType;
+        var symbolInfo = model.GetSymbolInfo(memberExpr);
+        return (probe, within, symbolInfo, model.GetDiagnostics(memberExpr.Span));
+    }
+
+    private static ValueType? MapReadable(ITypeSymbol type)
+    {
+        var result = Map(type);
+        // Preserve the bridge's safe integral widening without accepting double/bool/object.
+        if (type.SpecialType is SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Char)
+            result = ValueType.Integer;
+        return result;
     }
 
     private static ValueType? Map(ITypeSymbol type) => type.SpecialType switch

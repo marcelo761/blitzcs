@@ -248,6 +248,7 @@ internal sealed class CSharpEmitter(bool hosted)
                         output.AppendLine($"        {dim.Array.Storage}.Reset();");
                         output.AppendLine($"        {dim.Array.Storage}.Dimension(new int[] {{ {string.Join(", ", dim.Bounds.Select(EmitExpression))} }}, {Quote(dim.Location)});"); break;
                     case IrAssign assign: output.AppendLine($"        {assign.Storage} = {EmitExpression(assign.Value)};"); break;
+                    case IrCSharpMemberAssign assign: output.AppendLine($"        global::{assign.Name} = {EmitExpression(assign.Value)};"); break;
                     case IrCallStatement call: output.AppendLine($"        {(call.Value.Type == ValueType.String ? "_ = " : "")}{EmitExpression(call.Value)};"); break;
                     case IrNativeFollowupStatement followup: output.AppendLine($"        {(followup.Value.Type == ValueType.String ? "_ = " : "")}{EmitNativeFollowupCall(followup.Value)};"); break;
                     case IrReturn ret: output.AppendLine($"        return {EmitExpression(ret.Value)};"); break;
@@ -431,6 +432,7 @@ internal sealed class CSharpEmitter(bool hosted)
                     output.AppendLine($"        {dim.Array.Storage}.Reset();");
                     output.AppendLine($"        {dim.Array.Storage}.Dimension(new int[] {{ {string.Join(", ", dim.Bounds.Select(EmitExpression))} }}, {Quote(dim.Location)});"); break;
                 case IrAssign assign: output.AppendLine($"        {assign.Storage} = {EmitExpression(assign.Value)};"); break;
+                case IrCSharpMemberAssign assign: output.AppendLine($"        global::{assign.Name} = {EmitExpression(assign.Value)};"); break;
                 case IrCallStatement call: output.AppendLine($"        {(call.Value.Type == ValueType.String ? "_ = " : "")}{EmitExpression(call.Value)};"); break;
                 case IrNativeFollowupStatement followup: output.AppendLine($"        {(followup.Value.Type == ValueType.String ? "_ = " : "")}{EmitNativeFollowupCall(followup.Value)};"); break;
                 case IrReturn ret: output.AppendLine($"        return {EmitExpression(ret.Value)};"); terminated = true; break;
@@ -551,6 +553,11 @@ internal sealed class CSharpEmitter(bool hosted)
         IrArrayAccess access => access.Type == ValueType.String ? $"({EmitArrayAccess(access)} ?? \"\")" : EmitArrayAccess(access),
         IrVariable variable => variable.Type == ValueType.String ? $"({variable.Storage} ?? \"\")" : variable.Storage,
         IrCall call => EmitCall(call),
+        IrCSharpMember member => member.Type == ValueType.String
+            ? $"(global::{member.Name} ?? \"\")"
+            : member.Type == ValueType.Integer
+                ? $"global::BB.__BlitzInteger(global::{member.Name})"
+                : $"global::{member.Name}",
         IrNativeFollowupCall followup => EmitNativeFollowupCall(followup),
         IrFieldImage { Value: null } => "default(global::System.Span<byte>)",
         IrFieldImage image => $"global::__BlitzFieldImage.Lend({EmitExpression(image.Value)}, {(image.Direction == ExternalValueType.PointerIn ? 0 : image.Direction == ExternalValueType.PointerOut ? 1 : 2)}, {Quote(image.Location)})",
