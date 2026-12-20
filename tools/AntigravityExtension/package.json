@@ -119,11 +119,14 @@
       "[blitzcs]": {
         "editor.inlineSuggest.enabled": false,
         "editor.quickSuggestions": {
-          "other": "on",
+          "other": "off",
           "comments": "off",
           "strings": "off"
         },
-        "editor.suggestOnTriggerCharacters": true,
+        "editor.suggestOnTriggerCharacters": false,
+        "editor.acceptSuggestionOnEnter": "off",
+        "editor.acceptSuggestionOnCommitCharacter": false,
+        "editor.tabCompletion": "off",
         "editor.wordBasedSuggestions": "off"
       }
     }
