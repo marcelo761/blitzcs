@@ -9,10 +9,11 @@ internal static class EmbeddedCSharp
 {
     private static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.CSharp14);
 
-    internal static IEnumerable<CSharp> Split(Token block)
+    internal static IEnumerable<CSharp> Split(Token block, string sourcePath)
     {
         var tree = CSharpSyntaxTree.ParseText(block.Text, ParseOptions);
         var root = tree.GetCompilationUnitRoot();
+        CheckGlobalQualifier(block, sourcePath, tree, root);
         var fileItems = new List<(SyntaxNode Node, CSharpPart Part)>();
         fileItems.AddRange(root.Externs.Select(node => ((SyntaxNode)node, CSharpPart.ExternAlias)));
         fileItems.AddRange(root.Usings.Select(node => ((SyntaxNode)node,
@@ -40,6 +41,37 @@ internal static class EmbeddedCSharp
         {
             var source = Mask(block.Text, fileItems.Select(item => item.Node.Span).Concat(declarations.Select(node => node.Span)));
             yield return new CSharp(new string(source), CSharpPart.Inline, block.Position);
+        }
+    }
+
+    private static void CheckGlobalQualifier(Token block, string sourcePath, SyntaxTree tree, CompilationUnitSyntax root)
+    {
+        if (!root.ContainsDiagnostics || !block.Text.Contains("global", StringComparison.Ordinal))
+            return;
+
+        var syntaxErrors = root.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error &&
+            diagnostic.Id is "CS1002" or "CS1003").ToArray();
+        if (syntaxErrors.Length == 0) return;
+
+        var tokens = SyntaxFactory.ParseTokens(block.Text, options: ParseOptions).ToArray();
+        for (var i = 0; i + 4 < tokens.Length; i++)
+        {
+            if (tokens[i].Text != "global" || !tokens[i + 1].IsKind(SyntaxKind.ColonToken) ||
+                !tokens[i + 2].ValueText.Equals("BB", StringComparison.OrdinalIgnoreCase) ||
+                !tokens[i + 3].IsKind(SyntaxKind.DotToken) || !tokens[i + 4].IsKind(SyntaxKind.IdentifierToken))
+                continue;
+
+            // A single colon is valid in labels and named arguments. Only suggest a fix
+            // when Roslyn reports a syntax error at this qualifier.
+            var colon = tokens[i + 1];
+            var end = tokens[i + 3].SpanStart;
+            if (!syntaxErrors.Any(diagnostic => diagnostic.Location.SourceSpan.Start >= colon.SpanStart &&
+                diagnostic.Location.SourceSpan.Start <= end))
+                continue;
+
+            var position = PositionAt(tree, block.Position, colon.Span);
+            throw new BasicDiagnosticException(position.File ?? sourcePath, position.Line, position.Column,
+                $"Expected two colons after 'global'. Use 'global::BB.{tokens[i + 4].Text}'.");
         }
     }
 

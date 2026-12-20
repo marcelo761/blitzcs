@@ -124,8 +124,7 @@ public static class DotNetEmitter
         var result = compilation.Emit(assembly, embedSymbols ? null : symbols,
             options: new EmitOptions(debugInformationFormat: debugFormat));
         if (!result.Success)
-            throw new InvalidOperationException(string.Join(Environment.NewLine,
-                result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+            throw new InvalidOperationException(CSharpDiagnostics.Errors(result.Diagnostics));
 
         // Compile before touching outputs, so diagnostics leave no partial assembly.
         Directory.CreateDirectory(outputDirectory);

@@ -199,6 +199,54 @@ public sealed class HybridInteropTests : IDisposable
     }
 
     [Fact]
+    public void MissingGlobalQualifierColonReportsTheCorrectionWithoutCascadingErrors()
+    {
+        var (code, errors, _) = Build("""
+            Global i%
+            <?cs
+            for (global::BB.i = 0; global::BB.i < 3; global:BB.i++) {}
+            ?>
+            """);
+        Assert.Equal(1, code);
+        var error = Assert.Single(errors.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("hybrid.bb(3,", error);
+        Assert.Contains("Expected two colons after 'global'. Use 'global::BB.i'.", error);
+    }
+
+    [Theory]
+    [InlineData("Global::BB.i++;", "CS0432", "Use 'global::BB.i' with lowercase 'global' and uppercase 'BB'.")]
+    [InlineData("global::bb.i++;", "CS0400", "Use 'global::BB.i' with lowercase 'global' and uppercase 'BB'.")]
+    [InlineData("BB.missing++;", "CS0117", "Check that the BASIC variable or function is in scope.")]
+    public void BuildAndRunShareHintsForInvalidBridgeReferences(string csharp, string diagnostic, string hint)
+    {
+        var path = Path.Combine(directory, "hybrid.bb");
+        var assembly = Path.Combine(directory, "hybrid.dll");
+        File.WriteAllText(path, $"Global i%\n<?cs\n{csharp}\n?>");
+        foreach (var arguments in new[] { new[] { "run", path }, new[] { "build", path, "-o", assembly } })
+        {
+            var errors = new StringWriter();
+            Assert.Equal(1, CliApplication.Run(arguments, new StringWriter(), errors));
+            Assert.Contains("hybrid.bb(3,", errors.ToString());
+            Assert.Contains(diagnostic, errors.ToString());
+            Assert.Contains(hint, errors.ToString());
+        }
+    }
+
+    [Fact]
+    public async Task GlobalIdentifierCanStillBeUsedAsALabelAndNamedArgument()
+    {
+        Assert.Equal(Lines("42"), await BuildAndRun("""
+            Global answer%=20
+            <?cs
+            global:BB.answer++;
+            Add(global:BB.answer);
+            void Add(int global) => BB.answer += global;
+            ?>
+            Print answer
+            """));
+    }
+
+    [Fact]
     public void ModuleErrorsAlsoPointToBasicSource()
     {
         var (code, errors, _) = Build("<?cs module\npublic class Broken { public int X => \"wrong\"; }\n?>");

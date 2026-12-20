@@ -64,8 +64,7 @@ internal static class InMemoryProgramRunner
         using var pdb = new MemoryStream();
         var emit = compilation.Emit(pe, pdb, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
         if (!emit.Success)
-            throw new InvalidOperationException(string.Join(Environment.NewLine,
-                emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+            throw new InvalidOperationException(CSharpDiagnostics.Errors(emit.Diagnostics));
 
         return ExecuteBytes(pe.ToArray(), pdb.ToArray(), Path.GetDirectoryName(fullPath)!, null,
             externalPaths, catalog.NativeLibraries, programArgs, error);

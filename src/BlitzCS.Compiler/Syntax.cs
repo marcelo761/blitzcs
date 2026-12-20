@@ -261,7 +261,7 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
             if (Current.Kind == TokenKind.Separator) { Take(); continue; }
             if (Current.Kind == TokenKind.CSharp)
             {
-                foreach (var part in EmbeddedCSharp.Split(Take()))
+                foreach (var part in EmbeddedCSharp.Split(Take(), sourcePath))
                 {
                     if (!topLevel && part.IsModule)
                         throw new BasicDiagnosticException(part.Position.File ?? sourcePath, part.Position.Line,
