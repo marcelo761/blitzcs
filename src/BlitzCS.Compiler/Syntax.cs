@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace BlitzCS.Compiler;
 
 internal readonly record struct SourcePosition(int Line, int Column, string? File = null);
-internal enum TokenKind { Eof, Separator, Identifier, Integer, Hex, Binary, Float, String, Abs, Sgn, Plus, Minus, Star, Slash, Mod, Power, And, Or, Xor, Not, Shl, Shr, Sar, Less, Greater, LessEqual, GreaterEqual, NotEqual, Open, Close, Equal, Percent, Hash, Dollar, Comma, Dot, OpenSquare, CloseSquare, Backslash, Bridge, CSharp, Module }
+internal enum TokenKind { Eof, Separator, Identifier, Integer, Hex, Binary, Float, String, Abs, Sgn, Plus, Minus, Star, Slash, Mod, Power, And, Or, Xor, Not, Shl, Shr, Sar, Less, Greater, LessEqual, GreaterEqual, NotEqual, Open, Close, Equal, Percent, Hash, Dollar, Comma, Dot, OpenSquare, CloseSquare, Backslash, Bridge, CSharp }
 internal sealed record Token(TokenKind Kind, string Text, SourcePosition Position, string? Original = null);
 internal abstract record Expression(SourcePosition Position);
 internal sealed record Literal(object Value, SourcePosition At) : Expression(At);
@@ -13,8 +13,9 @@ internal sealed record ArrayAccess(string Name, IReadOnlyList<Expression> Indice
 internal sealed record ObjectOperation(string Operation, string? TypeName, Expression? Value, SourcePosition At) : Expression(At);
 internal sealed record VectorAccess(Expression Owner, Expression Index, SourcePosition At) : Expression(At);
 internal sealed record FieldAccess(Expression Owner, string Name, SourcePosition At) : Expression(At);
-internal sealed record Call(string Name, IReadOnlyList<Expression> Arguments, bool IsCSharp, SourcePosition At) : Expression(At);
-internal sealed record CSharpMemberAccess(string Name, SourcePosition At) : Expression(At);
+internal sealed record Call(string Name, IReadOnlyList<Expression> Arguments, bool IsCSharp, SourcePosition At, Expression? Receiver = null, bool IsConstructor = false) : Expression(At);
+internal sealed record CSharpCast(string TypeName, Expression Value, SourcePosition At) : Expression(At);
+internal sealed record CSharpMemberAccess(string Name, SourcePosition At, Expression? Receiver = null) : Expression(At);
 internal sealed record Unary(TokenKind Operator, Expression Operand, SourcePosition At) : Expression(At);
 internal sealed record Binary(Expression Left, TokenKind Operator, Expression Right, SourcePosition At) : Expression(At);
 internal abstract record Statement(SourcePosition Position);
@@ -39,7 +40,11 @@ internal sealed record Gosub(string Label, SourcePosition At) : Statement(At);
 internal sealed record Declaration(string Name, Expression? Value, bool IsGlobal, SourcePosition At, Expression? Bound = null) : Statement(At);
 internal sealed record Function(string Name, IReadOnlyList<string> Parameters, IReadOnlyList<Expression?> Defaults, IReadOnlyList<Statement> Body, SourcePosition At) : Statement(At);
 internal sealed record Return(Expression? Value, SourcePosition At) : Statement(At);
-internal sealed record CSharp(string Code, bool IsModule, SourcePosition At) : Statement(At);
+internal enum CSharpPart { ExternAlias, GlobalUsing, Using, Attribute, Declaration, Inline }
+internal sealed record CSharp(string Code, CSharpPart Part, SourcePosition At) : Statement(At)
+{
+    internal bool IsModule => Part != CSharpPart.Inline;
+}
 internal sealed record CallStatement(Call Value, SourcePosition At) : Statement(At);
 internal sealed record CSharpMemberAssignment(CSharpMemberAccess Target, Expression Value, SourcePosition At) : Statement(At);
 internal sealed record End(SourcePosition At) : Statement(At);
@@ -79,15 +84,11 @@ internal sealed class Lexer(string source, string sourcePath)
     private Token ReadCSharp(SourcePosition opening)
     {
         AdvanceTo(offset + 4);
-        var module = false;
         var word = offset;
         while (word < source.Length && source[word] is ' ' or '\t') word++;
         if (source.AsSpan(word).StartsWith("module", StringComparison.Ordinal) &&
             (word + 6 == source.Length || char.IsWhiteSpace(source[word + 6])))
-        {
-            module = true;
             AdvanceTo(word + 6);
-        }
         var start = offset;
         var bodyPosition = Position;
         // Roslyn's lexer treats strings (including interpolation/raw strings) and comments
@@ -99,7 +100,7 @@ internal sealed class Lexer(string source, string sourcePath)
             if (end + 1 >= source.Length || source[end + 1] != '>') continue;
             var code = source[start..end];
             AdvanceTo(end + 2);
-            return new(module ? TokenKind.Module : TokenKind.CSharp, code, bodyPosition);
+            return new(TokenKind.CSharp, code, bodyPosition);
         }
         throw Error(opening, "Unterminated C# block; expected '?>'.");
     }
@@ -258,11 +259,15 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
         {
             if (stops?.Contains(Keyword) == true || singleLine && IsLineEnd) break;
             if (Current.Kind == TokenKind.Separator) { Take(); continue; }
-            if (Current.Kind is TokenKind.CSharp or TokenKind.Module)
+            if (Current.Kind == TokenKind.CSharp)
             {
-                var code = Take();
-                if (!topLevel && code.Kind == TokenKind.Module) throw Error(code, "C# modules can only appear in the main program.");
-                statements.Add(new CSharp(code.Text, code.Kind == TokenKind.Module, code.Position));
+                foreach (var part in EmbeddedCSharp.Split(Take()))
+                {
+                    if (!topLevel && part.IsModule)
+                        throw new BasicDiagnosticException(part.Position.File ?? sourcePath, part.Position.Line,
+                            part.Position.Column, "C# declarations and imports must appear at the main program level.");
+                    statements.Add(part);
+                }
             }
             else if (Current.Kind == TokenKind.Dot)
             {
@@ -506,11 +511,13 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
                             }
                             else if (target is Call call)
                                 statements.Add(new CallStatement(call, first.Position));
-                            else
+                            else if (target is CSharpMemberAccess member)
                             {
                                 Expect(TokenKind.Equal);
-                                statements.Add(new CSharpMemberAssignment((CSharpMemberAccess)target, ParseExpression(), first.Position));
+                                statements.Add(new CSharpMemberAssignment(member, ParseExpression(), first.Position));
                             }
+                            else
+                                throw Error(first, "Expected a C# method call or member assignment.");
                         }
                         else
                         {
@@ -604,7 +611,13 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
             return token with { Text = token.Text + Take().Text };
         if (Current.Kind == TokenKind.Dot)
         {
-            Take(); return token with { Text = token.Text + "." + ParseName().Text };
+            Take();
+            if (Keyword == "cs" && tokens[index + 1].Kind == TokenKind.Bridge)
+            {
+                Take(); Take();
+                return token with { Text = token.Text + ".CS::" + ParseCSharpType() };
+            }
+            return token with { Text = token.Text + "." + ParseName().Text };
         }
         return token;
     }
@@ -654,16 +667,88 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
     private Expression ParseCSharpAccess(Token first)
     {
         Expect(TokenKind.Bridge);
-        var name = Expect(TokenKind.Identifier).Original!;
+        if (Current.Kind == TokenKind.Open)
+        {
+            Take();
+            var receiver = ParseExpression();
+            Expect(TokenKind.Close);
+            return ParseCSharpTail(receiver, requireMember: true);
+        }
+        if (Keyword == "cast" && tokens[index + 1].Kind == TokenKind.Open)
+        {
+            Take(); Take();
+            var type = ParseCSharpType();
+            Expect(TokenKind.Comma);
+            var value = ParseExpression();
+            Expect(TokenKind.Close);
+            return ParseCSharpTail(new CSharpCast(type, value, first.Position));
+        }
+        if (Keyword == "new" && tokens[index + 1].Original is not null)
+        {
+            Take();
+            var type = ParseCSharpType();
+            var construction = new Call(type, ParseArguments(), true, first.Position, IsConstructor: true);
+            return ParseCSharpTail(construction);
+        }
+        var name = ExpectCSharpIdentifier().Original!;
         var parts = 1;
         while (Current.Kind == TokenKind.Dot)
         {
-            Take(); name += "." + Expect(TokenKind.Identifier).Original; parts++;
+            Take(); name += "." + ExpectCSharpIdentifier().Original; parts++;
         }
         if (parts < 2) throw Error(first, "CS:: access requires a qualified type and static member.");
         return Current.Kind == TokenKind.Open
-            ? new Call(name, ParseArguments(), true, first.Position)
+            ? ParseCSharpTail(new Call(name, ParseArguments(), true, first.Position))
             : new CSharpMemberAccess(name, first.Position);
+    }
+    private Token ExpectCSharpIdentifier() =>
+        Current.Original is not null ? Take() : Expect(TokenKind.Identifier);
+
+    private string ParseCSharpType()
+    {
+        var type = ParseCSharpTypePart();
+        while (Current.Kind == TokenKind.Dot)
+        {
+            Take();
+            type += "." + ParseCSharpTypePart();
+        }
+        while (Current.Kind == TokenKind.OpenSquare && tokens[index + 1].Kind is TokenKind.CloseSquare or TokenKind.Comma)
+        {
+            Take();
+            type += "[";
+            while (Current.Kind == TokenKind.Comma) type += Take().Text;
+            Expect(TokenKind.CloseSquare);
+            type += "]";
+        }
+        return type;
+    }
+    private string ParseCSharpTypePart()
+    {
+        var name = ExpectCSharpIdentifier().Original!;
+        if (Current.Kind != TokenKind.Less) return name;
+        Take();
+        var arguments = new List<string> { ParseCSharpType() };
+        while (Current.Kind == TokenKind.Comma)
+        {
+            Take();
+            arguments.Add(ParseCSharpType());
+        }
+        Expect(TokenKind.Greater);
+        return $"{name}<{string.Join(", ", arguments)}>";
+    }
+    private Expression ParseCSharpTail(Expression receiver, bool requireMember = false)
+    {
+        if (requireMember && Current.Kind != TokenKind.Dot)
+            throw Error(Current, "Expected '.' and a C# instance member after the receiver.");
+        while (Current.Kind == TokenKind.Dot)
+        {
+            Take();
+            var member = ExpectCSharpIdentifier();
+            receiver = Current.Kind == TokenKind.Open
+                ? new Call(member.Original!, ParseArguments(), true, member.Position, receiver)
+                : new CSharpMemberAccess(member.Original!, member.Position, receiver);
+        }
+        return receiver;
     }
     private Expression ParseExpression(int minimum = 0, bool allowNot = true)
     {

@@ -40,6 +40,50 @@ public class HybridCompilerTests
     }
 
     [Theory]
+    [InlineData("<?cs")]
+    [InlineData("<?cs module")]
+    public void Both_openers_accept_statements_and_declarations_in_one_block(string opener)
+    {
+        ArrayCompilerTests.WithAssembly($$"""
+            Global value% = 1
+            {{opener}}
+            using System.Collections.Generic;
+            BB.value = Bridge.Step(BB.value);
+            public static class Bridge
+            {
+                public static int Step(int current) => new List<int> { current + 2 }[0];
+            }
+            BB.value = Bridge.Step(BB.value);
+            ?>
+            value = 10 * value + CS::Bridge.Step(0)
+            """, assembly =>
+        {
+            Assert.Equal(52, assembly.GetType("BB")!.GetField("value")!.GetValue(null));
+        }, "mixed.bb");
+    }
+
+    [Fact]
+    public void Embedded_statements_follow_BASIC_control_flow_and_share_imports()
+    {
+        ArrayCompilerTests.WithAssembly("""
+            Global value%
+            If 0 Then
+                <?cs module BB.value = -1; ?>
+            EndIf
+            For i = 1 To 3
+                <?cs module BB.value += Math.Abs(-2); ?>
+            Next
+            <?cs public static class First { } ?>
+            <?cs using Twice = System.Int32; ?>
+            <?cs namespace Game; public static class Second { public static int Run() => Twice.Parse("7"); } ?>
+            value = value + CS::Game.Second.Run()
+            """, assembly =>
+        {
+            Assert.Equal(13, assembly.GetType("BB")!.GetField("value")!.GetValue(null));
+        }, "mixed-control.bb");
+    }
+
+    [Theory]
     [InlineData("\"?>\"")]
     [InlineData("@\"?>\"")]
     [InlineData("$\"text ?> {42}\"")]

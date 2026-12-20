@@ -1,0 +1,108 @@
+{
+  "Embedded C# Block": {
+    "prefix": "csblock",
+    "body": [
+      "<?cs",
+      "$0",
+      "?>"
+    ],
+    "description": "Insert an inline C# statement block inside BlitzBasic"
+  },
+  "Blitz3D Main Loop": {
+    "prefix": "b3d",
+    "body": [
+      "Graphics3D ${1:1280}, ${2:720}, 32, 2",
+      "SetBuffer BackBuffer()",
+      "",
+      "Local cam = CreateCamera()",
+      "PositionEntity cam, 0, 2, -6",
+      "Local light = CreateLight()",
+      "Local cube = CreateCube()",
+      "",
+      "While Not KeyHit(1)",
+      "\tTurnEntity cube, 0.5, 1.0, 0.25",
+      "\tRenderWorld",
+      "\tFlip",
+      "Wend",
+      "End"
+    ],
+    "description": "Basic Blitz3D 3D window and render loop"
+  },
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "Function ${1:Name}${2:%}(${3:args})",
+      "\t$0",
+      "End Function"
+    ],
+    "description": "Define a BlitzBasic function"
+  },
+  "Type": {
+    "prefix": "type",
+    "body": [
+      "Type ${1:Entity}",
+      "\tField ${2:x#}, ${3:y#}, ${4:z#}",
+      "End Type"
+    ],
+    "description": "Define a BlitzBasic Type"
+  },
+  "For Each": {
+    "prefix": "foreach",
+    "body": [
+      "For ${1:item}.${2:Entity} = Each ${2:Entity}",
+      "\t$0",
+      "Next"
+    ],
+    "description": "Iterate over all instances of a Type"
+  },
+  "FMOD 3.75 Setup": {
+    "prefix": "fmod",
+    "body": [
+      "If FSOUND_Init(44100, 32, 0)",
+      "\tLocal s = FSOUND_Sample_Load(-1, \"${1:sound.wav}\", 0, 0, 0)",
+      "\tLocal ch = FSOUND_PlaySound(-1, s)",
+      "\t$0",
+      "\tFSOUND_Close()",
+      "EndIf"
+    ],
+    "description": "Initialize FMOD 3.75 and play a sample"
+  },
+  "C# Reference": {
+    "prefix": "csref",
+    "body": "Local ${1:objeto}.CS::${2:Tipo}",
+    "description": "Declare a typed C# reference"
+  },
+  "C# Instance": {
+    "prefix": "csnew",
+    "body": "Local ${1:objeto}.CS::${2:Tipo} = CS::New ${2:Tipo}($0)",
+    "description": "Construct a C# object"
+  },
+  "C# Instance Member": {
+    "prefix": "csmember",
+    "body": "CS::(${1:objeto}).$0",
+    "description": "Access a C# instance member"
+  },
+  "C# Reference Cast": {
+    "prefix": "cscast",
+    "body": "CS::Cast(${1:Tipo}, ${2:objeto})$0",
+    "description": "Cast a C# reference"
+  },
+  "Embedded C# Class": {
+    "prefix": [
+      "csclass",
+      "csmod"
+    ],
+    "body": [
+      "<?cs",
+      "public static class ${1:Bridge}",
+      "{",
+      "\tpublic static ${2:void} ${3:Run}()",
+      "\t{",
+      "\t\t$0",
+      "\t}",
+      "}",
+      "?>"
+    ],
+    "description": "Declare a C# class callable via CS::"
+  }
+}

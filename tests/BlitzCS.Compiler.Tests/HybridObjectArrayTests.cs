@@ -57,6 +57,96 @@ public sealed class HybridObjectArrayTests
     }
 
     [Fact]
+    public void Csharp_references_keep_identity_and_dispatch_through_base_types_and_interfaces()
+    {
+        ArrayCompilerTests.WithAssembly("""
+            Global initial$, dispatched$, tracked$, reused%, cleared%, calls%, concrete%, items%
+            <?cs module
+            namespace Game
+            {
+                public interface IActor { string Act(); }
+                public abstract class Actor : IActor
+                {
+                    public int Power;
+                    public string Name { get; set; }
+                    public abstract string Act();
+                    public Actor Self() => this;
+                    public string Label<T>(T value, string separator = ":") => Name + separator + value;
+                    public void Rename(string name) => Name = name;
+                }
+                public sealed class Player(int power) : Actor
+                {
+                    public override string Act() => "Player " + Power;
+                    internal void Initialize() => Power = power;
+                    public int StartingPower => power;
+                }
+                public static class Registry
+                {
+                    public static Actor Current { get; set; }
+                    public static Actor Read() { BB.calls++; return Current; }
+                    public static string Describe(IActor actor) => actor.Act();
+                }
+            }
+            ?>
+            Local player.CS::Game.Player = CS::New Game.Player(8)
+            CS::(player).Initialize()
+            Local actor.CS::Game.Actor = player
+            Local iface.CS::Game.IActor = actor
+            concrete = CS::Cast(Game.Player, iface).StartingPower
+            Local list.CS::System.Collections.Generic.List<Game.Actor> = CS::New System.Collections.Generic.List<Game.Actor>()
+            CS::(list).Add(player)
+            items = CS::(list).Count
+            initial = CS::(iface).Act()
+            CS::(actor).Power = 42
+            CS::(actor).Rename("Ana")
+            dispatched = CS::Game.Registry.Describe(actor)
+            CS::Game.Registry.Current = player
+            CS::Game.Registry.Read().Self().Name = "Bia"
+            tracked = CS::(actor).Label(7)
+            reused = actor = player
+            actor = Null
+            cleared = actor = Null
+            """, assembly =>
+        {
+            Assert.Equal(8, Global(assembly, "concrete"));
+            Assert.Equal(1, Global(assembly, "items"));
+            Assert.Equal("Player 8", Global(assembly, "initial"));
+            Assert.Equal("Player 42", Global(assembly, "dispatched"));
+            Assert.Equal("Bia:7", Global(assembly, "tracked"));
+            Assert.Equal(1, Global(assembly, "reused"));
+            Assert.Equal(1, Global(assembly, "cleared"));
+            Assert.Equal(1, Global(assembly, "calls"));
+        }, "hybrid-csharp-instances.bb");
+    }
+
+    [Theory]
+    [InlineData("Local x.CS::Game.Parent = CS::New Game.Parent()", "Cannot resolve C# constructor")]
+    [InlineData("Local x.CS::Game.Child = CS::New Game.Child(1)", "Cannot resolve C# constructor")]
+    [InlineData("Local x.CS::Game.Child\nCS::(x).Value = 2", "accessible setter")]
+    [InlineData("Local x.CS::Game.Child\nPrint CS::(x).Hidden()", "Cannot resolve C# instance call")]
+    [InlineData("Local x.CS::Game.Parent\nLocal y.CS::Game.Child = x", "Cannot convert")]
+    [InlineData("Print CS::(1).Value", "requires a C# reference")]
+    public void Csharp_instance_binding_reports_errors_at_the_basic_source(string statement, string message)
+    {
+        const string module = """
+            <?cs module
+            namespace Game
+            {
+                public abstract class Parent { }
+                public sealed class Child : Parent
+                {
+                    public int Value { get; private set; }
+                    private int Hidden() => 7;
+                }
+            }
+            ?>
+
+            """;
+        var error = Assert.Throws<BasicDiagnosticException>(() => BasicCompiler.Compile(module + statement, "bad-instance.bb"));
+        Assert.Contains(message, error.Message);
+    }
+
+    [Fact]
     public void Embedded_csharp_reads_and_writes_dim_arrays_with_basic_bounds()
     {
         ArrayCompilerTests.WithAssembly("""

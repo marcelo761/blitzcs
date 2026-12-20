@@ -1,0 +1,131 @@
+{
+  "name": "blitzcs",
+  "displayName": "BlitzCS (BlitzBasic + C#)",
+  "description": "BlitzCS syntax highlighting, C# interop and Run, Build and Check commands for Antigravity IDE.",
+  "publisher": "marcelo761",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:blitzcs",
+    "onCommand:blitzcs.newHybridProject"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "blitzcs",
+        "aliases": [
+          "BlitzCS",
+          "BlitzBasic",
+          "Blitz3D"
+        ],
+        "extensions": [
+          ".bb",
+          ".decls"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "blitzcs",
+        "scopeName": "source.blitzcs",
+        "path": "./syntaxes/blitzcs.tmLanguage.json",
+        "embeddedLanguages": {
+          "source.cs": "csharp"
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "blitzcs",
+        "path": "./snippets/blitzcs.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "blitzcs.run",
+        "title": "BlitzCS: Run Current File",
+        "icon": "$(play)"
+      },
+      {
+        "command": "blitzcs.build",
+        "title": "BlitzCS: Build Executable (.exe)",
+        "icon": "$(package)"
+      },
+      {
+        "command": "blitzcs.buildGui",
+        "title": "BlitzCS: Build GUI Executable (--gui)",
+        "icon": "$(window)"
+      },
+      {
+        "command": "blitzcs.checkSemantics",
+        "title": "BlitzCS: Check Semantics",
+        "icon": "$(check)"
+      },
+      {
+        "command": "blitzcs.newHybridProject",
+        "title": "BlitzCS: New Hybrid Project (BASIC + C#)",
+        "icon": "$(new-file)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "blitzcs.run",
+        "key": "ctrl+alt+r",
+        "when": "editorLangId == blitzcs"
+      },
+      {
+        "command": "blitzcs.build",
+        "key": "ctrl+alt+b",
+        "when": "editorLangId == blitzcs"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "blitzcs.run",
+          "when": "resourceLangId == blitzcs",
+          "group": "navigation@1"
+        },
+        {
+          "command": "blitzcs.build",
+          "when": "resourceLangId == blitzcs",
+          "group": "navigation@2"
+        }
+      ]
+    },
+    "problemMatchers": [
+      {
+        "name": "blitzcs",
+        "owner": "blitzcs",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^(.+?)\\((\\d+),(\\d+)\\):\\s*(.+)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "message": 4
+        }
+      }
+    ],
+    "configurationDefaults": {
+      "[blitzcs]": {
+        "editor.inlineSuggest.enabled": false,
+        "editor.quickSuggestions": {
+          "other": "on",
+          "comments": "off",
+          "strings": "off"
+        },
+        "editor.suggestOnTriggerCharacters": true,
+        "editor.wordBasedSuggestions": "off"
+      }
+    }
+  }
+}

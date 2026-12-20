@@ -1,20 +1,21 @@
 namespace BlitzCS.Compiler;
 
-internal readonly record struct ValueType(string Name, bool IsObject = false, int VectorLength = 0, bool ObjectElements = false)
+internal readonly record struct ValueType(string Name, bool IsObject = false, int VectorLength = 0, bool ObjectElements = false, bool IsManaged = false)
 {
     internal static readonly ValueType Integer = new("Integer"), Float = new("Float"), String = new("String"), Void = new("Void"), Null = new("Null", true);
     internal static ValueType Object(string name) => new(name, true);
+    internal static ValueType Managed(string name) => new(name, true, IsManaged: true);
     internal bool IsVector => VectorLength > 0;
-    internal ValueType ElementType => new(Name, ObjectElements);
-    internal static ValueType Vector(ValueType element, int length) => new(element.Name, false, length, element.IsObject);
+    internal ValueType ElementType => new(Name, ObjectElements, IsManaged: IsManaged);
+    internal static ValueType Vector(ValueType element, int length) => new(element.Name, false, length, element.IsObject, element.IsManaged);
     public override string ToString() => IsVector ? $"{ElementType}[{VectorLength - 1}]" : Name;
 }
 internal static class Primitive
 {
     internal static string Name(string name) => name.Split('.')[0].TrimEnd('%', '#', '$');
-    internal static ValueType Type(string name) => name.Contains('.') ? ValueType.Object(name[(name.IndexOf('.') + 1)..]) : name.EndsWith('#') ? ValueType.Float : name.EndsWith('$') ? ValueType.String : ValueType.Integer;
+    internal static ValueType Type(string name) => name.Contains(".CS::", StringComparison.Ordinal) ? ValueType.Managed(name[(name.IndexOf('.') + 5)..]) : name.Contains('.') ? ValueType.Object(name[(name.IndexOf('.') + 1)..]) : name.EndsWith('#') ? ValueType.Float : name.EndsWith('$') ? ValueType.String : ValueType.Integer;
     internal static bool Tagged(string name) => name.Contains('.') || name[^1] is '%' or '#' or '$';
-    internal static string CSharp(ValueType type) => type.IsVector ? $"global::__BlitzVector<{CSharp(type.ElementType)}>" : type.IsObject ? "global::BB.Types.@" + type.Name : type == ValueType.Float ? "float" : type == ValueType.String ? "string" : "int";
+    internal static string CSharp(ValueType type) => type.IsVector ? $"global::__BlitzVector<{CSharp(type.ElementType)}>" : type.IsManaged ? type.Name : type.IsObject ? "global::BB.Types.@" + type.Name : type == ValueType.Float ? "float" : type == ValueType.String ? "string" : "int";
     internal static string Default(ValueType type) => type.IsVector ? $"new {CSharp(type)}({type.VectorLength})" : type.IsObject ? "null" : type == ValueType.Float ? "0f" : type == ValueType.String ? "\"\"" : "0";
 }
 internal abstract record IrExpression(ValueType Type);
@@ -32,8 +33,8 @@ internal sealed record IrDataRead(IrExpression Target, string Location, SourcePo
 internal sealed record IrDataRestore(int Index, SourcePosition At) : IrStatement(At);
 internal sealed record IrDataValue(ValueType Type, int Integer, float Float, string? Text);
 internal sealed record IrConvert(IrExpression Value, ValueType Target) : IrExpression(Target);
-internal sealed record IrCall(string Name, IReadOnlyList<IrExpression> Arguments, bool IsCSharp, ValueType Result) : IrExpression(Result);
-internal sealed record IrCSharpMember(string Name, ValueType Result) : IrExpression(Result);
+internal sealed record IrCall(string Name, IReadOnlyList<IrExpression> Arguments, bool IsCSharp, ValueType Result, IrExpression? Receiver = null, bool IsConstructor = false, bool UsesCSharpOverloads = false) : IrExpression(Result);
+internal sealed record IrCSharpMember(string Name, ValueType Result, IrExpression? Receiver) : IrExpression(Result);
 internal sealed record IrNativeFollowupCall(
     string FollowupTarget,
     IReadOnlyList<IrExpression> Arguments,
@@ -62,7 +63,7 @@ internal sealed record IrAssign(string Storage, IrExpression Value, SourcePositi
 internal sealed record IrReturn(IrExpression Value, SourcePosition At) : IrStatement(At);
 internal sealed record IrCSharp(string Code, SourcePosition At) : IrStatement(At);
 internal sealed record IrCallStatement(IrCall Value, SourcePosition At) : IrStatement(At);
-internal sealed record IrCSharpMemberAssign(string Name, IrExpression Value, SourcePosition At) : IrStatement(At);
+internal sealed record IrCSharpMemberAssign(string Name, IrExpression Value, SourcePosition At, IrExpression? Receiver) : IrStatement(At);
 internal sealed record IrNativeFollowupStatement(IrNativeFollowupCall Value, SourcePosition At) : IrStatement(At);
 internal sealed record IrEnd(SourcePosition At) : IrStatement(At);
 internal sealed record IrIf(IrExpression Condition, IReadOnlyList<IrStatement> Then, IReadOnlyList<IrStatement> Else, SourcePosition At) : IrStatement(At);
@@ -102,8 +103,10 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
 
     private void CheckTag(string name, ValueType type, SourcePosition at)
     {
-        if (Primitive.Tagged(name) && Primitive.Type(name) != type)
-            throw Error(at, $"Type suffix for '{Primitive.Name(name)}' does not match its declared {type} type.");
+        if (!Primitive.Tagged(name)) return;
+        var tag = Primitive.Type(name);
+        if (tag.IsManaged) tag = bridge.BindType(tag.Name, at);
+        if (tag != type) throw Error(at, $"Type suffix for '{Primitive.Name(name)}' does not match its declared {type} type.");
     }
     private IrVariable Slot(string name, SourcePosition at)
     {
@@ -127,6 +130,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
 
     internal IrProgram Analyze(IReadOnlyList<Statement> statements)
     {
+        bridge = new CSharpBridge(statements, sourcePath, externals);
         bindingConstant = true;
         foreach (var declaration in statements.OfType<ConstantDeclaration>())
         {
@@ -184,7 +188,6 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
             functionDefaults.Add(Primitive.Name(function.Name), defaults);
         }
         bindingConstant = false;
-        bridge = new CSharpBridge(statements, sourcePath, externals);
         foreach (var declaration in statements.OfType<TypeDeclaration>())
         foreach (var field in declaration.Fields.Where(field => field.Initializer is not null))
         {
@@ -398,11 +401,11 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                     var deleted = delete.Value is null ? null : Bind(delete.Value);
                     var deletedType = deleted?.Type ?? RequireObjectType(delete.TypeName!, delete.Position);
                     if (deletedType == ValueType.Null) break; // Delete Null is an explicit no-op in the original runtime.
-                    if (!deletedType.IsObject) throw Error(delete.Position, "Delete requires a typed object reference.");
+                    if (!deletedType.IsObject || deletedType.IsManaged) throw Error(delete.Position, "Delete requires a typed object reference.");
                     output.Add(new IrDelete(deleted, deletedType, delete.Position)); break;
                 case Insert insert:
                     var inserted = Bind(insert.Value); var anchor = Bind(insert.Anchor);
-                    if (!inserted.Type.IsObject || inserted.Type == ValueType.Null || inserted.Type != anchor.Type) throw Error(insert.Position, "Insert requires objects of the same Type.");
+                    if (!inserted.Type.IsObject || inserted.Type.IsManaged || inserted.Type == ValueType.Null || inserted.Type != anchor.Type) throw Error(insert.Position, "Insert requires objects of the same Type.");
                     output.Add(new IrInsert(inserted, anchor, insert.Before, Location(insert.Position), insert.Position)); break;
                 case ForEach loop:
                     var eachTarget = Bind(loop.Target); var eachType = RequireObjectType(loop.TypeName, loop.Position);
@@ -457,7 +460,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                     break;
                 case CSharp { IsModule: false } code: output.Add(new IrCSharp(code.Code, code.Position)); break;
                 case CallStatement call: output.Add(new IrCallStatement((IrCall)Bind(call.Value, allowVoid: true), call.Position)); break;
-                case CSharpMemberAssignment assign: output.Add(bridge.BindMemberWrite(assign, Bind(assign.Value))); break;
+                case CSharpMemberAssignment assign: output.Add(bridge.BindMemberWrite(assign, Bind(assign.Value), assign.Target.Receiver is { } receiver ? Bind(receiver) : null)); break;
                 case End end: output.Add(new IrEnd(end.Position)); break;
                 case If conditional:
                     var condition = Condition(conditional.Condition);
@@ -656,6 +659,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
         if (value.Type.IsVector || type.IsVector) throw Error(at ?? new(1, 1), "Fixed vectors cannot be copied or passed as scalar values.");
         if (value.Type == type) return value;
         if (value.Type == ValueType.Null && type.IsObject) return new IrObjectOperation("null", type, null, "");
+        if (type.IsManaged && value.Type.IsObject && bridge.HasReferenceConversion(value.Type, type)) return new IrConvert(value, type);
         if (value.Type.IsObject || type.IsObject) throw Error(at ?? new(1, 1), $"Cannot convert {value.Type} to {type}.");
         return new IrConvert(value, type);
     }
@@ -672,12 +676,12 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
     private ValueType DeclaredType(string name, SourcePosition at)
     {
         var type = Primitive.Type(name);
-        return type.IsObject ? RequireObjectType(type.Name, at) : type;
+        return type.IsManaged ? bridge.BindType(type.Name, at) : type.IsObject ? RequireObjectType(type.Name, at) : type;
     }
     private IrField BindField(FieldAccess access)
     {
         var owner = Bind(access.Owner);
-        if (!owner.Type.IsObject || !objectTypes.TryGetValue(owner.Type.Name, out var type) || !type.Fields.TryGetValue(Primitive.Name(access.Name), out var field))
+        if (!owner.Type.IsObject || owner.Type.IsManaged || !objectTypes.TryGetValue(owner.Type.Name, out var type) || !type.Fields.TryGetValue(Primitive.Name(access.Name), out var field))
             throw Error(access.Position, $"Unknown field '{access.Name}' on {owner.Type}.");
         CheckTag(access.Name, field.IsVector ? field.ElementType : field, access.Position);
         return new(owner, Primitive.Name(access.Name), field, Location(access.Position));
@@ -709,7 +713,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                     var value = Bind(operation.Value!);
                     if (operation.Operation == "handle")
                     {
-                        if (!value.Type.IsObject || value.Type.IsVector) throw Error(operation.Position, "Handle requires an object reference.");
+                        if (!value.Type.IsObject || value.Type.IsManaged || value.Type.IsVector) throw Error(operation.Position, "Handle requires an object reference.");
                         return value.Type == ValueType.Null ? new IrInteger(0)
                             : new IrObjectOperation("handle", ValueType.Integer, value, Location(operation.Position));
                     }
@@ -718,7 +722,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                 }
                 var objectValue = operation.Value is null ? null : Bind(operation.Value);
                 var objectType = operation.TypeName is null ? objectValue!.Type : RequireObjectType(operation.TypeName, operation.Position);
-                if (!objectType.IsObject || objectType == ValueType.Null) throw Error(operation.Position, "Object operation requires a typed reference.");
+                if (!objectType.IsObject || objectType.IsManaged || objectType == ValueType.Null) throw Error(operation.Position, "Object operation requires a typed reference.");
                 return new IrObjectOperation(operation.Operation, objectType, objectValue, Location(operation.Position));
             case Variable variable:
                 var key = Primitive.Name(variable.Name);
@@ -730,15 +734,20 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                 if (bindingConstant) throw Error(variable.Position, "Const initializer must use previously declared constants.");
                 return Slot(variable.Name, variable.Position);
             case ArrayAccess access: return BindArray(access);
+            case CSharpCast cast:
+                if (bindingConstant) throw Error(cast.Position, "Const initializer cannot use C# casts.");
+                return bridge.BindCast(cast, Bind(cast.Value));
             case CSharpMemberAccess member:
                 if (bindingConstant) throw Error(member.Position, "Const initializer cannot access C# members.");
-                return bridge.BindMemberRead(member);
+                return bridge.BindMemberRead(member, member.Receiver is { } receiver ? Bind(receiver) : null);
             case Call call:
                 var arguments = call.Arguments.Select(argument => Bind(argument)).ToArray();
                 if (call.IsCSharp)
                 {
                     if (bindingConstant) throw Error(call.Position, "Const initializer cannot call C# methods.");
-                    return bridge.Bind(call, arguments);
+                    return call.IsConstructor || call.Receiver is not null
+                        ? bridge.BindInstanceCall(call, arguments, call.Receiver is { } owner ? Bind(owner) : null)
+                        : bridge.Bind(call, arguments);
                 }
                 if (call.Name is "int" or "float" or "str")
                 {
@@ -776,10 +785,12 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                 if (left.Type.IsVector || right.Type.IsVector) throw Error(binary.Position, "Operators require a fixed-vector element, not the vector itself.");
                 if (left.Type.IsObject || right.Type.IsObject)
                 {
-                    if (binary.Operator is not TokenKind.Equal and not TokenKind.NotEqual || !left.Type.IsObject || !right.Type.IsObject || left.Type != right.Type && left.Type != ValueType.Null && right.Type != ValueType.Null)
+                    if (binary.Operator is not TokenKind.Equal and not TokenKind.NotEqual || !left.Type.IsObject || !right.Type.IsObject || left.Type != right.Type && left.Type != ValueType.Null && right.Type != ValueType.Null
+                        && !(left.Type.IsManaged && right.Type.IsManaged && (bridge.HasReferenceConversion(left.Type, right.Type) || bridge.HasReferenceConversion(right.Type, left.Type))))
                         throw Error(binary.Position, "Object references support equality only with the same Type or Null.");
                     if (left.Type == ValueType.Null && right.Type == ValueType.Null) return new IrInteger(binary.Operator == TokenKind.Equal ? 1 : 0);
-                    var common = left.Type == ValueType.Null ? right.Type : left.Type;
+                    var common = left.Type == ValueType.Null || left.Type.IsManaged && right.Type.IsManaged && bridge.HasReferenceConversion(left.Type, right.Type)
+                        ? right.Type : left.Type;
                     return new IrBinary(Convert(left, common), binary.Operator, Convert(right, common));
                 }
                 var type = left.Type == ValueType.String || right.Type == ValueType.String ? ValueType.String

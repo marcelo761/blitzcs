@@ -1,0 +1,163 @@
+{
+  "name": "BlitzCS",
+  "scopeName": "source.blitzcs",
+  "patterns": [
+    {
+      "include": "#csharp-inline-block"
+    },
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#string"
+    },
+    {
+      "include": "#interop"
+    },
+    {
+      "include": "#number"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#fmod-api"
+    },
+    {
+      "include": "#sigils"
+    }
+  ],
+  "repository": {
+    "csharp-inline-block": {
+      "begin": "(<\\?cs\\b)(?:\\s+module(?=\\s|$))?",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.section.embedded.begin.blitzcs"
+        }
+      },
+      "end": "(\\?>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.section.embedded.end.blitzcs"
+        }
+      },
+      "contentName": "meta.embedded.block.csharp source.cs",
+      "patterns": [
+        {
+          "include": "source.cs"
+        }
+      ]
+    },
+    "comment": {
+      "name": "comment.line.semicolon.blitzcs",
+      "match": ";.*$"
+    },
+    "string": {
+      "name": "string.quoted.double.blitzcs",
+      "begin": "\"",
+      "end": "\"|$"
+    },
+    "interop": {
+      "patterns": [
+        {
+          "match": "(?i)\\b(cs::)\\s*(new)\\s+([A-Za-z_][A-Za-z0-9_.]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.bridge.blitzcs"
+            },
+            "2": {
+              "name": "keyword.declaration.blitzcs"
+            },
+            "3": {
+              "name": "entity.name.type.interop.blitzcs"
+            }
+          }
+        },
+        {
+          "match": "(?i)\\b(cs::)(cast)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.bridge.blitzcs"
+            },
+            "2": {
+              "name": "keyword.operator.cast.blitzcs"
+            }
+          }
+        },
+        {
+          "match": "(?i)\\b(cs::)\\s*(\\()\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*(\\))\\s*(\\.)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.bridge.blitzcs"
+            },
+            "3": {
+              "name": "variable.other.bridge.blitzcs"
+            },
+            "6": {
+              "name": "entity.name.function.interop.blitzcs"
+            }
+          }
+        },
+        {
+          "match": "(?i)\\b(cs::)\\s*([A-Za-z_][A-Za-z0-9_.]*)?",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.bridge.blitzcs"
+            },
+            "2": {
+              "name": "entity.name.type.interop.blitzcs"
+            }
+          }
+        },
+        {
+          "name": "variable.other.bridge.blitzcs",
+          "match": "\\bBB\\.(Types|Arrays)\\.[A-Za-z_][A-Za-z0-9_]*|\\bBB\\.[A-Za-z_][A-Za-z0-9_]*"
+        }
+      ]
+    },
+    "number": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.blitzcs",
+          "match": "\\$[0-9A-Fa-f]+"
+        },
+        {
+          "name": "constant.numeric.binary.blitzcs",
+          "match": "%[01]+"
+        },
+        {
+          "name": "constant.numeric.float.blitzcs",
+          "match": "\\b[0-9]+\\.[0-9]+([eE][+-]?[0-9]+)?\\b"
+        },
+        {
+          "name": "constant.numeric.integer.blitzcs",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.blitzcs",
+          "match": "(?i)\\b(If|Then|ElseIf|Else|EndIf|For|To|Step|Each|In|Next|While|Wend|Repeat|Until|Forever|Select|Case|Default|Exit|Return|Goto|Gosub|End|Stop|Include|Data|Read|Restore)\\b"
+        },
+        {
+          "name": "keyword.declaration.blitzcs",
+          "match": "(?i)\\b(Function|Local|Global|Const|Dim|Type|Field|New|Delete|Insert|Before|After|First|Last|Handle|Object|Null|True|False|Pi)\\b"
+        },
+        {
+          "name": "keyword.operator.word.blitzcs",
+          "match": "(?i)\\b(And|Or|Xor|Not|Mod|Shl|Shr|Sar)\\b"
+        }
+      ]
+    },
+    "fmod-api": {
+      "name": "support.function.fmod.blitzcs",
+      "match": "(?i)\\b(FSOUND|FMUSIC)_[A-Za-z0-9_]+\\b"
+    },
+    "sigils": {
+      "name": "storage.type.sigil.blitzcs",
+      "match": "(?<=[A-Za-z0-9_])[%#$]"
+    }
+  }
+}

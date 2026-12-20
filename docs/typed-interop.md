@@ -38,6 +38,28 @@ equivalência diferencial executável.
   cultura .NET corrente. Não se usa `ToString()` cultural como tradução legada.
 - String lida pelo BASIC normaliza `null` fornecido por C# para vazia.
 
+## Blocos C# embutidos
+
+Use `<?cs ... ?>` para executar C# no ponto do programa BASIC e para declarar
+tipos e namespaces. Cada bloco pode combinar os dois.
+
+```blitzbasic
+<?cs
+Console.WriteLine(Mensagens.Ola());
+public static class Mensagens
+{
+    public static string Ola() => "Hello World";
+}
+?>
+Print CS::Mensagens.Ola()
+```
+
+O Roslyn classifica as instruções executáveis e as declarações. As instruções
+seguem o fluxo do BASIC, inclusive dentro de funções e laços. Declarações de
+tipos, namespaces e diretivas `using` aparecem em blocos no nível principal.
+`System` está disponível por padrão. A abertura antiga `<?cs module` é
+aceita como equivalente a `<?cs`.
+
 ## Ponte e resolução estática
 
 `Global fraction#=1.5` produz `BB.fraction` de tipo `float`; `Global message$`
@@ -51,31 +73,77 @@ atribuições, parâmetros e retornos controlados pelo compilador BASIC. Não se
 reescrevem as operações do próprio código C# embutido.
 
 `CS::Namespace.Type.Method(...)` resolve símbolos em uma compilação de análise
-com os módulos C# e assinaturas tipadas de `BB`. Os módulos não são executados.
+com as declarações C# e as assinaturas tipadas de `BB`.
 Usa-se o modelo semântico [GetSymbolInfo](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.csharp.csharpextensions.getsymbolinfo?view=roslyn-dotnet-5.0.0)
 e o grupo de métodos Roslyn. Na emissão final, são chamadas diretas.
 
 Só participam assinaturas acessíveis, estáticas, não genéricas, de aridade fixa,
-com parâmetros Integer/Float/String. Correspondência exata é preferida;
-Integer→Float é a única promoção implícita em `CS::`. Outras conversões exigem
-`Int`, `Float` ou `Str` antes da chamada. As conversões escolhidas são emitidas
-explicitamente, evitando nova seleção de uma assinatura diferente pelo C#.
+com parâmetros Integer/Float/String ou referências compatíveis. Correspondência
+exata é preferida. Integer→Float é a única promoção numérica implícita nesse
+formato. Use `Int`, `Float` ou `Str` para outras conversões BASIC. A ponte emite
+explicitamente as conversões escolhidas.
 Alternativas sem uma melhor opção geram diagnóstico de ambiguidade.
 
-Retornos são Integer/Float/String. O alargamento seguro de `byte`, `sbyte`,
+Retornos podem ser Integer, Float, String ou referências compatíveis.
+O alargamento seguro de `byte`, `sbyte`,
 `short`, `ushort` e `char` para Integer permanece disponível da ponte anterior.
 Assinaturas .NET não suportadas não ocultam alternativas primitivas válidas.
 Métodos ausentes, tipos inválidos e ambiguidades apontam para o `.bb`;
 erros nos corpos C# usam `#line` na compilação final.
 
 Campos estáticos, constantes (`const`) e propriedades estáticas acessíveis em
-`<?cs module ?>` também podem ser lidos como `CS::Namespace.Type.Member` (sem
+`<?cs ?>` também podem ser lidos como `CS::Namespace.Type.Member` (sem
 parênteses) e gravados como `CS::Namespace.Type.Member = valor`. Aplicam-se as
 mesmas regras de tipagem da ponte (`int`, `float`, `string` com normalização
 `null`→`""` na leitura, `BB.Types.*`, promoção Integer→Float e alargamento seguro
-de `byte`/`sbyte`/`short`/`ushort`/`char` na leitura). Membros de instância,
-`const`/`readonly`/`init` na escrita e propriedades sem getter/setter acessível
+de `byte`/`sbyte`/`short`/`ushort`/`char` na leitura). Escritas em
+`const`, `readonly` ou `init` e acessos sem getter ou setter acessível
 geram diagnóstico em tempo de compilação.
+
+## Instâncias C#
+
+Use o sufixo `.CS::Tipo` para declarar uma referência em BASIC e
+`CS::New Tipo(...)` para chamar um construtor. Com `CS::(expressão).Membro`,
+você pode ler ou atribuir campos e propriedades e chamar métodos na instância.
+Também é possível encadear membros depois de uma chamada, como em
+`CS::Game.Fabrica.Criar().Agir()`. Nomes de tipos e membros C# diferenciam
+maiúsculas de minúsculas.
+
+```blitzbasic
+<?cs
+namespace Game
+{
+    public interface IAtor { string Agir(); }
+    public abstract class Ator : IAtor
+    {
+        public string Nome { get; set; } = "";
+        public abstract string Agir();
+    }
+    public sealed class Jogador(int energia) : Ator
+    {
+        public int Energia { get; } = energia;
+        public override string Agir() => $"{Nome}: {Energia}";
+    }
+}
+?>
+Local ator.CS::Game.Ator = CS::New Game.Jogador(40)
+Local acao.CS::Game.IAtor = ator
+CS::(ator).Nome = "Ana"
+Print CS::(acao).Agir()
+Print CS::Cast(Game.Jogador, ator).Energia
+```
+
+A atribuição preserva a instância e aceita conversões implícitas de referência,
+como classe derivada para base ou classe para interface. O despacho virtual
+segue o CLR. `CS::Cast(Tipo, expressão)` aplica um cast de referência C#,
+incluindo a verificação em execução. `Null` pode ser atribuído à referência.
+A igualdade BASIC entre referências compatíveis compara identidade.
+
+Construtores e métodos de instância usam a resolução de sobrecarga do Roslyn,
+incluindo inferência genérica, parâmetros opcionais e `params`. Tipos fechados
+como `System.Collections.Generic.List<Game.Ator>` podem ser usados em
+declarações e construções. Uma referência C# pode ser passada de BASIC para
+C# e retornada ao BASIC.
 
 ## Objetos e arrays
 
@@ -109,7 +177,7 @@ Type Player
   Field name$
   Field score%
 End Type
-<?cs module
+<?cs
 public static class Game
 {
     public static BB.Types.player Spawn(string name, int score)
@@ -157,8 +225,11 @@ O exemplo troca os três tipos nos dois sentidos e altera as três globais em C#
   `4 / Int("none")` produz diagnóstico de divisão por zero na compilação. Isso
   corrige a limitação registrada na primeira entrega tipada; fronteiras x87/CRT
   ainda aguardam comparação executável.
-- Não há `ref`, `out`, `params`, genéricos, opcionais, retorno `double` ou
-  importação configurável de assemblies externos em `CS::`.
+- Chamadas estáticas em `CS::Tipo.Método(...)` usam o contrato de aridade fixa
+  da ponte. Argumentos `ref`/`out`, indexadores, eventos, listas explícitas de
+  argumentos genéricos e tipos de valor como `double` ficam no código C#
+  embutido. Métodos C# podem receber as mesmas instâncias do BASIC para
+  usar esses recursos.
 - Estruturas de controle e arrays primitivos são tratados no contrato de
   [linguagem legada](legacy-language.md). API completa de strings, renderização e
   shutdown legado completo continuam fora do subconjunto.
