@@ -11,12 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Single product version source in `Directory.Build.props` (`<VersionPrefix>0.1.0</VersionPrefix>`) shared across .NET assemblies, the `BlitzCS.Tool` NuGet package, the VS Code extension, and release artifacts.
 - `blitzcs --version` command printing the compiled product version and exiting with code `0`.
 - `scripts/check-version.ps1` to validate version consistency between `Directory.Build.props`, `tools/VSCodeExtension/package.json`, and optional release tags.
-- `scripts/release.ps1` and `.github/workflows/release.yml` for reproducible Windows release artifacts (`win-x64` and `win-x86` CLI archives, `.vsix`, CycloneDX 1.5 SBOM, SHA-256 checksums, and winget manifest templates) and draft GitHub Releases on `v*` tags.
+- `scripts/release.ps1` and `.github/workflows/release.yml` for reproducible Windows release artifacts (self-contained `win-x64` CLI archive with bundled Win32/Win64 SDK-free toolchain, `.vsix` bundling Direct3D 11 and Vulkan 1.3 runtimes, CycloneDX 1.5 SBOM, SHA-256 checksums, and winget manifest templates) and draft GitHub Releases on `v*` tags.
+- `scripts/build-vulkan-windows.ps1` to fetch pinned SDL3/SDL3_ttf VC development packages, compile `blitzvk.dll`, and stage the Windows Vulkan native bundle for the `.vsix` and validation matrix.
 - `scripts/generate-sbom.ps1` generating CycloneDX 1.5 JSON software bills of materials from resolved NuGet assets and pinned native dependencies.
 - `scripts/sign-artifacts.ps1` for optional Authenticode signing and verification of PE binaries (`.exe`/`.dll`) from environment/secret certificates, skipping cleanly with a warning when unset.
 - `scripts/install.ps1` and `scripts/uninstall.ps1` for portable Windows installation with optional user `PATH` management and an ownership marker (`blitzcs-install.json`).
 - `scripts/generate-winget-manifest.ps1` producing winget 1.6.0 manifest files from the built portable archive and its SHA-256 hash.
-- `scripts/validate-windows.ps1` for running the full non-BCSBRE Windows test matrix with TRX parsing and structured JSON/Markdown reporting.
+- `scripts/validate-windows.ps1` for running the full non-BCSBRE Windows test matrix with automatic native prerequisite checks/installation, TRX parsing, nonzero failure exit across all PowerShell invocation modes, and structured JSON/Markdown reporting.
 - `.github/workflows/gpu.yml` for opt-in self-hosted Windows GPU runner CI (`[self-hosted, windows, gpu]`, gated by `BLITZCS_GPU_CI_ENABLED`).
 - `tools/VSCodeExtension/package.ps1` version check against `Directory.Build.props` and optional `-SignScript` / signing hook before packaging the `.vsix`.
 
