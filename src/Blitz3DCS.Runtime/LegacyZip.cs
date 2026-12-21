@@ -16,6 +16,9 @@ public static partial class LegacyZip
     private static readonly Encoding LegacyEncoding = CodePagesEncodingProvider.Instance.GetEncoding(1252,
         EncoderFallback.ReplacementFallback, DecoderFallback.ReplacementFallback)!;
 
+    internal static int OpenArchiveCountForTesting { get { lock (Gate) return Archives.Count; } }
+    internal static int OpenWriterCountForTesting { get { lock (Gate) return Writers.Count; } }
+
     private sealed class ArchiveState(string path, FileStream file, ZipArchive archive)
     {
         public string Path { get; } = path;

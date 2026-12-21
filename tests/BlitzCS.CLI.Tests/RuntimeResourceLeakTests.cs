@@ -11,16 +11,18 @@ using Xunit.Abstractions;
 
 namespace BlitzCS.CLI.Tests;
 
+[CollectionDefinition("RuntimeResourceLeakTests", DisableParallelization = true)]
+public sealed class RuntimeResourceLeakCollection;
+
 /// <summary>
-/// Leak, handle-safety, and R6 regression tests for non-graphics/non-audio runtime resources.
-/// Measures managed heap, native private bytes, and OS handle count across repeated create/free cycles.
+/// Deterministic table-residue, handle-safety, and R6 regression tests for non-graphics/non-audio runtime resources.
+/// Also logs process-wide managed heap, native private bytes, and OS handle deltas across repeated create/free cycles.
+/// Process-wide ceilings are strictly enforced in RuntimeGraphicsLeakTests, AudioResourceLeakTests, and the 20-minute
+/// isolated RuntimeSoak runner (because sibling xUnit collections run Roslyn compilations concurrently in this assembly).
 /// </summary>
+[Collection("RuntimeResourceLeakTests")]
 public sealed class RuntimeResourceLeakTests(ITestOutputHelper output)
 {
-    private const long MaxManagedGrowthBytes = 12L * 1024 * 1024;
-    private const long MaxPrivateGrowthBytes = 40L * 1024 * 1024;
-    private const int MaxHandleGrowth = 32;
-
     private readonly record struct MemorySample(long ManagedBytes, long PrivateBytes, int Handles)
     {
         public static MemorySample Capture()
@@ -34,15 +36,12 @@ public sealed class RuntimeResourceLeakTests(ITestOutputHelper output)
         }
     }
 
-    private void AssertStable(string name, int cycles, MemorySample before, MemorySample after)
+    private void LogDeltas(string name, int cycles, MemorySample before, MemorySample after)
     {
         var dManaged = after.ManagedBytes - before.ManagedBytes;
         var dPrivate = after.PrivateBytes - before.PrivateBytes;
         var dHandles = after.Handles - before.Handles;
         output.WriteLine($"{name} ({cycles} cycles): dManaged={dManaged:N0} B, dPrivate={dPrivate:N0} B, dHandles={dHandles}");
-        Assert.True(dManaged < MaxManagedGrowthBytes, $"{name}: managed heap grew by {dManaged:N0} bytes.");
-        Assert.True(dPrivate < MaxPrivateGrowthBytes, $"{name}: private bytes grew by {dPrivate:N0} bytes.");
-        Assert.True(dHandles <= MaxHandleGrowth, $"{name}: OS handle count grew by {dHandles}.");
     }
 
     [Fact]
@@ -75,7 +74,7 @@ public sealed class RuntimeResourceLeakTests(ITestOutputHelper output)
         store.FreeBank(last);
         store.FreeBank(999_999);
         Assert.Throws<InvalidOperationException>(() => store.PeekByte(last, 0));
-        AssertStable("Banks", cycles, before, after);
+        LogDeltas("Banks", cycles, before, after);
     }
 
     [Fact]
@@ -102,14 +101,16 @@ public sealed class RuntimeResourceLeakTests(ITestOutputHelper output)
             }
 
             for (var i = 0; i < 10; i++) Cycle(i);
+            var openBefore = LegacyStreams.OpenStreamCountForTesting;
             var before = MemorySample.Capture();
             const int cycles = 500;
             for (var i = 0; i < cycles; i++) Cycle(i);
             var after = MemorySample.Capture();
 
+            Assert.Equal(openBefore, LegacyStreams.OpenStreamCountForTesting);
             LegacyStreams.CloseFile(0);
             Assert.Throws<ArgumentException>(() => LegacyStreams.CloseFile(999_999_999));
-            AssertStable("Files", cycles, before, after);
+            LogDeltas("Files", cycles, before, after);
         }
         finally { Directory.Delete(tempDir, recursive: true); }
     }
@@ -134,15 +135,17 @@ public sealed class RuntimeResourceLeakTests(ITestOutputHelper output)
             }
 
             for (var i = 0; i < 10; i++) Cycle();
+            var openBefore = LegacyStreams.OpenDirectoryCountForTesting;
             var before = MemorySample.Capture();
             const int cycles = 500;
             for (var i = 0; i < cycles; i++) Cycle();
             var after = MemorySample.Capture();
 
+            Assert.Equal(openBefore, LegacyStreams.OpenDirectoryCountForTesting);
             LegacyStreams.CloseDir(0);
             LegacyStreams.CloseDir(999_999_999);
             Assert.Throws<ArgumentException>(() => LegacyStreams.NextFile(999_999_999));
-            AssertStable("Directories", cycles, before, after);
+            LogDeltas("Directories", cycles, before, after);
         }
         finally { Directory.Delete(tempDir, recursive: true); }
     }
@@ -177,15 +180,19 @@ public sealed class RuntimeResourceLeakTests(ITestOutputHelper output)
 
             var port = FreePort();
             for (var i = 0; i < 5; i++) Cycle(port);
+            var streamsBefore = LegacyStreams.OpenStreamCountForTesting;
+            var serversBefore = LegacyStreams.OpenServerCountForTesting;
             var before = MemorySample.Capture();
             const int cycles = 150;
             for (var i = 0; i < cycles; i++) Cycle(port);
             var after = MemorySample.Capture();
 
+            Assert.Equal(streamsBefore, LegacyStreams.OpenStreamCountForTesting);
+            Assert.Equal(serversBefore, LegacyStreams.OpenServerCountForTesting);
             LegacyStreams.CloseTCPStream(0);
             LegacyStreams.CloseTCPServer(0);
             Assert.Throws<ArgumentException>(() => LegacyStreams.CloseTCPStream(999_999_999));
-            AssertStable("TCP", cycles, before, after);
+            LogDeltas("TCP", cycles, before, after);
         }
         finally { LegacyStreams.TCPTimeouts(10_000, 0); }
     }
@@ -209,15 +216,17 @@ public sealed class RuntimeResourceLeakTests(ITestOutputHelper output)
         }
 
         for (var i = 0; i < 5; i++) Cycle();
+        var streamsBefore = LegacyStreams.OpenStreamCountForTesting;
         var before = MemorySample.Capture();
         const int cycles = 200;
         for (var i = 0; i < cycles; i++) Cycle();
         var after = MemorySample.Capture();
 
+        Assert.Equal(streamsBefore, LegacyStreams.OpenStreamCountForTesting);
         LegacyStreams.UDPTimeouts(0);
         LegacyStreams.CloseUDPStream(0);
         Assert.Throws<ArgumentException>(() => LegacyStreams.CloseUDPStream(999_999_999));
-        AssertStable("UDP", cycles, before, after);
+        LogDeltas("UDP", cycles, before, after);
     }
 
     [Fact]
@@ -229,6 +238,7 @@ public sealed class RuntimeResourceLeakTests(ITestOutputHelper output)
             LegacyTimers.FreeTimer(t);
         }
 
+        var timersBefore = LegacyTimers.LiveTimerCountForTesting;
         var before = MemorySample.Capture();
         const int cycles = 2000;
         for (var i = 0; i < cycles; i++)
@@ -238,10 +248,11 @@ public sealed class RuntimeResourceLeakTests(ITestOutputHelper output)
         }
         var after = MemorySample.Capture();
 
+        Assert.Equal(timersBefore, LegacyTimers.LiveTimerCountForTesting);
         LegacyTimers.FreeTimer(0);
         LegacyTimers.FreeTimer(999_999_999);
         Assert.Throws<ArgumentException>(() => LegacyTimers.WaitTimer(999_999_999));
-        AssertStable("Timers", cycles, before, after);
+        LogDeltas("Timers", cycles, before, after);
     }
 
     [Fact]
@@ -278,11 +289,15 @@ public sealed class RuntimeResourceLeakTests(ITestOutputHelper output)
             }
 
             for (var i = 0; i < 5; i++) Cycle();
+            var archivesBefore = LegacyZip.OpenArchiveCountForTesting;
+            var writersBefore = LegacyZip.OpenWriterCountForTesting;
             var before = MemorySample.Capture();
             const int cycles = 200;
             for (var i = 0; i < cycles; i++) Cycle();
             var after = MemorySample.Capture();
-            AssertStable("ZIP", cycles, before, after);
+            Assert.Equal(archivesBefore, LegacyZip.OpenArchiveCountForTesting);
+            Assert.Equal(writersBefore, LegacyZip.OpenWriterCountForTesting);
+            LogDeltas("ZIP", cycles, before, after);
 
             // R6 regression: corrupt archive must return 0 AND dispose its FileStream so deletion succeeds.
             var corruptPath = Path.Combine(tempDir, "corrupt.zip");

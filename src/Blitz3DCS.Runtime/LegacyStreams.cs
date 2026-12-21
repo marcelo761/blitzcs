@@ -43,6 +43,9 @@ public static partial class LegacyStreams
         };
     }
 
+    internal static int OpenStreamCountForTesting { get { lock (Gate) return Files.Count; } }
+    internal static int OpenDirectoryCountForTesting { get { lock (Gate) return Directories.Count; } }
+
     public static int ReadFile(string path) => Open(path, FileMode.Open, FileAccess.Read);
     public static int WriteFile(string path) => Open(path, FileMode.Create, FileAccess.Write);
     public static int OpenFile(string path) => Open(path, FileMode.Open, FileAccess.ReadWrite);

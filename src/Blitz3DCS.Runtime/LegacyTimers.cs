@@ -16,6 +16,8 @@ public static class LegacyTimers
     /// <summary>Releases a timer handle. Zero, unknown, and already-freed handles are ignored.</summary>
     public static void FreeTimer(int timer) => DefaultTimers.FreeTimer(timer);
 
+    internal static int LiveTimerCountForTesting => DefaultTimers.LiveTimerCount;
+
     internal readonly record struct TickEvaluation(
         int ReadyTicks,
         long NextDeliveredTicks,

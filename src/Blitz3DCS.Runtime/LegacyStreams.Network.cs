@@ -10,6 +10,8 @@ public static partial class LegacyStreams
     private static int[] hostAddresses = [];
     private static int udpTimeout, acceptTimeout, readTimeout = 10_000;
 
+    internal static int OpenServerCountForTesting { get { lock (Gate) return Servers.Count; } }
+
     private static int Ip(IPAddress address) => BinaryPrimitives.ReadInt32BigEndian(address.GetAddressBytes());
 
     private static IPAddress Address(int ip)
