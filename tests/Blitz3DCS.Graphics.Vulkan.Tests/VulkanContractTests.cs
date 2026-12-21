@@ -133,6 +133,91 @@ public sealed class VulkanContractTests
     }
 
     [VulkanGpuFact]
+    public void Texture_ContentVersion_increments_on_content_writes()
+    {
+        VulkanTestHost.WithRenderer(64, 64, (r, _) =>
+        {
+            using var tex = r.CreateMutableTexture(8, 8);
+            Assert.Equal(0, tex.ContentVersion);
+
+            r.ClearTexture(tex, 1f, 0f, 0f, 1f, clearColor: false, clearDepth: false);
+            Assert.Equal(0, tex.ContentVersion);
+
+            r.ClearTexture(tex, 1f, 0f, 0f, 1f);
+            Assert.Equal(1, tex.ContentVersion);
+
+            r.UpdateTexturePixels(tex, 0, 0, 1, 1, [0, 255, 0, 255]);
+            Assert.Equal(2, tex.ContentVersion);
+
+            using var src = r.CreateTexture(8, 8, new byte[8 * 8 * 4]);
+            r.CopyTextureRegion(src, tex, 0, 0, 0, 0, 4, 4);
+            Assert.Equal(3, tex.ContentVersion);
+
+            r.DrawTextureRegions(src, [], destination: tex);
+            Assert.Equal(3, tex.ContentVersion);
+
+            r.DrawTextureRegion(src, 0, 0, 4, 4, 0, 0, 4, 4, destination: tex);
+            Assert.Equal(4, tex.ContentVersion);
+
+            r.SetSceneTarget(tex);
+            r.Clear(0f, 0f, 1f, clearColor: true, clearDepth: false);
+            Assert.Equal(5, tex.ContentVersion);
+
+            using var mesh = VulkanTestHost.MakeFullscreenQuad(r);
+            r.DrawMesh(mesh, Matrix4x4.Identity, [], lightingDrawState: new(1, 0));
+            Assert.Equal(6, tex.ContentVersion);
+            r.SetSceneTarget(null);
+        });
+    }
+
+    [VulkanGpuFact]
+    public void ApplyGammaRamp_is_noop_in_windowed_mode_and_exercises_gdi_ramp_in_fullscreen()
+    {
+        VulkanTestHost.WithRenderer(128, 96, (r, _) =>
+        {
+            var identity = new float[256];
+            for (var i = 0; i < 256; i++) identity[i] = i;
+
+            Assert.Throws<ArgumentException>(() => r.ApplyGammaRamp(identity[..128], identity, identity, false));
+            Assert.Equal(D3D11GammaApplyStatus.WindowedNoOp, r.ApplyGammaRamp(identity, identity, identity, isFullscreen: false));
+            Assert.Equal(D3D11GammaApplyStatus.WindowedNoOp, r.LastGammaStatus);
+
+            var fsStatus = r.ApplyGammaRamp(identity, identity, identity, isFullscreen: true);
+            Assert.Contains(fsStatus, new[]
+            {
+                D3D11GammaApplyStatus.Applied,
+                D3D11GammaApplyStatus.NotAvailable,
+                D3D11GammaApplyStatus.NoOutput,
+            });
+            r.ResetGammaRampIfApplied();
+        });
+    }
+
+    [Fact]
+    public void Win32GammaRamp_builder_clamps_and_scales_256_entries()
+    {
+        var red = new float[256];
+        var green = new float[256];
+        var blue = new float[256];
+        for (var i = 0; i < 256; i++)
+        {
+            red[i] = i;
+            green[i] = i == 0 ? -10f : i == 255 ? 300f : 127.5f;
+            blue[i] = float.NaN;
+        }
+        unsafe
+        {
+            var ramp = VulkanRenderer.BuildWin32GammaRamp(red, green, blue);
+            Assert.Equal((ushort)0, ramp.Red[0]);
+            Assert.Equal((ushort)32896, ramp.Red[128]);
+            Assert.Equal((ushort)65535, ramp.Red[255]);
+            Assert.Equal((ushort)0, ramp.Green[0]);
+            Assert.Equal((ushort)65535, ramp.Green[255]);
+            Assert.Equal((ushort)0, ramp.Blue[10]);
+        }
+    }
+
+    [VulkanGpuFact]
     public void Cross_thread_and_disposed_access_throw()
     {
         VulkanRenderer? captured = null;
