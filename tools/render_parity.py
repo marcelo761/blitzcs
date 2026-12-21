@@ -355,7 +355,8 @@ def main() -> int:
     parser.add_argument("--list", action="store_true", help="List matching scenes and exit.")
     parser.add_argument("--oracle-dir", type=Path, help="Read cached oracle BMPs (<stem>.bmp) from this directory.")
     parser.add_argument("--save-oracle", type=Path, help="Copy newly captured oracle BMPs into this directory.")
-    parser.add_argument("--diff-dir", type=Path, help="Save side-by-side diff BMPs for failing scenes.")
+    parser.add_argument("--actual-dir", type=Path, help="Save captured BlitzCS BMPs (<stem>.bmp) into this directory.")
+    parser.add_argument("--diff-dir", type=Path, help="Save BlitzCS and side-by-side diff BMPs for every scene.")
     parser.add_argument("--report", type=Path, help="Write JSON report to this path.")
     parser.add_argument("--keep-temp", action="store_true", help="Keep temporary work directory.")
     args = parser.parse_args()
@@ -382,6 +383,8 @@ def main() -> int:
 
     if args.save_oracle:
         args.save_oracle.mkdir(parents=True, exist_ok=True)
+    if args.actual_dir:
+        args.actual_dir.mkdir(parents=True, exist_ok=True)
     if args.diff_dir:
         args.diff_dir.mkdir(parents=True, exist_ok=True)
 
@@ -447,7 +450,11 @@ def main() -> int:
                     f"max={metrics.max_delta:3d} bad={metrics.bad_pixel_ratio*100:5.2f}%"
                     + ("" if passed else f"  ({reason})")
                 )
-                if not passed and args.diff_dir:
+                if args.actual_dir:
+                    shutil.copy2(actual_bmp, args.actual_dir / f"{scene.stem}.bmp")
+                elif args.diff_dir:
+                    shutil.copy2(actual_bmp, args.diff_dir / f"{scene.stem}_actual.bmp")
+                if args.diff_dir:
                     save_diff_bmp(oracle_img, actual_img, args.diff_dir / f"{scene.stem}_diff.bmp")
             except Exception as exc:
                 results.append(SceneResult(scene.stem, category, "error", str(exc), oracle_ms, blitzcs_ms))
