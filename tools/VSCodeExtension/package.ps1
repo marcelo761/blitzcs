@@ -581,7 +581,7 @@ try {
         if (Test-Path -LiteralPath $signScript -PathType Leaf) {
             Write-Host "Signing BlitzCS binaries inside staged VSIX..."
             $toSign = @(Get-ChildItem -LiteralPath $cliStageDir -Recurse -File | Where-Object {
-                ($_.Name -eq "BlitzCS.CLI.exe" -or $_.Name -like "BlitzCS*.dll" -or $_.Name -like "Blitz3DCS*.dll") -and
+                ($_.Name -eq "BlitzCS.CLI.exe" -or $_.Name -eq "blitzvk.dll" -or $_.Name -like "BlitzCS*.dll" -or $_.Name -like "Blitz3DCS*.dll") -and
                 ($_.FullName -notmatch '\\toolchain\\')
             } | Select-Object -ExpandProperty FullName)
             if ($toSign.Count -gt 0) {

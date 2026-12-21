@@ -56,15 +56,53 @@ jobs:
           }
           & scripts/check-version.ps1 @checkParams
 
-      - name: Install pinned SDL3 runtime (win-x64 and win-x86)
+      - name: Install pinned SDL3 runtime (win-x64 and win-x86 for Win32/Win64 game targets)
         run: python tools/install_sdl3.py
+
+      - name: Install LunarG Vulkan SDK
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          vulkan_query_version: 1.4.304.0
+          vulkan_components: Vulkan-Headers,shaderc
+
+      - name: Restore runtime/host/crossgen2 packs for SDK-free Win32/Win64 bundling
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet restore src/BlitzCS.CLI -r win-x64 --nologo
+          dotnet restore src/BlitzCS.CLI -r win-x86 --nologo
+          $rtVersion = (dotnet --list-runtimes | Where-Object { $_ -like 'Microsoft.NETCore.App 10.*' } | Select-Object -Last 1) -replace '.*Microsoft\.NETCore\.App\s+([0-9.]+)\s+.*', '$1'
+          if ($rtVersion) {
+            $tmpProj = Join-Path $env:RUNNER_TEMP 'restore-packs.csproj'
+            @"
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="Microsoft.NETCore.App.Runtime.win-x64" Version="$rtVersion" />
+              <PackageReference Include="Microsoft.NETCore.App.Runtime.win-x86" Version="$rtVersion" />
+              <PackageReference Include="Microsoft.NETCore.App.Host.win-x64" Version="$rtVersion" />
+              <PackageReference Include="Microsoft.NETCore.App.Host.win-x86" Version="$rtVersion" />
+              <PackageReference Include="Microsoft.NETCore.App.Crossgen2.win-x64" Version="$rtVersion" />
+            </ItemGroup>
+          </Project>
+          "@ | Set-Content -LiteralPath $tmpProj -Encoding UTF8
+            dotnet restore $tmpProj --nologo
+          }
+
+      - name: Build Windows Vulkan native bundle
+        shell: pwsh
+        run: scripts/build-vulkan-windows.ps1 -OutDir artifacts/native/vulkan -NativeDir artifacts/native
 
       - name: Run managed validation tests
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           dotnet test tests/BlitzCS.Compiler.Tests -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet test tests/BlitzCS.CLI.Tests -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --test tools/VSCodeExtension/test/commandArgs.test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build release artifacts
         shell: pwsh
@@ -73,10 +111,12 @@ jobs:
           BLITZCS_SIGN_PFX_PASSWORD: ${{ secrets.BLITZCS_SIGN_PFX_PASSWORD }}
           BLITZCS_SIGN_TIMESTAMP_URL: ${{ secrets.BLITZCS_SIGN_TIMESTAMP_URL }}
         run: |
+          $ErrorActionPreference = 'Stop'
           $releaseParams = @{
             SkipTests = $true
             OutDir = 'artifacts/release'
             NativeDir = 'artifacts/native'
+            VulkanNative = 'artifacts/native/vulkan'
           }
           if ('${{ steps.meta.outputs.tag }}') {
             $releaseParams['Tag'] = '${{ steps.meta.outputs.tag }}'
