@@ -16,6 +16,9 @@ public static partial class LegacyZip
     private static readonly Encoding LegacyEncoding = CodePagesEncodingProvider.Instance.GetEncoding(1252,
         EncoderFallback.ReplacementFallback, DecoderFallback.ReplacementFallback)!;
 
+    internal static int OpenArchiveCountForTesting { get { lock (Gate) return Archives.Count; } }
+    internal static int OpenWriterCountForTesting { get { lock (Gate) return Writers.Count; } }
+
     private sealed class ArchiveState(string path, FileStream file, ZipArchive archive)
     {
         public string Path { get; } = path;
@@ -30,21 +33,33 @@ public static partial class LegacyZip
     /// <summary>Opens an existing ZIP archive; returns zero when it cannot be opened.</summary>
     public static int ZlibWapi_UnzOpen(string filePath)
     {
+        FileStream? file = null;
+        ZipArchive? archive = null;
         try
         {
             var resolved = LegacyFiles.Resolve(filePath, false);
             if (resolved is null || !File.Exists(resolved)) return 0;
-            var file = new FileStream(resolved, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
+            file = new FileStream(resolved, FileMode.Open, FileAccess.Read, FileShare.Read);
+            archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
             lock (Gate)
             {
+                if (_nextHandle <= 0 || _nextHandle == int.MaxValue)
+                {
+                    archive.Dispose();
+                    file.Dispose();
+                    return 0;
+                }
                 var handle = _nextHandle++;
-                if (handle <= 0) { archive.Dispose(); file.Dispose(); return 0; }
                 Archives.Add(handle, new ArchiveState(resolved, file, archive));
                 return handle;
             }
         }
-        catch (Exception e) when (IsZipFailure(e)) { return 0; }
+        catch (Exception e) when (IsZipFailure(e))
+        {
+            archive?.Dispose();
+            file?.Dispose();
+            return 0;
+        }
     }
 
     public static int ZlibWapi_UnzClose(int zipHandle)
@@ -212,16 +227,13 @@ public static partial class LegacyZip
 
     private static byte[] ReadArchiveComment(ArchiveState state)
     {
-        // ZipArchive does not expose the EOCD comment, so read it from the archive directory.
-        var bytes = File.ReadAllBytes(state.Path);
-        var start = Math.Max(0, bytes.Length - 22 - ushort.MaxValue);
-        for (var i = bytes.Length - 22; i >= start; i--)
-        {
-            if (i < 0 || BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(i, 4)) != 0x06054b50) continue;
-            var length = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(i + 20, 2));
-            return bytes.AsSpan(i + 22, Math.Min(length, bytes.Length - i - 22)).ToArray();
-        }
-        return [];
+        // ZipArchive does not expose the EOCD comment, so read only the archive tail.
+        var (tail, tailOffset) = ReadEocdTail(state.File);
+        var eocd = FindEocd(tail);
+        if (eocd < 0) return [];
+        var length = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(eocd + 20, 2));
+        var available = tail.Length - eocd - 22;
+        return tail.AsSpan(eocd + 22, Math.Min(length, available)).ToArray();
     }
 
     private static uint GetCrc(ArchiveState state, ZipArchiveEntry entry)
@@ -243,27 +255,67 @@ public static partial class LegacyZip
     private static int[] GetCompressionMethod(ArchiveState state)
     {
         if (state.Methods is not null) return state.Methods;
-        var bytes = File.ReadAllBytes(state.Path);
-        var start = Math.Max(0, bytes.Length - 22 - ushort.MaxValue);
-        var eocd = -1;
-        for (var i = bytes.Length - 22; i >= start; i--)
-            if (i >= 0 && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(i, 4)) == 0x06054b50) { eocd = i; break; }
+        state.Methods = ReadCompressionMethods(state.File, expectedCount: null);
+        return state.Methods;
+    }
+
+    internal static (byte[] Tail, long TailOffset) ReadEocdTail(Stream stream)
+    {
+        var length = stream.Length;
+        if (length < 22) return ([], 0);
+        var tailSize = (int)Math.Min(length, 22L + ushort.MaxValue);
+        var tailOffset = length - tailSize;
+        var tail = new byte[tailSize];
+        var previous = stream.Position;
+        try
+        {
+            stream.Position = tailOffset;
+            stream.ReadExactly(tail);
+        }
+        finally { stream.Position = previous; }
+        return (tail, tailOffset);
+    }
+
+    internal static int FindEocd(byte[] tail)
+    {
+        for (var i = tail.Length - 22; i >= 0; i--)
+            if (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(i, 4)) == 0x06054b50)
+                return i;
+        return -1;
+    }
+
+    internal static int[] ReadCompressionMethods(Stream stream, int? expectedCount)
+    {
+        var (tail, tailOffset) = ReadEocdTail(stream);
+        var eocd = FindEocd(tail);
         if (eocd < 0) throw new InvalidDataException("ZIP end record is missing.");
-        var count = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(eocd + 10, 2));
-        var offset = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(eocd + 16, 4));
+        var count = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(eocd + 10, 2));
+        if (expectedCount is { } expected && count != expected)
+            throw new InvalidDataException("ZIP entry count disagrees with its central directory.");
+        var cdOffset = (long)BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(eocd + 16, 4));
+        var cdLength = (long)BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(eocd + 12, 4));
+        if (cdOffset < 0 || cdLength < 0 || cdOffset + cdLength > stream.Length || cdLength > Array.MaxLength)
+            throw new InvalidDataException("ZIP central directory is malformed.");
+        var cd = new byte[cdLength];
+        var previous = stream.Position;
+        try
+        {
+            stream.Position = cdOffset;
+            stream.ReadExactly(cd);
+        }
+        finally { stream.Position = previous; }
         var methods = new int[count];
-        var cursor = checked((int)offset);
+        var cursor = 0;
         for (var i = 0; i < count; i++)
         {
-            if (cursor < 0 || cursor + 46 > bytes.Length || BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(cursor, 4)) != 0x02014b50)
+            if (cursor < 0 || cursor + 46 > cd.Length || BinaryPrimitives.ReadUInt32LittleEndian(cd.AsSpan(cursor, 4)) != 0x02014b50)
                 throw new InvalidDataException("ZIP central directory is malformed.");
-            methods[i] = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor + 10, 2));
-            var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor + 28, 2));
-            var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor + 30, 2));
-            var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor + 32, 2));
+            methods[i] = BinaryPrimitives.ReadUInt16LittleEndian(cd.AsSpan(cursor + 10, 2));
+            var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(cd.AsSpan(cursor + 28, 2));
+            var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(cd.AsSpan(cursor + 30, 2));
+            var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(cd.AsSpan(cursor + 32, 2));
             cursor = checked(cursor + 46 + nameLength + extraLength + commentLength);
         }
-        state.Methods = methods;
         return methods;
     }
 

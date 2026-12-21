@@ -40,6 +40,15 @@ public static partial class LegacyBanks
     public static TResult WithBytes<TResult>(int bank, int offset, int count, NativeBufferOperation<TResult> operation) =>
         Store.WithBytes(bank, offset, count, operation);
 
+    internal static int TransferLength(int bank, int offset, int requested) =>
+        Store.TransferLength(bank, offset, requested);
+
+    internal static byte[] ReadRange(int bank, int offset, int requested) =>
+        Store.ReadRange(bank, offset, requested);
+
+    internal static int WriteRange(int bank, int offset, byte[] source, int count) =>
+        Store.WriteRange(bank, offset, source, count);
+
     public static int OpenBankCount => Store.LiveBankCount;
     public static void CloseBanks() => Store.Clear();
 }

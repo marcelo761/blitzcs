@@ -118,6 +118,53 @@ public sealed class BankStore : IDisposable
         }
     }
 
+    /// <summary>Lends the bank's entire current byte buffer under one lock acquisition.</summary>
+    public TResult WithFullPointer<TResult>(int handle, Func<nint, int, TResult> operation, int alignment = 1)
+    {
+        lock (gate)
+        {
+            var bank = Get(handle);
+            borrows++;
+            try { return bank.WithPointer(0, bank.ByteLength, operation, alignment); }
+            finally { borrows--; }
+        }
+    }
+
+    internal int TransferLength(int handle, int offset, int requested)
+    {
+        lock (gate)
+        {
+            if (requested <= 0 || offset < 0) return 0;
+            var size = Get(handle).ByteLength;
+            return offset >= size ? 0 : Math.Min(requested, size - offset);
+        }
+    }
+
+    internal byte[] ReadRange(int handle, int offset, int requested)
+    {
+        lock (gate)
+        {
+            var bank = Get(handle);
+            if (requested <= 0 || offset < 0 || offset >= bank.ByteLength) return [];
+            var count = Math.Min(requested, bank.ByteLength - offset);
+            return bank.WithBytes(offset, count, bytes => bytes.ToArray());
+        }
+    }
+
+    internal int WriteRange(int handle, int offset, byte[] source, int count)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        lock (gate)
+        {
+            var bank = Get(handle);
+            var bounded = Math.Min(count, source.Length);
+            if (bounded <= 0 || offset < 0 || offset >= bank.ByteLength) return 0;
+            var actual = Math.Min(bounded, bank.ByteLength - offset);
+            bank.WithBytes(offset, actual, bytes => { source.AsSpan(0, actual).CopyTo(bytes); return 0; });
+            return actual;
+        }
+    }
+
     internal bool TrySnapshot(int handle, out byte[] bytes)
     {
         lock (gate)

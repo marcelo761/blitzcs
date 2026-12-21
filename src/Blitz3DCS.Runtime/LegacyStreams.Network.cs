@@ -10,6 +10,8 @@ public static partial class LegacyStreams
     private static int[] hostAddresses = [];
     private static int udpTimeout, acceptTimeout, readTimeout = 10_000;
 
+    internal static int OpenServerCountForTesting { get { lock (Gate) return Servers.Count; } }
+
     private static int Ip(IPAddress address) => BinaryPrimitives.ReadInt32BigEndian(address.GetAddressBytes());
 
     private static IPAddress Address(int ip)
@@ -111,10 +113,14 @@ public static partial class LegacyStreams
             if (tcp) socket.Listen(32);
             lock (Gate)
             {
-                var id = NextHandle();
-                if (tcp) Servers.Add(id, socket);
-                else Files.Add(id, new StreamEntry(new Datagram(socket)));
-                return id;
+                try
+                {
+                    var id = NextHandle();
+                    if (tcp) Servers.Add(id, socket);
+                    else Files.Add(id, new StreamEntry(new Datagram(socket)));
+                    return id;
+                }
+                catch { socket.Dispose(); throw; }
             }
         }
         catch (SocketException) { socket?.Dispose(); return 0; }
@@ -142,9 +148,13 @@ public static partial class LegacyStreams
     private static int RegisterTcp(Socket socket, int server)
     {
         var stream = new NetworkStream(socket, ownsSocket: true) { ReadTimeout = readTimeout };
-        var id = NextHandle();
-        Files.Add(id, new StreamEntry(stream, socket) { Server = server });
-        return id;
+        try
+        {
+            var id = NextHandle();
+            Files.Add(id, new StreamEntry(stream, socket) { Server = server });
+            return id;
+        }
+        catch { stream.Dispose(); throw; }
     }
 
     public static void TCPTimeouts(int readMillis, int acceptMillis)

@@ -104,6 +104,7 @@ public static partial class LegacyGraphics
         CloseImages();
         foreach (var surface in Surfaces.Values)
         {
+            surface.GpuMesh?.Dispose();
             surface.GpuMesh = null;
             surface.Dirty = true;
         }
