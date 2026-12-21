@@ -77,7 +77,7 @@ public static partial class LegacyGraphics
     }
 
     public static int GfxModeExists(int width, int height, int depth) =>
-        depth is 0 or 32 && DisplayModes().Contains(new SdlDisplayModeInfo(width, height)) ? 1 : 0;
+        depth is 0 or 16 or 32 && DisplayModes().Contains(new SdlDisplayModeInfo(width, height)) ? 1 : 0;
 
     public static int GfxMode3DExists(int width, int height, int depth) =>
         GfxDriver3D(1) != 0 ? GfxModeExists(width, height, depth) : 0;

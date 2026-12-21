@@ -200,6 +200,8 @@ public sealed class LegacyGraphicsPixelOperationsTests
 
             Assert.Equal(updated, LegacyGraphics.ReadPixel(1, 1));
             Assert.Equal(updated, LegacyGraphics.ReadPixelFast(1, 1));
+            Assert.Equal(unchecked((int)0xFF000000), LegacyGraphics.ReadPixelFast(3, 3));
+            LegacyGraphics.WritePixelFast(3, 3, unchecked((int)0xFFFFFFFF));
             Assert.Equal(fastWritten, LegacyGraphics.ReadPixel(2, 0, handle));
             Assert.Equal(0, LegacyGraphics.ReadPixel(-1, 1));
             Assert.Equal(0, LegacyGraphics.ReadPixel(3, 1));

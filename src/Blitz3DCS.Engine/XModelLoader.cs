@@ -390,8 +390,10 @@ public static class XModelLoader
         var cursor = 0;
         var materialCount = ReadCount(values, ref cursor, "material");
         var faceCount = ReadCount(values, ref cursor, "material face");
-        if (faceCount != faceMaterials.Length) throw new InvalidDataException("An X material face count must match its mesh.");
+        if (faceCount > faceMaterials.Length) throw new InvalidDataException("An X material face count cannot exceed its mesh face count.");
         for (var i = 0; i < faceCount; i++) faceMaterials[i] = ReadCount(values, ref cursor, "face material index");
+        var trailingMaterial = faceCount > 0 ? faceMaterials[faceCount - 1] : 0;
+        for (var i = faceCount; i < faceMaterials.Length; i++) faceMaterials[i] = trailingMaterial;
         foreach (var child in source.Children)
         {
             if (child.Identifier.Equals("Material", StringComparison.OrdinalIgnoreCase))

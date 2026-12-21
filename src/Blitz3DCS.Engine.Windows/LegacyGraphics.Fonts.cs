@@ -67,8 +67,9 @@ public static partial class LegacyGraphics
 
     public static void Color(int red, int green, int blue)
     {
-        ValidateRgb(red, green, blue);
-        _drawingColor = new Vector4(red / 255f, green / 255f, blue / 255f, 1);
+        // bbColor packs (red << 16) + (green << 8) + blue without throwing on out-of-range channels.
+        var packed = unchecked((red << 16) + (green << 8) + blue);
+        _drawingColor = new Vector4(((packed >> 16) & 255) / 255f, ((packed >> 8) & 255) / 255f, (packed & 255) / 255f, 1);
     }
     public static int ColorRed() => (int)MathF.Round(_drawingColor.X * 255);
     public static int ColorGreen() => (int)MathF.Round(_drawingColor.Y * 255);

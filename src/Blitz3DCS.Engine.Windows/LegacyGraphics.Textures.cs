@@ -515,6 +515,7 @@ public static partial class LegacyGraphics
         CheckThreadIfStarted();
         var target = GetBuffer(ResolveBufferHandle(buffer));
         var pixels = target.LockedPixels ?? throw new InvalidOperationException("WritePixelFast requires the target buffer to be locked.");
+        if (!InBounds(target, x, y)) return;
         WriteArgb(pixels, PixelOffset(target, x, y), argb);
     }
 
@@ -523,6 +524,7 @@ public static partial class LegacyGraphics
         CheckThreadIfStarted();
         var target = GetBuffer(ResolveBufferHandle(buffer));
         var pixels = target.LockedPixels ?? throw new InvalidOperationException("ReadPixelFast requires the target buffer to be locked.");
+        if (!InBounds(target, x, y)) return unchecked((int)0xFF000000);
         return ReadArgb(pixels, PixelOffset(target, x, y));
     }
 

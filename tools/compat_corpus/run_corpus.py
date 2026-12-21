@@ -55,6 +55,38 @@ def read_bb_text(path: Path) -> str:
         return raw.decode("utf-8", errors="replace")
 
 
+def _has_doc_only_banner(text: str) -> bool:
+    return bool(re.search(r"don't try to run this", text, re.IGNORECASE))
+
+
+def _resolve_include(base_dir: Path, inc: str) -> Path | None:
+    target = (base_dir / inc.replace("\\", "/")).resolve()
+    if target.exists():
+        return target
+    if target.parent.is_dir():
+        for child in target.parent.iterdir():
+            if child.name.casefold() == target.name.casefold():
+                return child.resolve()
+    return None
+
+
+def _collect_include_text(path: Path, seen: set[Path] | None = None) -> str:
+    seen = seen if seen is not None else set()
+    rp = path.resolve()
+    if rp in seen or not rp.is_file():
+        return ""
+    seen.add(rp)
+    text = strip_comments(read_bb_text(rp))
+    chunks = []
+    for statement in STATEMENTS_RE.finditer(text):
+        if include := INCLUDE_RE.match(statement[0]):
+            target = _resolve_include(rp.parent, include[1])
+            if target is not None:
+                chunks.append(read_bb_text(target))
+                chunks.append(_collect_include_text(target, seen))
+    return "\n".join(chunks)
+
+
 def discover_corpus(sdk: Path) -> list[dict[str, Any]]:
     all_files: list[Path] = []
     for folder in CORPUS_DIRS:
@@ -65,28 +97,32 @@ def discover_corpus(sdk: Path) -> list[dict[str, Any]]:
     included_targets: set[Path] = set()
     meta: dict[Path, dict[str, Any]] = {}
     for p in all_files:
-        text = strip_comments(read_bb_text(p))
+        raw_text = read_bb_text(p)
+        text = strip_comments(raw_text)
         includes = [
             include[1]
             for statement in STATEMENTS_RE.finditer(text)
             if (include := INCLUDE_RE.match(statement[0]))
         ]
         for inc in includes:
-            target = (p.parent / inc.replace("\\", "/")).resolve()
-            # Case-insensitive fallback
-            if not target.exists() and target.parent.is_dir():
-                for child in target.parent.iterdir():
-                    if child.name.casefold() == target.name.casefold():
-                        target = child.resolve()
-                        break
-            if target.exists():
+            target = _resolve_include(p.parent, inc)
+            if target is not None:
                 included_targets.add(target)
+        inc_text = _collect_include_text(p)
+        combined = text + "\n" + inc_text
+        launcher = "none"
+        if re.search(r"use windowed mode\?", combined, re.IGNORECASE):
+            launcher = "console"
+        elif re.search(r"\[return\] to begin", inc_text, re.IGNORECASE):
+            launcher = "gui"
         meta[p.resolve()] = {
             "includes": includes,
-            "hasGraphics": bool(GRAPHICS_RE.search(text)),
-            "hasGraphics3D": bool(re.search(r"^\s*Graphics3D\b", text, re.IGNORECASE | re.MULTILINE)),
+            "hasGraphics": bool(GRAPHICS_RE.search(combined)),
+            "hasGraphics3D": bool(re.search(r"^\s*Graphics3D\b", combined, re.IGNORECASE | re.MULTILINE)),
             "usesInput": bool(re.search(r"\bInput\s*\(|\bInput\$\s*\(", text, re.IGNORECASE)),
             "usesWaitKey": bool(re.search(r"\bWaitKey\b", text, re.IGNORECASE)),
+            "launcher": launcher,
+            "docOnly": _has_doc_only_banner(raw_text),
             "lines": len(text.splitlines()),
             "hasCode": bool(text.strip()),
         }
@@ -98,7 +134,11 @@ def discover_corpus(sdk: Path) -> list[dict[str, Any]]:
         info = meta[rp]
         category = rel.split("/", 1)[0]
         is_included = rp in included_targets
-        kind = "include_only" if is_included else "entrypoint" if info["hasCode"] else "documentation"
+        kind = (
+            "include_only" if is_included
+            else "documentation" if (not info["hasCode"] or info["docOnly"])
+            else "entrypoint"
+        )
         items.append(
             {
                 "rel": rel,
@@ -226,13 +266,30 @@ def compile_blitzcs(
 
 
 # --- Win32 window screenshot helper ---
-def _capture_pid_window_bmp(pid: int, out_bmp: Path, send_key: bool) -> dict[str, Any]:
-    """Capture the client area of the largest visible window owned by the process."""
+def _post_key(user32: Any, hwnd: int, vk: int, ch: int | None, scan: int) -> bool:
+    lparam_down = 1 | (scan << 16)
+    lparam_up = 1 | (scan << 16) | (1 << 30) | (1 << 31)
+    ok = bool(user32.PostMessageW(hwnd, 0x0100, vk, lparam_down))
+    if ch is not None:
+        ok = bool(user32.PostMessageW(hwnd, 0x0102, ch, lparam_down)) and ok
+    ok = bool(user32.PostMessageW(hwnd, 0x0101, vk, lparam_up)) and ok
+    return ok
+
+
+def _capture_pid_window_bmp(pid: int, out_bmp: Path, send_keys: str = "") -> dict[str, Any]:
+    """Capture the client area of the largest visible window owned by the process.
+
+    Prefers PrintWindow(PW_CLIENTONLY | PW_RENDERFULLCONTENT) so D3D11/DXGI and DirectDraw
+    windows can be captured without stealing foreground focus from other processes.
+    Falls back to desktop BitBlt only when the window is foreground and inside the primary display.
+    """
     user32 = ctypes.windll.user32
     gdi32 = ctypes.windll.gdi32
     SRCCOPY = 0x00CC0020
     BI_RGB = 0
     DIB_RGB_COLORS = 0
+    PW_CLIENTONLY = 0x1
+    PW_RENDERFULLCONTENT = 0x2
 
     class RECT(ctypes.Structure):
         _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
@@ -260,10 +317,10 @@ def _capture_pid_window_bmp(pid: int, out_bmp: Path, send_key: bool) -> dict[str
         (user32.GetClassNameW, ctypes.c_int, hwnd_type, wintypes.LPWSTR, ctypes.c_int),
         (user32.GetWindowTextW, ctypes.c_int, hwnd_type, wintypes.LPWSTR, ctypes.c_int),
         (user32.GetForegroundWindow, hwnd_type),
-        (user32.SetForegroundWindow, wintypes.BOOL, hwnd_type),
         (user32.ClientToScreen, wintypes.BOOL, hwnd_type, ctypes.POINTER(wintypes.POINT)),
         (user32.GetSystemMetrics, ctypes.c_int, ctypes.c_int),
         (user32.PostMessageW, wintypes.BOOL, hwnd_type, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM),
+        (user32.PrintWindow, wintypes.BOOL, hwnd_type, dc_type, wintypes.UINT),
         (user32.GetDC, dc_type, hwnd_type),
         (user32.ReleaseDC, ctypes.c_int, hwnd_type, dc_type),
         (gdi32.CreateCompatibleDC, dc_type, dc_type),
@@ -319,35 +376,30 @@ def _capture_pid_window_bmp(pid: int, out_bmp: Path, send_key: bool) -> dict[str
     candidates.sort(reverse=True)
     _, hwnd, w, h, title = candidates[0]
 
-    if send_key:
-        # Post only to the program window. Do not send desktop-wide keystrokes.
-        down = user32.PostMessageW(hwnd, 0x0100, 0x0D, 0x001C0001)
-        up = user32.PostMessageW(hwnd, 0x0101, 0x0D, 0xC01C0001)
-        return {"captured": False, "keyPosted": bool(down and up)}
-    if user32.GetForegroundWindow() != hwnd:
-        user32.SetForegroundWindow(hwnd)
-        if user32.GetForegroundWindow() != hwnd:
-            return {"captured": False, "reason": "window_not_foreground", "title": title}
-    point = wintypes.POINT()
-    if not user32.ClientToScreen(hwnd, ctypes.byref(point)):
-        return {"captured": False, "reason": "client_position_failed"}
-    if (point.x < 0 or point.y < 0 or point.x + w > user32.GetSystemMetrics(0)
-            or point.y + h > user32.GetSystemMetrics(1)):
-        return {"captured": False, "reason": "client_outside_primary_display"}
-    desktop = user32.GetDC(None)
-    if not desktop:
+    if send_keys:
+        ok = True
+        if send_keys == "y_enter":
+            ok = _post_key(user32, hwnd, 0x59, ord("y"), 0x15) and ok
+            time.sleep(0.05)
+            ok = _post_key(user32, hwnd, 0x0D, 0x0D, 0x1C) and ok
+        elif send_keys == "enter":
+            ok = _post_key(user32, hwnd, 0x0D, 0x0D, 0x1C) and ok
+        return {"captured": False, "keyPosted": ok}
+
+    hdc_win = user32.GetDC(hwnd)
+    if not hdc_win:
         return {"captured": False, "reason": "getdc_failed"}
-    hdc_mem = gdi32.CreateCompatibleDC(desktop)
-    hbmp = gdi32.CreateCompatibleBitmap(desktop, w, h)
+    hdc_mem = gdi32.CreateCompatibleDC(hdc_win)
+    hbmp = gdi32.CreateCompatibleBitmap(hdc_win, w, h)
     old = None
     try:
         if not hdc_mem or not hbmp:
             return {"captured": False, "reason": "bitmap_allocation_failed"}
         old = gdi32.SelectObject(hdc_mem, hbmp)
-        if not old or not gdi32.BitBlt(hdc_mem, 0, 0, w, h, desktop, point.x, point.y, SRCCOPY):
-            return {"captured": False, "reason": "bitblt_failed"}
-        gdi32.SelectObject(hdc_mem, old)
-        old = None
+        if not old:
+            return {"captured": False, "reason": "select_object_failed"}
+        method = "print_window"
+        ok_grab = bool(user32.PrintWindow(hwnd, hdc_mem, PW_CLIENTONLY | PW_RENDERFULLCONTENT))
         bih = BITMAPINFOHEADER()
         bih.biSize = ctypes.sizeof(BITMAPINFOHEADER)
         bih.biWidth = w
@@ -356,11 +408,34 @@ def _capture_pid_window_bmp(pid: int, out_bmp: Path, send_key: bool) -> dict[str
         bih.biBitCount = 32
         bih.biCompression = BI_RGB
         pixels = ctypes.create_string_buffer(w * h * 4)
-        if gdi32.GetDIBits(hdc_mem, hbmp, 0, h, pixels, ctypes.byref(bih), DIB_RGB_COLORS) != h:
-            return {"captured": False, "reason": "getdibits_failed"}
-        raw = pixels.raw
-        if not any(raw[0::4] + raw[1::4] + raw[2::4]):
-            return {"captured": False, "reason": "black_client_area"}
+        gdi32.SelectObject(hdc_mem, old)
+        old = None
+        got_bits = ok_grab and gdi32.GetDIBits(hdc_mem, hbmp, 0, h, pixels, ctypes.byref(bih), DIB_RGB_COLORS) == h
+        raw = pixels.raw if got_bits else b""
+        is_black = not got_bits or not any(raw[0::4] + raw[1::4] + raw[2::4])
+        if is_black and user32.GetForegroundWindow() == hwnd:
+            point = wintypes.POINT()
+            if (user32.ClientToScreen(hwnd, ctypes.byref(point))
+                    and point.x >= 0 and point.y >= 0
+                    and point.x + w <= user32.GetSystemMetrics(0)
+                    and point.y + h <= user32.GetSystemMetrics(1)):
+                desktop = user32.GetDC(None)
+                if desktop:
+                    try:
+                        old = gdi32.SelectObject(hdc_mem, hbmp)
+                        if old and gdi32.BitBlt(hdc_mem, 0, 0, w, h, desktop, point.x, point.y, SRCCOPY):
+                            gdi32.SelectObject(hdc_mem, old)
+                            old = None
+                            if gdi32.GetDIBits(hdc_mem, hbmp, 0, h, pixels, ctypes.byref(bih), DIB_RGB_COLORS) == h:
+                                raw = pixels.raw
+                                is_black = not any(raw[0::4] + raw[1::4] + raw[2::4])
+                                method = "bitblt"
+                    finally:
+                        user32.ReleaseDC(None, desktop)
+        if not raw:
+            return {"captured": False, "reason": "printwindow_failed"}
+        if is_black:
+            return {"captured": False, "reason": "black_client_area", "width": w, "height": h, "title": title}
         # Write 24-bit BMP without external dependencies.
         row_stride = (w * 3 + 3) & ~3
         img_bytes = bytearray(row_stride * h)
@@ -386,7 +461,7 @@ def _capture_pid_window_bmp(pid: int, out_bmp: Path, send_key: bool) -> dict[str
         header[34:38] = len(img_bytes).to_bytes(4, "little")
         out_bmp.parent.mkdir(parents=True, exist_ok=True)
         out_bmp.write_bytes(bytes(header) + bytes(img_bytes))
-        return {"captured": True, "width": w, "height": h, "title": title, "path": str(out_bmp)}
+        return {"captured": True, "width": w, "height": h, "title": title, "method": method, "path": str(out_bmp)}
     finally:
         if old:
             gdi32.SelectObject(hdc_mem, old)
@@ -394,7 +469,7 @@ def _capture_pid_window_bmp(pid: int, out_bmp: Path, send_key: bool) -> dict[str
             gdi32.DeleteObject(hbmp)
         if hdc_mem:
             gdi32.DeleteDC(hdc_mem)
-        user32.ReleaseDC(None, desktop)
+        user32.ReleaseDC(hwnd, hdc_win)
 
 
 def load_bmp_rgb(path: Path) -> tuple[int, int, bytes] | None:
@@ -489,24 +564,44 @@ def _run_and_capture(
     wait_sec: float,
     screenshot_path: Path,
     send_enter: bool = False,
+    stdin_payload: bytes | None = None,
+    window_keys: str = "",
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     capture: dict[str, Any] = {"captured": False, "reason": "process_exited_before_capture"}
     key_posted = False
     deadline = t0 + wait_sec
+    keys_to_send = window_keys or ("enter" if send_enter else "")
+    key_delay = 0.8 if keys_to_send == "y_enter" else wait_sec / 3
+    capture_start = min(wait_sec * 0.6, max(1.0, wait_sec - 0.6))
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         proc = subprocess.Popen(
-            cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
+            cmd, cwd=cwd, env=env,
+            stdin=subprocess.PIPE if stdin_payload is not None else subprocess.DEVNULL,
+            stdout=stdout, stderr=stderr,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
+        if stdin_payload is not None and proc.stdin is not None:
+            try:
+                proc.stdin.write(stdin_payload)
+                proc.stdin.flush()
+                proc.stdin.close()
+            except OSError:
+                pass
         try:
             while proc.poll() is None and time.monotonic() < deadline:
-                if not capture.get("captured") and time.monotonic() >= t0 + wait_sec / 2:
-                    capture = _capture_pid_window_bmp(proc.pid, screenshot_path, send_enter and not key_posted)
-                    key_posted |= capture.get("keyPosted", False)
+                elapsed = time.monotonic() - t0
+                if keys_to_send and not key_posted and elapsed >= key_delay:
+                    probe = _capture_pid_window_bmp(proc.pid, screenshot_path, send_keys=keys_to_send)
+                    if probe.get("reason") == "modal_dialog":
+                        capture = probe
+                        break
+                    key_posted |= probe.get("keyPosted", False)
+                if not capture.get("captured") and elapsed >= capture_start:
+                    capture = _capture_pid_window_bmp(proc.pid, screenshot_path)
                     if capture.get("reason") == "modal_dialog":
                         break
-                time.sleep(0.1)
+                time.sleep(0.15)
             exit_code = proc.poll()
             alive_at_cutoff = exit_code is None and time.monotonic() >= deadline
         finally:
@@ -535,12 +630,28 @@ def run_corpus_pair(
     env = os.environ.copy()
     result: dict[str, Any] = {}
     compile_results = item["compile"]
+    launcher = item.get("launcher", "none")
+    stdin_bcs = (
+        b"10\ny\n" if launcher == "console" and item["rel"].endswith("/collide.bb")
+        else b"10\n" if item["rel"].endswith("/collide.bb")
+        else b"y\n" if launcher == "console"
+        else b"\n" if item["usesInput"]
+        else None
+    )
     commands = {
-        "original": [compile_results["original"]["exe"]],
-        "blitzcs": ["dotnet", compile_results["blitzcs"]["dll"]],
+        "original": (
+            [compile_results["original"]["exe"]],
+            None,
+            "y_enter" if launcher == "console" else ("enter" if launcher == "gui" or item["usesWaitKey"] else ""),
+        ),
+        "blitzcs": (
+            ["dotnet", compile_results["blitzcs"]["dll"]],
+            stdin_bcs,
+            "enter" if launcher == "gui" or item["usesWaitKey"] else "",
+        ),
     }
     screenshots = {}
-    for engine, command in commands.items():
+    for engine, (command, stdin_payload, window_keys) in commands.items():
         # Use independently writable copies with the same relative media paths.
         with tempfile.TemporaryDirectory(prefix=f"{slug}-{engine}-", dir=work_root) as temp:
             mirror = Path(temp) / "sdk"
@@ -549,7 +660,8 @@ def run_corpus_pair(
             screenshot = shot_dir / f"{slug}.{engine}.bmp"
             result[engine] = _run_and_capture(
                 command, (mirror / item["rel"]).parent, env, wait_sec, screenshot,
-                send_enter=item["usesWaitKey"],
+                stdin_payload=stdin_payload,
+                window_keys=window_keys,
             )
             if result[engine]["capture"].get("captured"):
                 screenshots[engine] = screenshot
@@ -693,7 +805,7 @@ def main() -> int:
                 status = f"failure: original={runtime_failed(o)}, BlitzCS={runtime_failed(b)}"
             elif diff.get("compared"):
                 status = f"MAE={diff['mae']} pct16={diff['pctDiffGt16']}%"
-            print(f"  [{idx}/{len(runnable)}] {it['rel']:<52} orig_rc={o.get('exitCode')} bcs_rc={b.get('exitCode')} {status}")
+            print(f"  [{idx}/{len(runnable)}] {it['rel']:<52} orig_rc={o.get('exitCode')} bcs_rc={b.get('exitCode')} {status}", flush=True)
 
     # Compute summary
     orig_ok = [i for i in compiled if i["compile"]["original"]["ok"]]

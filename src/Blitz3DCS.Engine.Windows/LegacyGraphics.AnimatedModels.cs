@@ -82,7 +82,9 @@ public static partial class LegacyGraphics
 
         int AddNode(B3dNode node, int parentIndex)
         {
-            var entity = node.Mesh is null ? scene.CreatePivot() : CreateMesh();
+            // Blitz3D's X/B3D loaders instantiate every hierarchy node as a Mesh (zero surfaces when empty),
+            // so callers like halo/Lightmap can safely invoke CountSurfaces at any node in the hierarchy.
+            var entity = CreateMesh();
             if (entities.Count == 0) root = entity;
             entities.Add(entity);
             if (parentIndex >= 0) scene.EntityParent(entity, entities[parentIndex], global: false);
