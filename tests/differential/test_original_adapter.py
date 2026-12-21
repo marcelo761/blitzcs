@@ -289,6 +289,55 @@ class OriginalAdapterTests(unittest.TestCase):
             self.assertFalse(is_native_windows())
             self.assertEqual(2, main(['foo.bb']))
 
+    def test_empty_filename_compile_diagnostic_is_accepted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'data.bb'
+            source.write_text('Local x=1\nData x\n', encoding='ascii')
+
+            def fake_runner(command, **_kwargs):
+                return subprocess.CompletedProcess(
+                    command, 0xFFFFFFFF,
+                    '"":65536:65536:65536:65536:Data expression must be constant\r\n', '')
+
+            result = capture(source, home=Path(directory), timeout=5, runner=fake_runner, native=True)
+            self.assertEqual({'phase': 'compile_error', 'stdout': '', 'exit_code': 0xFFFFFFFF}, result)
+
+    def test_blitz_array_bounds_dialog_is_classified_as_runtime_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'vec.bb'
+            source.write_text('Local v[2]\nPrint v[3]\n', encoding='ascii')
+
+            def fake_runner(command, **_kwargs):
+                if command[0].endswith('blitzcc.exe'):
+                    Path(command[command.index('-o') + 1]).write_bytes(b'stub')
+                    return subprocess.CompletedProcess(command, 0, '', '')
+                return subprocess.CompletedProcess(
+                    command, 0, '', 'blitz3d:msgbox:"Blitz array index out of bounds"\n')
+
+            result = capture(source, home=Path(directory), timeout=5, runner=fake_runner, native=True)
+            self.assertEqual({'phase': 'runtime_error', 'stdout': '', 'exit_code': 0}, result)
+
+    def test_cp1252_undefined_bytes_roundtrip_losslessly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'bytes.bb'
+            raw = b'Print "\x81\x8d\x8f\x90\x9d"\r\n'
+            source.write_bytes(raw)
+            written = []
+
+            def fake_runner(command, **_kwargs):
+                if command[0].endswith('blitzcc.exe'):
+                    written.append(Path(command[-1]).read_bytes())
+                    Path(command[command.index('-o') + 1]).write_bytes(b'stub')
+                    return subprocess.CompletedProcess(command, 0, '', '')
+                out_dir = Path(command[0]).parent
+                (out_dir / 'stdout.txt').write_bytes(b'\x81\x8d\x8f\x90\x9d\r\n')
+                (out_dir / 'complete.txt').write_bytes(b'complete\r\n')
+                return subprocess.CompletedProcess(command, 0, '', '')
+
+            result = capture(source, home=Path(directory), timeout=5, runner=fake_runner, native=True)
+            self.assertIn(b'\x81\x8d\x8f\x90\x9d', written[0])
+            self.assertEqual({'phase': 'run', 'stdout': '\x81\x8d\x8f\x90\x9d\n', 'exit_code': 0}, result)
+
 
 if __name__ == '__main__':
     unittest.main()

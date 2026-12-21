@@ -32,6 +32,7 @@ class AdapterError(Exception):
 TOKENS = re.compile(r'"[^"\r\n]*"|;[^\r\n]*|[A-Za-z_][A-Za-z_0-9]*|[^A-Za-z_";]+')
 KNOWN_RUNTIME_ERRORS = (
     'Array index out of bounds',
+    'Blitz array index out of bounds',
     'Integer divide by zero',
     'Memory access violation',
     'Illegal instruction',
@@ -41,6 +42,33 @@ KNOWN_RUNTIME_ERRORS = (
     'parameter must be positive',
     'parameter must be greater than 0',
 )
+_CP1252_UNDEFINED = (0x81, 0x8D, 0x8F, 0x90, 0x9D)
+_CP1252_DECODE_MAP = {b: chr(b) for b in _CP1252_UNDEFINED}
+_CP1252_ENCODE_MAP = {chr(b): b for b in _CP1252_UNDEFINED}
+
+
+def _decode_cp1252(data: bytes) -> str:
+    """Lossless Windows-1252 decode matching .NET's CP1252 mapping on undefined bytes."""
+    try:
+        return data.decode('cp1252')
+    except UnicodeDecodeError:
+        out = []
+        for byte in data:
+            mapped = _CP1252_DECODE_MAP.get(byte)
+            out.append(mapped if mapped is not None else bytes([byte]).decode('cp1252'))
+        return ''.join(out)
+
+
+def _encode_cp1252(text: str) -> bytes:
+    """Lossless Windows-1252 encode matching .NET's CP1252 mapping on undefined bytes."""
+    try:
+        return text.encode('cp1252')
+    except UnicodeEncodeError:
+        out = bytearray()
+        for ch in text:
+            mapped = _CP1252_ENCODE_MAP.get(ch)
+            out.append(mapped if mapped is not None else ch.encode('cp1252')[0])
+        return bytes(out)
 _RUNTIME_ERROR_PATTERN = '|'.join(re.escape(message) for message in KNOWN_RUNTIME_ERRORS)
 RUNTIME_DIAGNOSTIC = re.compile(
     rf'trace:msgbox:MSGBOX_OnInit L"({_RUNTIME_ERROR_PATTERN})"'
@@ -149,7 +177,7 @@ def stage_project(source: Path, destination: Path, *, native: bool = False) -> t
             continue
         original_names[key] = current
         try:
-            content = current.read_bytes().decode('cp1252')
+            content = _decode_cp1252(current.read_bytes())
         except (OSError, UnicodeError) as exc:
             raise AdapterError(f'cannot read BlitzBasic source {current}: {exc}') from exc
         staged[key] = content
@@ -180,9 +208,9 @@ def stage_project(source: Path, destination: Path, *, native: bool = False) -> t
                            'BlitzCSCaptureDepth=BlitzCSCaptureDepth+1\n' + transformed +
                            '\nBlitzCSCaptureDepth=BlitzCSCaptureDepth-1\n'
                            'If BlitzCSCaptureDepth=0 Then BlitzCSCaptureFinish()\n')
-        target.write_bytes(transformed.encode('cp1252'))
+        target.write_bytes(_encode_cp1252(transformed))
     helper_path = destination / 'blitzcscapturehelper.bb'
-    helper_path.write_bytes((
+    helper_path.write_bytes(_encode_cp1252(
         f'Global BlitzCSCaptureFile=WriteFile("{host_path(destination.parent / "stdout.txt", native=native)}")\n'
         'Global BlitzCSCaptureDepth=0\n'
         'Function BlitzCSCaptureFinish()\n'
@@ -190,7 +218,7 @@ def stage_project(source: Path, destination: Path, *, native: bool = False) -> t
         f'Local BlitzCSCaptureDone=WriteFile("{host_path(destination.parent / "complete.txt", native=native)}")\n'
         'WriteLine BlitzCSCaptureDone,"complete"\n'
         'CloseFile BlitzCSCaptureDone\n'
-        'End Function\n').encode('cp1252'))
+        'End Function\n'))
     root_key = source.name.lower()
     return destination / root_key, {
         key: hashlib.sha256(original_by_key[key].read_bytes()).hexdigest()
@@ -414,7 +442,7 @@ def capture(source: Path, *, home: Path, wine: str | None = None, prefix: Path |
         work = Path(directory)
         output, completion, program = (work / n for n in ('stdout.txt', 'complete.txt', 'program.exe'))
         transformed = work / 'input.bb'
-        source_text = source.read_bytes().decode('cp1252')
+        source_text = _decode_cp1252(source.read_bytes())
         has_include = any(token.group().lower() == 'include' for token in TOKENS.finditer(source_text))
         working = source.parent.resolve()
         compile_source = transformed
@@ -430,8 +458,8 @@ def capture(source: Path, *, home: Path, wine: str | None = None, prefix: Path |
         command = None
         try:
             if not has_include:
-                transformed.write_bytes(instrument(source_text, host_path(output, native=native),
-                                                   host_path(completion, native=native)).encode('cp1252'))
+                transformed.write_bytes(_encode_cp1252(instrument(source_text, host_path(output, native=native),
+                                                   host_path(completion, native=native))))
             compiler = home / 'bin' / 'blitzcc.exe'
             command = ([str(compiler), '+q', '-d', '-o', host_path(program, native=native),
                         host_path(compile_source, native=native)]
@@ -445,7 +473,7 @@ def capture(source: Path, *, home: Path, wine: str | None = None, prefix: Path |
             if built.returncode:
                 # Source diagnostics use the original compiler's documented
                 # "file":row:col:row:col:message format. DLL/startup errors don't.
-                if re.search(r'^"[^"\r\n]+":\d+:\d+:\d+:\d+:.+', built.stdout, re.M):
+                if re.search(r'^"[^"\r\n]*":\d+:\d+:\d+:\d+:.+', built.stdout, re.M):
                     return {'phase': 'compile_error', 'stdout': '', 'exit_code': built.returncode}
                 raise AdapterError(f'original compiler infrastructure failed: {built.stdout.strip()} {built.stderr.strip()}')
             if not program.is_file():
@@ -457,14 +485,14 @@ def capture(source: Path, *, home: Path, wine: str | None = None, prefix: Path |
                                           'cwd': str(working), 'exit_code': ran.returncode,
                                           'stdout': ran.stdout, 'stderr': ran.stderr})
             if RUNTIME_DIAGNOSTIC.search(ran.stderr) or (native and _native_runtime_error_message(ran.returncode)):
-                stdout = output.read_bytes().decode('cp1252').replace('\r\n', '\n').replace('\r', '\n') if output.exists() else ''
+                stdout = _decode_cp1252(output.read_bytes()).replace('\r\n', '\n').replace('\r', '\n') if output.exists() else ''
                 return {'phase': 'runtime_error', 'stdout': stdout, 'exit_code': ran.returncode}
             if ran.returncode or not completion.is_file() or completion.read_bytes() != b'complete\r\n':
                 raise AdapterError(f'original process did not produce verified normal completion (exit {ran.returncode}); '
                                    'runtime dialogs/crashes are not inferred as language errors')
             if not output.is_file():
                 raise AdapterError('original output capture file was not created')
-            stdout = output.read_bytes().decode('cp1252').replace('\r\n', '\n').replace('\r', '\n')
+            stdout = _decode_cp1252(output.read_bytes()).replace('\r\n', '\n').replace('\r', '\n')
             return {'phase': 'run', 'stdout': stdout, 'exit_code': 0}
         except subprocess.TimeoutExpired as exc:
             stdout = exc.stdout if exc.stdout is not None else exc.output
