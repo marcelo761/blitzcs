@@ -66,7 +66,10 @@ public static partial class LegacyGraphics
         if ((uint)srcBlue < 256u) _gammaBlue[srcBlue] = ClampGamma(destBlue);
     }
 
-    /// <summary>Commits the staged 256-entry RGB gamma ramps for display output.</summary>
+    /// <summary>
+    /// Commits the staged 256-entry RGB gamma ramps for display output. In fullscreen mode the ramp is pushed to
+    /// the output via <c>IDXGIOutput::SetGammaControl</c>; in windowed mode it is a hardware no-op, matching Blitz3D V1.118.
+    /// </summary>
     public static void UpdateGamma(int calibrate = 0)
     {
         CheckThreadIfStarted();
@@ -74,6 +77,7 @@ public static partial class LegacyGraphics
         Array.Copy(_gammaRed, _activeGammaRed, 256);
         Array.Copy(_gammaGreen, _activeGammaGreen, 256);
         Array.Copy(_gammaBlue, _activeGammaBlue, 256);
+        _renderer?.ApplyGammaRamp(_activeGammaRed, _activeGammaGreen, _activeGammaBlue, _fullscreen);
     }
 
     /// <summary>Reads the staged red channel value for a 0..255 gamma ramp index.</summary>

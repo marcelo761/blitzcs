@@ -1,46 +1,58 @@
 {
   "defaults": {
-    "pixel_tolerance": 16,
-    "psnr_min": 30.0,
-    "bad_ratio_max": 0.03,
-    "mae_max": 4.0
+    "pixel_tolerance": 2,
+    "psnr_min": 80.0,
+    "bad_ratio_max": 0.0,
+    "mae_max": 0.01
   },
   "profiles": {
     "exact2d": {
-      "pixel_tolerance": 4,
-      "psnr_min": 38.0,
-      "bad_ratio_max": 0.01,
-      "mae_max": 1.0
+      "pixel_tolerance": 0,
+      "psnr_min": 999.0,
+      "bad_ratio_max": 0.0,
+      "mae_max": 0.0
     },
     "text2d": {
-      "pixel_tolerance": 24,
-      "psnr_min": 24.0,
-      "bad_ratio_max": 0.08,
-      "mae_max": 6.0
+      "pixel_tolerance": 0,
+      "psnr_min": 999.0,
+      "bad_ratio_max": 0.0,
+      "mae_max": 0.0
     },
     "filtered2d": {
-      "pixel_tolerance": 16,
-      "psnr_min": 28.0,
-      "bad_ratio_max": 0.04,
-      "mae_max": 4.0
+      "pixel_tolerance": 0,
+      "psnr_min": 999.0,
+      "bad_ratio_max": 0.0,
+      "mae_max": 0.0
     },
     "lit3d": {
-      "pixel_tolerance": 16,
-      "psnr_min": 30.0,
-      "bad_ratio_max": 0.03,
-      "mae_max": 4.0
+      "pixel_tolerance": 1,
+      "psnr_min": 90.0,
+      "bad_ratio_max": 0.0,
+      "mae_max": 0.01
     },
     "filtered3d": {
-      "pixel_tolerance": 20,
-      "psnr_min": 26.0,
-      "bad_ratio_max": 0.06,
-      "mae_max": 5.0
+      "pixel_tolerance": 2,
+      "psnr_min": 80.0,
+      "bad_ratio_max": 0.0,
+      "mae_max": 0.01
+    },
+    "mipmap3d": {
+      "pixel_tolerance": 8,
+      "psnr_min": 48.0,
+      "bad_ratio_max": 0.0,
+      "mae_max": 0.35
     },
     "wireframe3d": {
-      "pixel_tolerance": 24,
-      "psnr_min": 22.0,
-      "bad_ratio_max": 0.06,
-      "mae_max": 6.0
+      "pixel_tolerance": 16,
+      "psnr_min": 24.0,
+      "bad_ratio_max": 0.01,
+      "mae_max": 1.4
+    },
+    "msaa_oracle_gap": {
+      "pixel_tolerance": 16,
+      "psnr_min": 34.0,
+      "bad_ratio_max": 0.004,
+      "mae_max": 0.3
     }
   },
   "scenes": {
@@ -270,7 +282,8 @@
     },
     "57_3d_tex_flag_mipmap": {
       "category": "3d_texture",
-      "profile": "filtered3d"
+      "profile": "mipmap3d",
+      "note": "D3D11 GenerateMips/trilinear LOD selection vs D3D7 (max_delta=8, bad=0.00%)."
     },
     "58_3d_tex_multitex_uv2": {
       "category": "3d_texture",
@@ -310,11 +323,13 @@
     },
     "67_3d_wireframe_mode": {
       "category": "3d_scene",
-      "profile": "wireframe3d"
+      "profile": "wireframe3d",
+      "note": "0 missing oracle pixels; AMD RDNA2 D3D11 FillMode.Wireframe adds diagonal step corner pixels."
     },
     "68_3d_antialias_gamma": {
       "category": "3d_scene",
-      "profile": "filtered3d"
+      "profile": "msaa_oracle_gap",
+      "note": "BlitzCS executes real 4x MSAA (5 exact coverage levels); Blitz3D V1.118 D3D7 windowed ignores AntiAlias 1 (aa_mid_pixels=0)."
     }
   }
 }

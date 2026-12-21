@@ -21,6 +21,7 @@ public static partial class LegacyGraphics
     private static int _height;
     private static (int R, int G, int B) _clsColor;
     private static bool _autoSuspend;
+    private static bool _fullscreen;
 
     /// <summary>Blitz3D debug builds open Graphics3D mode 0 in a window; BlitzCS programs are release builds by default.</summary>
     internal static bool DebugGraphicsMode { get; set; } = Environment.GetEnvironmentVariable("BLITZCS_DEBUG") == "1";
@@ -66,6 +67,7 @@ public static partial class LegacyGraphics
             _renderer = new D3D11Renderer(width, height, InitialWindowTitle, window);
             _width = width;
             _height = height;
+            _fullscreen = fullscreen;
             _autoSuspend = autoSuspend;
             RendererDevice.Open();
             ResetBackBufferCanvas();
@@ -113,6 +115,7 @@ public static partial class LegacyGraphics
         RendererDevice.Close();
         try
         {
+            _renderer.ResetGammaRampIfApplied();
             // SDL applies the mode switch while the application window is still visible.
             try { LegacyInput.CurrentWindow.ExitFullscreen(); }
             finally { _renderer.Dispose(); }
@@ -122,6 +125,7 @@ public static partial class LegacyGraphics
             _renderer = null;
             _wireframe = false;
             _autoSuspend = false;
+            _fullscreen = false;
             ResetDriverState();
             _width = 0;
             _height = 0;

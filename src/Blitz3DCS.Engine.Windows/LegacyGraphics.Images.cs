@@ -224,7 +224,10 @@ public static partial class LegacyGraphics
         var matrix = new Blitz3DCS.Engine.ImageTransform(state.Width, state.Height, state.HandleX, state.HandleY, a, b, c, d);
         var frames = ReadImageFrames(state);
         for (int i = 0; i < frames.Length; i++)
-            frames[i] = matrix.Apply(frames[i], imageFilter ?? true, state.MaskR, state.MaskG, state.MaskB, 0);
+        {
+            frames[i] = matrix.Apply(frames[i], imageFilter ?? true, state.MaskR, state.MaskG, state.MaskB, 255);
+            MaskPixels(frames[i], state.MaskR, state.MaskG, state.MaskB);
+        }
         ReplaceImagePixels(state, frames, matrix.Width, matrix.Height, matrix.HandleX, matrix.HandleY);
     }
 
