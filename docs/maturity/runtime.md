@@ -27,7 +27,7 @@ Out of scope:
 | R5 | **Differential parity against native Blitz3D V1.118** (`tools/runtime_parity/run_parity.py`, calling `%BLITZ3D_HOME%\bin\blitzcc.exe` directly; skips cleanly when `BLITZ3D_HOME` is unset): banks, files/streams/dirs, long strings (64 KB / 256 KB, CP1252, NUL), debug/release runtime errors, and `CallDLL` notes. | `banks`: `[PASS]` (0 diffs). `strings`: `[PASS]` (0 diffs). `files`: `[DELIBERATE_DIFF]` (0 unexpected, 2 documented V1.118 quirks). | Commit `5038605` | pass |
 | R6 | **Handle-space safety, thread-safety, and leak fixes**: fix real bugs found during audit with regression coverage. | Fixed 7 root-cause bugs across `LegacyGraphics`, `D3D11Renderer`, `LegacyZip`, `LegacyStreams`, `LegacyNetwork`, `BankStore`/`LegacyBanks`/`LegacyBankStreams`. | Commits `de3e0d2`, `ea91638` | pass |
 | R7 | **Full relevant test suites green (Release)**. | Exact Release counts below. | Round one: 1,632 passed, 0 failed, 27 skipped. Round two: 1,705 passed, 1 failed, 28 skipped. The fullscreen failure also reproduced with the round-one runtime DLL. | fail in this session |
-| R8 | **Native `CallDLL` bank ABI on Windows x64 and x86**. Check that an exported C `__cdecl` function receives identical pointers and sizes for one shared bank, separate pointers and sizes for two banks, and null pointers with size zero for omitted banks. Verify return values and bytes written from a packaged BlitzCS BASIC program on each architecture. | `powershell -NoProfile -ExecutionPolicy Bypass -File tools/runtime_parity/Run-CallDll.ps1` | 640 calls per target, 0 mismatches. Proposed commits below. | pass |
+| R8 | **Native `CallDLL` bank ABI on Windows x64 and x86**. Check that an exported C `__cdecl` function receives identical pointers and sizes for one shared bank, separate pointers and sizes for two banks, and null pointers with size zero for omitted banks. Verify return values and bytes written from a packaged BlitzCS BASIC program on each architecture. | `powershell -NoProfile -ExecutionPolicy Bypass -File tools/runtime_parity/Run-CallDll.ps1 -CompareOriginal` | 640 calls per target (BlitzCS Win32, BlitzCS Win64, Blitz3D V1.118 Win32), 0 mismatches. | pass |
 
 ---
 
@@ -215,15 +215,33 @@ The runner builds the C fixture as a DLL for each architecture, checks the PE ma
 | --- | --- | ---: | ---: | --- |
 | BlitzCS Win32 | `0x014C` | 640 | 0 | pass |
 | BlitzCS Win64 | `0x8664` | 640 | 0 | pass |
-| Blitz3D V1.118 Win32 (`-CompareOriginal`) | `0x014C` | unverified | unverified | execution timeout |
+| Blitz3D V1.118 Win32 (`-CompareOriginal`, round 2 sandbox) | `0x014C` | unverified | unverified | execution timeout |
+| Blitz3D V1.118 Win32 (`-CompareOriginal`, round 3 native) | `0x014C` | 640 | 0 | pass |
 
-Each passing run checked 128 repetitions of five bank combinations (shared, distinct, output only, input only, neither). The original compiler generated an x86 EXE, but the program timed out after 30 s. A separate original program containing only `WriteFile`, `WriteLine`, `CloseFile`, and `End` also timed out after 10 s without creating its output file. The additional oracle check is available via `-CompareOriginal` and reports a skip when `BLITZ3D_HOME` is unset.
+Each passing run checked 128 repetitions of five bank combinations (shared, distinct, output only, input only, neither). In round 2 inside the sandbox the original executable timed out after 30 s. In round 3 outside the sandbox, `Run-CallDll.ps1 -CompareOriginal` passed across all three targets (BlitzCS Win32, BlitzCS Win64, and Blitz3D V1.118 Win32 oracle).
 
-Second-round changes are in the worktree pending coordinator commits. Proposed titles are `Fix CallDLL when input and output share a bank` (runtime and regression fixtures) and `Document the CallDLL bank ABI verification on Windows` (this report).
+Second-round changes were integrated prior to round 3. Round 3 fix: `e5698ac` (`Remove duplicate MilliSecs stub from Audio/scp.json`, with regression test in `ExternalApiProfileTests.cs`).
+
+## Round 3 — Integrated parity rerun against native Blitz3D V1.118
+
+Executed outside any sandbox on integrated code (`2febaed`, plus `e5698ac` for `samples/Audio/scp.json`) with `BLITZ3D_HOME = D:\SSD_SATA\_blitz3d-original\Blitz3D-V1.118` (`blitzpath = BLITZ3D_HOME`).
+
+- **Original probe** (`probe.bb` containing only `End`): `blitzcc.exe +q -o probe.exe probe.bb` exited `0` in `85 ms`; `probe.exe` exited `0` in `721 ms`.
+- **`python -u tools/runtime_parity/run_parity.py --report artifacts/runtime-parity-r3.json`** (exit `0`, 2 m 41 s):
+  - `banks`: **`[PASS]`** (0 diffs).
+  - `files`: **`[DELIBERATE_DIFF]`** (0 unexpected, 2 documented V1.118 quirks: `seek_neg` `pos=512` vs `4`, `cs_size` `0` vs `9`).
+  - `strings`: **`[PASS]`** (0 diffs).
+  - Error probes (26 cases, `-d` debug vs release vs BlitzCS): exact match with the round-1 matrix above; no new divergences.
+- **`powershell -NoProfile -ExecutionPolicy Bypass -File tools/runtime_parity/Run-CallDll.ps1 -CompareOriginal`** (exit `0`, 29 s, catalogs generated via `tools/GenerateWindowsRuntimeCatalog`: 867 general / 864 SCP bindings):
+  - `[PASS] BlitzCS Win32: 640 native calls across 5 bank cases`
+  - `[PASS] BlitzCS Win64: 640 native calls across 5 bank cases`
+  - `[PASS] Blitz3D V1.118 Win32: 640 native calls across 5 bank cases`
+- **Relevant test suites** (Release, `-m:2`):
+  - `BlitzCS.Compiler.Tests`: **453 passed, 0 failed, 0 skipped** (25 s).
+  - `BlitzCS.CLI.Tests`: **650 passed, 0 failed, 27 skipped** (1 m 10 s).
 
 ## Depende do usuário
 
 - **Physical audio / LAN multiplayer across two machines**: automated tests use FMOD `NOSOUND` and loopback sockets. Verifying audible output at physical speakers and multi-PC LAN discovery across a real router/firewall requires human testing.
-- **Additional Blitz3D V1.118 differential check for `CallDLL`**. With `BLITZ3D_HOME` set to the SDK, run the R8 command with `-CompareOriginal` in an interactive Windows session and verify the original also reports 640 calls across all five cases.
 - **Exclusive fullscreen smoke test**. From a desktop session where SDL can change the display mode, set `BLITZCS_RUN_D3D11_SMOKE=1` and run `dotnet test tests/Blitz3DCS.Engine.Windows.Tests -c Release -m:2 -p:NuGetAudit=false --filter FullyQualifiedName~Fullscreen_graphics_uses_the_requested_display_mode_and_can_return_to_windowed`. Verify 1 passed.
 - **Long SCP:CB manual playtest session**: automated 20-minute soak covers all runtime resource types and mode switches; a full human playthrough of SCP:CB 1.3.11 with save/load cycles remains recommended.
