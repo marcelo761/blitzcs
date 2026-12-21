@@ -1,3 +1,4 @@
+using System.Reflection;
 using BlitzCS.BinaryCompiler;
 using BlitzCS.Compiler;
 
@@ -5,8 +6,26 @@ namespace BlitzCS.CLI;
 
 public static class CliApplication
 {
+    internal static string GetProductVersion()
+    {
+        var assembly = typeof(CliApplication).Assembly;
+        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(informational))
+        {
+            var plusIndex = informational.IndexOf('+');
+            return plusIndex >= 0 ? informational[..plusIndex] : informational;
+        }
+        return assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+    }
+
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
+        if (args.Length == 1 && args[0] == "--version")
+        {
+            output.WriteLine(GetProductVersion());
+            return 0;
+        }
+
         if (args.Length >= 1 && args[0] == "run")
             return RunCommand(args[1..], output, error);
 
@@ -281,5 +300,6 @@ public static class CliApplication
         error.WriteLine("       blitzcs check-syntax <source.bb>");
         error.WriteLine("       blitzcs audit-dependencies <source.bb> [--target Win32|Win64|linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
         error.WriteLine("       blitzcs check-semantics <source.bb> [--target Win32|Win64|linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
+        error.WriteLine("       blitzcs --version");
     }
 }
