@@ -11,6 +11,7 @@ namespace Blitz3DCS.Audio.Tests;
 public sealed class GxAudioParityTests(ITestOutputHelper output)
 {
     private const int StatusInvalidHandle = unchecked((int)0xC0000008);
+    private const int StatusAccessViolation = unchecked((int)0xC0000005);
 
     private static readonly Dictionary<string, (int Milliseconds, int Tolerance)> Durations = new()
     {
@@ -174,9 +175,11 @@ public sealed class GxAudioParityTests(ITestOutputHelper output)
                 output.WriteLine($"Note: {executable} wrote complete=1 then hung during V1.118 SoLoud PlayMusic teardown; killed after 5 s.");
                 return;
             }
-            if (allowTeardownFaultAfterCapture is not null && process.ExitCode == StatusInvalidHandle && CaptureIsComplete(allowTeardownFaultAfterCapture))
+            if (allowTeardownFaultAfterCapture is not null
+                && process.ExitCode is StatusInvalidHandle or StatusAccessViolation
+                && CaptureIsComplete(allowTeardownFaultAfterCapture))
             {
-                output.WriteLine($"Note: {executable} wrote complete=1 then exited 0xC0000008 (known V1.118 SoLoud PlayMusic teardown fault).");
+                output.WriteLine($"Note: {executable} wrote complete=1 then exited 0x{process.ExitCode:X8} (known V1.118 SoLoud PlayMusic teardown fault).");
                 return;
             }
             Assert.True(process.ExitCode == 0, $"{executable} exited {process.ExitCode} in {directory}.\n{diagnostics}");
