@@ -8,7 +8,8 @@ param(
     [string]$OutPath,
     [string]$Version = "",
     [string]$RepoRoot = "",
-    [string]$NativeDir = "artifacts/native"
+    [string]$NativeDir = "artifacts/native",
+    [string]$VulkanNative = ""
 )
 
 Set-StrictMode -Version Latest
@@ -138,6 +139,83 @@ foreach ($rid in @("win-x64", "win-x86", "win-arm64")) {
                 properties = @(
                     [ordered]@{ name = "blitzcs:rid"; value = $rid }
                     [ordered]@{ name = "blitzcs:file"; value = "native/fmod/$rid/fmodcore.dll" }
+                )
+            })
+        }
+    }
+}
+
+# 4. Optional Windows Vulkan native dependencies (blitzvk.dll + SDL3_ttf.dll).
+$vkDir = ""
+if ($VulkanNative) {
+    $vkDir = if ([System.IO.Path]::IsPathRooted($VulkanNative)) {
+        [System.IO.Path]::GetFullPath($VulkanNative)
+    }
+    else {
+        [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $VulkanNative))
+    }
+}
+elseif (Test-Path -LiteralPath (Join-Path $nativeDirFull "vulkan\manifest.json") -PathType Leaf) {
+    $vkDir = Join-Path $nativeDirFull "vulkan"
+}
+if ($vkDir -and (Test-Path -LiteralPath $vkDir -PathType Container)) {
+    $vkManifestPath = Join-Path $vkDir "manifest.json"
+    $ttfVersion = "3.2.2"
+    $ttfSource = "https://github.com/libsdl-org/SDL_ttf/releases/download/release-3.2.2/SDL3_ttf-devel-3.2.2-VC.zip"
+    if (Test-Path -LiteralPath $vkManifestPath -PathType Leaf) {
+        $vkManifest = Get-Content -LiteralPath $vkManifestPath -Raw | ConvertFrom-Json
+        if ($vkManifest.PSObject.Properties.Name -contains "sdl3TtfVersion" -and $vkManifest.sdl3TtfVersion) {
+            $ttfVersion = [string]$vkManifest.sdl3TtfVersion
+        }
+        if ($vkManifest.PSObject.Properties.Name -contains "sdl3TtfSource" -and $vkManifest.sdl3TtfSource) {
+            $ttfSource = [string]$vkManifest.sdl3TtfSource
+        }
+    }
+    $ttfPath = Join-Path $vkDir "SDL3_ttf.dll"
+    if (Test-Path -LiteralPath $ttfPath -PathType Leaf) {
+        $sha = Get-FileSha256Lower $ttfPath
+        $purl = "pkg:generic/libsdl-org/SDL_ttf@$ttfVersion`?rid=win-x64"
+        if ($seen.Add($purl)) {
+            $components.Add([ordered]@{
+                type = "library"
+                name = "SDL3_ttf"
+                version = $ttfVersion
+                purl = $purl
+                licenses = @(
+                    [ordered]@{ license = [ordered]@{ id = "Zlib" } }
+                )
+                hashes = @(
+                    [ordered]@{ alg = "SHA-256"; content = $sha }
+                )
+                externalReferences = @(
+                    [ordered]@{ type = "distribution"; url = $ttfSource }
+                )
+                properties = @(
+                    [ordered]@{ name = "blitzcs:rid"; value = "win-x64" }
+                    [ordered]@{ name = "blitzcs:file"; value = "SDL3_ttf.dll" }
+                )
+            })
+        }
+    }
+    $vkDllPath = Join-Path $vkDir "blitzvk.dll"
+    if (Test-Path -LiteralPath $vkDllPath -PathType Leaf) {
+        $sha = Get-FileSha256Lower $vkDllPath
+        $purl = "pkg:generic/marcelo761/blitzvk@$Version`?rid=win-x64"
+        if ($seen.Add($purl)) {
+            $components.Add([ordered]@{
+                type = "library"
+                name = "blitzvk"
+                version = $Version
+                purl = $purl
+                licenses = @(
+                    [ordered]@{ license = [ordered]@{ id = "Apache-2.0" } }
+                )
+                hashes = @(
+                    [ordered]@{ alg = "SHA-256"; content = $sha }
+                )
+                properties = @(
+                    [ordered]@{ name = "blitzcs:rid"; value = "win-x64" }
+                    [ordered]@{ name = "blitzcs:file"; value = "blitzvk.dll" }
                 )
             })
         }
