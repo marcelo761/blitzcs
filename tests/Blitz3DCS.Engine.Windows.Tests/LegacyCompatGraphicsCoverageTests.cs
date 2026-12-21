@@ -247,6 +247,32 @@ public sealed class LegacyCompatGraphicsCoverageTests
         }
     }
 
+    [Fact]
+    public void Input_prompts_and_reads_line_or_eof_without_graphics_window()
+    {
+        LegacyGraphics.ResetForTests();
+        var prevIn = Console.In;
+        var prevOut = Console.Out;
+        try
+        {
+            using var output = new StringWriter();
+            Console.SetOut(output);
+            Console.SetIn(new StringReader("Alice\n"));
+            Assert.Equal("Alice", LegacyGraphics.Input("Name: "));
+            Assert.Equal("Name: ", output.ToString());
+
+            Console.SetIn(new StringReader(""));
+            Assert.Equal("", LegacyGraphics.Input("Empty: "));
+            Assert.Equal("Name: Empty: ", output.ToString());
+        }
+        finally
+        {
+            Console.SetIn(prevIn);
+            Console.SetOut(prevOut);
+            LegacyGraphics.ResetForTests();
+        }
+    }
+
     private sealed class SolidMovieVideo : IMovieVideo
     {
         public int Width => 2;
