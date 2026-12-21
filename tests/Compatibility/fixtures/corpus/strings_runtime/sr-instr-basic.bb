@@ -1,0 +1,5 @@
+Print Instr("ababa","ba")
+Print Instr("ababa","ba",3)
+Print Instr("ababa","ba",5)
+Print Instr("ababa","ba",99)
+Print Instr("abc","z")

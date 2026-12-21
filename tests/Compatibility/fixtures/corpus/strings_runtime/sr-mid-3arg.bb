@@ -1,0 +1,5 @@
+Print Mid("abcdef",2,3)
+Print Mid("abcdef",2,0)
+Print Mid("abcdef",2,99)
+Print Mid("abcdef",7,3)
+Print Mid("abcdef",2,-1)

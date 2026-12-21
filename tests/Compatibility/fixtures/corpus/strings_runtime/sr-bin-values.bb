@@ -1,0 +1,6 @@
+Print Bin(0)
+Print Bin(1)
+Print Bin(10)
+Print Bin(-1)
+Print Bin(2147483647)
+Print Bin(-2147483648)

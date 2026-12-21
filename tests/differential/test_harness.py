@@ -147,6 +147,30 @@ class HarnessTests(unittest.TestCase):
              patch("builtins.print"):
             self.assertEqual(1, main(["--require-original"]))
 
+    def test_python_original_runner_is_invoked_with_current_interpreter(self):
+        import sys
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "hello.bb"
+            source.write_text("Print 1\n", encoding="utf-8")
+            manifest = root / "fixtures.json"
+            manifest.write_text(json.dumps({"fixtures": [{
+                "name": "hello", "source": "hello.bb", "expected_phase": "run",
+                "expected_stdout": "1\n",
+            }]}), encoding="utf-8")
+            runner = Mock(side_effect=[
+                Mock(returncode=0, stdout="", stderr=""),
+                Mock(returncode=0, stdout="1\n", stderr=""),
+                Mock(returncode=0, stdout=json.dumps({
+                    "phase": "run", "stdout": "1\n", "exit_code": 0,
+                }), stderr=""),
+            ])
+            report = run_harness("dotnet", "cli.dll", manifest, root / "report.json",
+                                 original_runner="tools/adapter.py", timeout=1, runner=runner)
+            self.assertEqual("match", report["fixtures"][0]["comparison_status"])
+            self.assertEqual([sys.executable, "tools/adapter.py", str(source.resolve())],
+                             runner.call_args_list[2].args[0])
+
 
 if __name__ == "__main__":
     unittest.main()

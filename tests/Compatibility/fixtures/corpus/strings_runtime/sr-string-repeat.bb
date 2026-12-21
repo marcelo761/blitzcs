@@ -1,0 +1,5 @@
+Print "["+String("ab",3)+"]"
+Print "["+String("x",5)+"]"
+Print "["+String("x",0)+"]"
+Print "["+String("x",-3)+"]"
+Print "["+String("",5)+"]"

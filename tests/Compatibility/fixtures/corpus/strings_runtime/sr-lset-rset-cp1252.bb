@@ -1,0 +1,6 @@
+Local s$=Chr(128)+Chr(255)
+Print Len(LSet(s,5))
+Print Asc(Mid(LSet(s,5),1,1))
+Print Asc(Mid(LSet(s,5),5,1))
+Print Asc(Mid(RSet(s,5),1,1))
+Print Asc(Mid(RSet(s,5),5,1))

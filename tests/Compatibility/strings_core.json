@@ -1,0 +1,155 @@
+{
+  "description": "Differential corpus (strings_core); expectations captured from native Blitz3D V1.118.",
+  "fixtures": [
+    {
+      "name": "sc-eq-basic",
+      "source": "fixtures/corpus/strings_core/sc-eq-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n1\n1\n"
+    },
+    {
+      "name": "sc-case-sensitive",
+      "source": "fixtures/corpus/strings_core/sc-case-sensitive.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n1\n1\n1\n0\n"
+    },
+    {
+      "name": "sc-order-ascii",
+      "source": "fixtures/corpus/strings_core/sc-order-ascii.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n1\n1\n1\n1\n"
+    },
+    {
+      "name": "sc-order-digits",
+      "source": "fixtures/corpus/strings_core/sc-order-digits.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n1\n1\n"
+    },
+    {
+      "name": "sc-concat-basic",
+      "source": "fixtures/corpus/strings_core/sc-concat-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "ab\nx\nx\nabc\n"
+    },
+    {
+      "name": "sc-concat-types",
+      "source": "fixtures/corpus/strings_core/sc-concat-types.bb",
+      "expected_phase": "run",
+      "expected_stdout": "n=42\n42n\nf=1.5\n1.5f\nneg=-5\n"
+    },
+    {
+      "name": "sc-concat-chain-order",
+      "source": "fixtures/corpus/strings_core/sc-concat-chain-order.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3a\na12\n1a2\n"
+    },
+    {
+      "name": "sc-empty-uninit",
+      "source": "fixtures/corpus/strings_core/sc-empty-uninit.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n[]\n"
+    },
+    {
+      "name": "sc-special-ascii",
+      "source": "fixtures/corpus/strings_core/sc-special-ascii.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\nline;notcomment\nsemi;colon!\n"
+    },
+    {
+      "name": "sc-cp1252-literal-eq",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-literal-eq.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n1\n0\n"
+    },
+    {
+      "name": "sc-cp1252-cmp-high-vs-low",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-cmp-high-vs-low.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n0\n"
+    },
+    {
+      "name": "sc-cp1252-cmp-euro-vs-nbsp",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-cmp-euro-vs-nbsp.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n0\n"
+    },
+    {
+      "name": "sc-cp1252-cmp-127-128",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-cmp-127-128.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n1\n1\n"
+    },
+    {
+      "name": "sc-cp1252-cmp-accent-case",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-cmp-accent-case.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n1\n"
+    },
+    {
+      "name": "sc-cp1252-cmp-oe-sz",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-cmp-oe-sz.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n1\n1\n"
+    },
+    {
+      "name": "sc-cp1252-cmp-prefix",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-cmp-prefix.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n1\n"
+    },
+    {
+      "name": "sc-cp1252-select",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-select.bb",
+      "expected_phase": "run",
+      "expected_stdout": "eacute\n"
+    },
+    {
+      "name": "sc-cp1252-data",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-data.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n3\n4\n5\n"
+    },
+    {
+      "name": "sc-cp1252-const",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-const.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n0\n"
+    },
+    {
+      "name": "sc-cp1252-const-cmp-fold",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-const-cmp-fold.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n0\n"
+    },
+    {
+      "name": "sc-cp1252-int-float-str",
+      "source": "fixtures/corpus/strings_core/sc-cp1252-int-float-str.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n12\n1.5\n"
+    },
+    {
+      "name": "sc-concat-num-in-select",
+      "source": "fixtures/corpus/strings_core/sc-concat-num-in-select.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n"
+    },
+    {
+      "name": "sc-assign-coercion-roundtrip",
+      "source": "fixtures/corpus/strings_core/sc-assign-coercion-roundtrip.bb",
+      "expected_phase": "run",
+      "expected_stdout": "123\n123.0\n124\n"
+    },
+    {
+      "name": "sc-str-func-return-default",
+      "source": "fixtures/corpus/strings_core/sc-str-func-return-default.bb",
+      "expected_phase": "run",
+      "expected_stdout": "[]\n"
+    },
+    {
+      "name": "sc-str-param-default",
+      "source": "fixtures/corpus/strings_core/sc-str-param-default.bb",
+      "expected_phase": "run",
+      "expected_stdout": "hi!\nyo!\n42!\n"
+    }
+  ]
+}

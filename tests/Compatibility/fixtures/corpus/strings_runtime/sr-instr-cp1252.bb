@@ -1,0 +1,5 @@
+Local s$="a"+Chr(128)+Chr(255)+"b"+Chr(128)
+Print Instr(s,Chr(128))
+Print Instr(s,Chr(128),3)
+Print Instr(s,Chr(255))
+Print Instr(s,Chr(0))

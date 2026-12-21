@@ -1,0 +1,9 @@
+Local s$=Chr(128)
+Select s
+Case Chr(127)
+Print 1
+Case Chr(128)
+Print 2
+Case Chr(255)
+Print 3
+End Select

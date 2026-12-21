@@ -1,0 +1,5 @@
+Print ""<"€"
+Print "">"€"
+Print "€"<""
+Print ""<"þ"
+Print "þ"<"ÿ"

@@ -1,0 +1,6 @@
+Local s$=Chr(128)+"x"+Chr(128)+"y"+Chr(255)
+Local r$=Replace(s,Chr(128),Chr(233))
+Print Len(r)
+Print Asc(Mid(r,1,1))
+Print Asc(Mid(r,3,1))
+Print Asc(Mid(r,5,1))

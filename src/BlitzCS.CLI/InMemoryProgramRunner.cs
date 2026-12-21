@@ -36,7 +36,7 @@ internal static class InMemoryProgramRunner
         if (catalog.BinaryLibraries is { Count: > 0 })
             throw new InvalidOperationException("In-memory 'blitzcs run' for .bb sources does not support binaryLibraries; run 'blitzcs build' followed by 'blitzcs run <output.dll>'.");
 
-        var generated = BasicCompiler.Compile(File.ReadAllText(fullPath), fullPath, catalog.Functions, out _);
+        var generated = BasicCompiler.Compile(BasicCompiler.ReadSourceFile(fullPath), fullPath, catalog.Functions, out _);
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         string[] externalPaths;
         using (var discovery = new ExternalAssemblyLoadContext())

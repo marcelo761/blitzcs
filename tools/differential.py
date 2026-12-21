@@ -126,7 +126,10 @@ def run_harness(dotnet: str, blitz_cli: str, manifest: Path, report_path: Path,
                 row["comparison_reason"] = "original runner was not provided"
             else:
                 try:
-                    original_process = _capture_process([original_runner, str(source)], timeout, runner)
+                    original_command = ([sys.executable, original_runner, str(source)]
+                                        if Path(original_runner).suffix.lower() == ".py"
+                                        else [original_runner, str(source)])
+                    original_process = _capture_process(original_command, timeout, runner)
                     if original_process.returncode != 0:
                         row["comparison_status"] = "adapter_error"
                         row["comparison_reason"] = f"adapter exited with status {original_process.returncode}"

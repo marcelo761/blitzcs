@@ -19,7 +19,7 @@ internal sealed class IncludeResolver(string mainPath)
             if (!included.Add(path)) return null;
             path = FindFile(path);
             sourcePaths.Add(path);
-            return new Lexer(File.ReadAllText(path), path).Tokenize();
+            return new Lexer(BasicCompiler.ReadSourceFile(path), path).Tokenize();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

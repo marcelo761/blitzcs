@@ -1,0 +1,12 @@
+Function F%()
+Return "42abc"
+End Function
+Function G#()
+Return 7
+End Function
+Function H$()
+Return 1.5
+End Function
+Print F()
+Print G()
+Print H()

@@ -1,0 +1,7 @@
+Print Hex(0)
+Print Hex(1)
+Print Hex(255)
+Print Hex(-1)
+Print Hex(2147483647)
+Print Hex(-2147483648)
+Print Hex($1234ABCD)

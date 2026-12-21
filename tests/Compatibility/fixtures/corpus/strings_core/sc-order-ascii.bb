@@ -1,0 +1,6 @@
+Print "a"<"b"
+Print "b">"a"
+Print "ab"<"abc"
+Print "abc">"ab"
+Print "a"<="a"
+Print "a">="a"

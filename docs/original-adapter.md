@@ -235,3 +235,19 @@ com **5/5 multifile**, sem falhas do adaptador ou pendências. Permanece apenas 
 divergência explícita de término em upper-bound-error. Veja `validation.md` e
 `include-research.md` para a matriz e limites; o staging preserva Include e não
 pré-expande os arquivos para o compilador original.
+
+## Execução nativa no Windows (Dezembro 2026)
+
+No Windows, quando `BLITZ3D_WINE` não está definido, `tools/original_blitz3d_adapter.py`
+executa `blitzcc.exe` e o executável gerado diretamente usando apenas `BLITZ3D_HOME`
+(definindo `blitzpath` no processo filho), mantendo o modo Wine para outras plataformas.
+Diálogos `Error!` são inspecionados via `user32` (apenas janelas `#32770` pertencentes
+ao PID do processo filho) e mensagens conhecidas são registradas como `runtime_error`
+preservando o código de saída nativo; falhas fatais via NTSTATUS (`0xC0000094`,
+`0xC00000FD`, `0xC0000005`, `0xC000001D`) também são classificadas.
+
+O adaptador também aceita diagnósticos de compilação com nome de arquivo vazio
+(`"":65536:...`), reconhece `"Blitz array index out of bounds"` para vetores fixos
+e usa codificação CP1252 sem perdas para os bytes `0x81`, `0x8D`, `0x8F`, `0x90` e
+`0x9D`. Os resultados completos de 474 fixtures (15 manifests existentes + 9 novos)
+estão registrados em [`maturity/compiler.md`](maturity/compiler.md).

@@ -1,0 +1,271 @@
+{
+  "description": "Differential corpus (operators_bitwise); expectations captured from native Blitz3D V1.118.",
+  "fixtures": [
+    {
+      "name": "op-int-div-zero-rt",
+      "source": "fixtures/corpus/operators_bitwise/op-int-div-zero-rt.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    },
+    {
+      "name": "op-int-mod-zero-rt",
+      "source": "fixtures/corpus/operators_bitwise/op-int-mod-zero-rt.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    },
+    {
+      "name": "op-int-div-zero-const",
+      "source": "fixtures/corpus/operators_bitwise/op-int-div-zero-const.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "op-int-mod-zero-const",
+      "source": "fixtures/corpus/operators_bitwise/op-int-mod-zero-const.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "op-float-div-zero-const",
+      "source": "fixtures/corpus/operators_bitwise/op-float-div-zero-const.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "op-float-div-zero-zero",
+      "source": "fixtures/corpus/operators_bitwise/op-float-div-zero-zero.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "op-float-mod-zero-rt",
+      "source": "fixtures/corpus/operators_bitwise/op-float-mod-zero-rt.bb",
+      "expected_phase": "run",
+      "expected_stdout": "NaN\n"
+    },
+    {
+      "name": "op-int-mod-pos",
+      "source": "fixtures/corpus/operators_bitwise/op-int-mod-pos.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n0\n"
+    },
+    {
+      "name": "op-int-mod-neg",
+      "source": "fixtures/corpus/operators_bitwise/op-int-mod-neg.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-1\n1\n-1\n0\n"
+    },
+    {
+      "name": "op-int-mod-const-neg",
+      "source": "fixtures/corpus/operators_bitwise/op-int-mod-const-neg.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-1\n1\n-1\n"
+    },
+    {
+      "name": "op-float-mod",
+      "source": "fixtures/corpus/operators_bitwise/op-float-mod.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.5\n-1.5\n1.5\n-1.5\n"
+    },
+    {
+      "name": "op-shl-basic",
+      "source": "fixtures/corpus/operators_bitwise/op-shl-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n16\n-2147483648\n"
+    },
+    {
+      "name": "op-shl-edge",
+      "source": "fixtures/corpus/operators_bitwise/op-shl-edge.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n-2147483648\n-16\n"
+    },
+    {
+      "name": "op-shr-basic",
+      "source": "fixtures/corpus/operators_bitwise/op-shr-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "16\n4\n2147483647\n65535\n1\n"
+    },
+    {
+      "name": "op-shr-edge",
+      "source": "fixtures/corpus/operators_bitwise/op-shr-edge.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-1\n2147483647\n1\n1\n"
+    },
+    {
+      "name": "op-sar-basic",
+      "source": "fixtures/corpus/operators_bitwise/op-sar-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "4\n-4\n-1\n-1\n-1\n"
+    },
+    {
+      "name": "op-sar-edge",
+      "source": "fixtures/corpus/operators_bitwise/op-sar-edge.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-16\n-8\n-1\n3\n-4\n"
+    },
+    {
+      "name": "op-and-or-xor-int",
+      "source": "fixtures/corpus/operators_bitwise/op-and-or-xor-int.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n7\n5\n255\n0\n"
+    },
+    {
+      "name": "op-and-or-xor-bool",
+      "source": "fixtures/corpus/operators_bitwise/op-and-or-xor-bool.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n0\n1\n"
+    },
+    {
+      "name": "op-and-or-xor-float",
+      "source": "fixtures/corpus/operators_bitwise/op-and-or-xor-float.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n5\n5\n"
+    },
+    {
+      "name": "op-and-or-xor-shift-prec",
+      "source": "fixtures/corpus/operators_bitwise/op-and-or-xor-shift-prec.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n1\n0\n0\n"
+    },
+    {
+      "name": "op-not-basic",
+      "source": "fixtures/corpus/operators_bitwise/op-not-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n0\n0\n0\n1\n"
+    },
+    {
+      "name": "op-not-float",
+      "source": "fixtures/corpus/operators_bitwise/op-not-float.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n0\n"
+    },
+    {
+      "name": "op-not-prec",
+      "source": "fixtures/corpus/operators_bitwise/op-not-prec.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n0\n0\n"
+    },
+    {
+      "name": "op-prec-arith",
+      "source": "fixtures/corpus/operators_bitwise/op-prec-arith.bb",
+      "expected_phase": "run",
+      "expected_stdout": "14\n20\n5\n2\n11\n"
+    },
+    {
+      "name": "op-prec-shift",
+      "source": "fixtures/corpus/operators_bitwise/op-prec-shift.bb",
+      "expected_phase": "run",
+      "expected_stdout": "5\n2\n5\n9\n"
+    },
+    {
+      "name": "op-prec-mod",
+      "source": "fixtures/corpus/operators_bitwise/op-prec-mod.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n2\n2\n1\n"
+    },
+    {
+      "name": "op-prec-power",
+      "source": "fixtures/corpus/operators_bitwise/op-prec-power.bb",
+      "expected_phase": "run",
+      "expected_stdout": "64.0\n18.0\n4.0\n4.0\n0.5\n"
+    },
+    {
+      "name": "op-prec-rel",
+      "source": "fixtures/corpus/operators_bitwise/op-prec-rel.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n1\n1\n"
+    },
+    {
+      "name": "op-rel-all",
+      "source": "fixtures/corpus/operators_bitwise/op-rel-all.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n0\n1\n1\n0\n1\n1\n1\n"
+    },
+    {
+      "name": "op-rel-float",
+      "source": "fixtures/corpus/operators_bitwise/op-rel-float.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n0\n"
+    },
+    {
+      "name": "op-rel-nan",
+      "source": "fixtures/corpus/operators_bitwise/op-rel-nan.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n0\n1\n0\n1\n"
+    },
+    {
+      "name": "op-unary-plus-minus",
+      "source": "fixtures/corpus/operators_bitwise/op-unary-plus-minus.bb",
+      "expected_phase": "run",
+      "expected_stdout": "5\n-5\n5\n-5\n-5\n3.5\n-3.5\n"
+    },
+    {
+      "name": "op-unary-on-shift",
+      "source": "fixtures/corpus/operators_bitwise/op-unary-on-shift.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-4\n-4\n"
+    },
+    {
+      "name": "op-true-false-values",
+      "source": "fixtures/corpus/operators_bitwise/op-true-false-values.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n2\n-1\n"
+    },
+    {
+      "name": "op-power-frac",
+      "source": "fixtures/corpus/operators_bitwise/op-power-frac.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2.0\n2.0\n1.0\n1.0\n1.0\n"
+    },
+    {
+      "name": "op-power-neg-base",
+      "source": "fixtures/corpus/operators_bitwise/op-power-neg-base.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-8.0\n16.0\n1.0\n"
+    },
+    {
+      "name": "op-eager-and",
+      "source": "fixtures/corpus/operators_bitwise/op-eager-and.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n1\n"
+    },
+    {
+      "name": "op-eager-or",
+      "source": "fixtures/corpus/operators_bitwise/op-eager-or.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n"
+    },
+    {
+      "name": "op-bit-shift-precedence-rel",
+      "source": "fixtures/corpus/operators_bitwise/op-bit-shift-precedence-rel.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n0\n"
+    },
+    {
+      "name": "op-not-double-paren",
+      "source": "fixtures/corpus/operators_bitwise/op-not-double-paren.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n1\n1\n"
+    },
+    {
+      "name": "op-xor-properties",
+      "source": "fixtures/corpus/operators_bitwise/op-xor-properties.bb",
+      "expected_phase": "run",
+      "expected_stdout": "12345\n0\n12345\n"
+    },
+    {
+      "name": "op-bitwise-masks",
+      "source": "fixtures/corpus/operators_bitwise/op-bitwise-masks.bb",
+      "expected_phase": "run",
+      "expected_stdout": "251662080\n-1\n-1\n"
+    },
+    {
+      "name": "op-float-shift-convert",
+      "source": "fixtures/corpus/operators_bitwise/op-float-shift-convert.bb",
+      "expected_phase": "run",
+      "expected_stdout": "24\n1\n1\n"
+    },
+    {
+      "name": "op-div-int-max-by-2",
+      "source": "fixtures/corpus/operators_bitwise/op-div-int-max-by-2.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1073741823\n-1073741823\n-1073741823\n"
+    }
+  ]
+}

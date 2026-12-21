@@ -1,0 +1,245 @@
+{
+  "description": "Differential corpus (scope_const_functions); expectations captured from native Blitz3D V1.118.",
+  "fixtures": [
+    {
+      "name": "sf-const-int-float-str",
+      "source": "fixtures/corpus/scope_const_functions/sf-const-int-float-str.bb",
+      "expected_phase": "run",
+      "expected_stdout": "7\n3.5\nhi!\n"
+    },
+    {
+      "name": "sf-const-untagged-float",
+      "source": "fixtures/corpus/scope_const_functions/sf-const-untagged-float.bb",
+      "expected_phase": "run",
+      "expected_stdout": "4\n"
+    },
+    {
+      "name": "sf-const-hex-bin",
+      "source": "fixtures/corpus/scope_const_functions/sf-const-hex-bin.bb",
+      "expected_phase": "run",
+      "expected_stdout": "26\n"
+    },
+    {
+      "name": "sf-const-chain",
+      "source": "fixtures/corpus/scope_const_functions/sf-const-chain.bb",
+      "expected_phase": "run",
+      "expected_stdout": "10\n"
+    },
+    {
+      "name": "sf-const-coercion",
+      "source": "fixtures/corpus/scope_const_functions/sf-const-coercion.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n2.5\n12\n"
+    },
+    {
+      "name": "sf-const-shadow-param",
+      "source": "fixtures/corpus/scope_const_functions/sf-const-shadow-param.bb",
+      "expected_phase": "run",
+      "expected_stdout": "6\n10\n"
+    },
+    {
+      "name": "sf-const-shadow-local",
+      "source": "fixtures/corpus/scope_const_functions/sf-const-shadow-local.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3\n10\n"
+    },
+    {
+      "name": "sf-global-visible",
+      "source": "fixtures/corpus/scope_const_functions/sf-global-visible.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n"
+    },
+    {
+      "name": "sf-global-default",
+      "source": "fixtures/corpus/scope_const_functions/sf-global-default.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n0.0\n[]\n"
+    },
+    {
+      "name": "sf-local-shadow-global",
+      "source": "fixtures/corpus/scope_const_functions/sf-local-shadow-global.bb",
+      "expected_phase": "run",
+      "expected_stdout": "5\n100\n"
+    },
+    {
+      "name": "sf-local-implicit",
+      "source": "fixtures/corpus/scope_const_functions/sf-local-implicit.bb",
+      "expected_phase": "run",
+      "expected_stdout": "7\n99\n"
+    },
+    {
+      "name": "sf-local-init-sees-outer",
+      "source": "fixtures/corpus/scope_const_functions/sf-local-init-sees-outer.bb",
+      "expected_phase": "run",
+      "expected_stdout": "6\n5\n"
+    },
+    {
+      "name": "sf-multi-var-decl",
+      "source": "fixtures/corpus/scope_const_functions/sf-multi-var-decl.bb",
+      "expected_phase": "run",
+      "expected_stdout": "10\n5.5\nok\n"
+    },
+    {
+      "name": "sf-case-insensitive",
+      "source": "fixtures/corpus/scope_const_functions/sf-case-insensitive.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n2\n"
+    },
+    {
+      "name": "sf-default-params-all",
+      "source": "fixtures/corpus/scope_const_functions/sf-default-params-all.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1:2.5:x\n7:2.5:x\n7:3.5:x\n7:3.5:y\n"
+    },
+    {
+      "name": "sf-default-param-const",
+      "source": "fixtures/corpus/scope_const_functions/sf-default-param-const.bb",
+      "expected_phase": "run",
+      "expected_stdout": "10\n3\n"
+    },
+    {
+      "name": "sf-param-coercion",
+      "source": "fixtures/corpus/scope_const_functions/sf-param-coercion.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n3.0\n42\n2\n"
+    },
+    {
+      "name": "sf-return-default-int",
+      "source": "fixtures/corpus/scope_const_functions/sf-return-default-int.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n"
+    },
+    {
+      "name": "sf-return-default-float",
+      "source": "fixtures/corpus/scope_const_functions/sf-return-default-float.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.0\n"
+    },
+    {
+      "name": "sf-return-coercion",
+      "source": "fixtures/corpus/scope_const_functions/sf-return-coercion.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n7.0\n1.5\n"
+    },
+    {
+      "name": "sf-forward-call",
+      "source": "fixtures/corpus/scope_const_functions/sf-forward-call.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n"
+    },
+    {
+      "name": "sf-recursion-fact",
+      "source": "fixtures/corpus/scope_const_functions/sf-recursion-fact.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n120\n3628800\n"
+    },
+    {
+      "name": "sf-recursion-fib",
+      "source": "fixtures/corpus/scope_const_functions/sf-recursion-fib.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n1\n55\n"
+    },
+    {
+      "name": "sf-recursion-mutual",
+      "source": "fixtures/corpus/scope_const_functions/sf-recursion-mutual.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n"
+    },
+    {
+      "name": "sf-func-call-no-assign",
+      "source": "fixtures/corpus/scope_const_functions/sf-func-call-no-assign.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n"
+    },
+    {
+      "name": "sf-func-type-param-return",
+      "source": "fixtures/corpus/scope_const_functions/sf-func-type-param-return.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n"
+    },
+    {
+      "name": "sf-func-string-tag-call",
+      "source": "fixtures/corpus/scope_const_functions/sf-func-string-tag-call.bb",
+      "expected_phase": "run",
+      "expected_stdout": "ok\nok\n"
+    },
+    {
+      "name": "sf-func-float-tag-call",
+      "source": "fixtures/corpus/scope_const_functions/sf-func-float-tag-call.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.5\n1.5\n"
+    },
+    {
+      "name": "sf-dim-visible-in-func",
+      "source": "fixtures/corpus/scope_const_functions/sf-dim-visible-in-func.bb",
+      "expected_phase": "run",
+      "expected_stdout": "50\n"
+    },
+    {
+      "name": "sf-func-with-select-return",
+      "source": "fixtures/corpus/scope_const_functions/sf-func-with-select-return.bb",
+      "expected_phase": "run",
+      "expected_stdout": "zsb\n"
+    },
+    {
+      "name": "sf-const-neg-expr",
+      "source": "fixtures/corpus/scope_const_functions/sf-const-neg-expr.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-5\n5\n"
+    },
+    {
+      "name": "sf-const-str-cmp",
+      "source": "fixtures/corpus/scope_const_functions/sf-const-str-cmp.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n"
+    },
+    {
+      "name": "sf-global-after-func-def",
+      "source": "fixtures/corpus/scope_const_functions/sf-global-after-func-def.bb",
+      "expected_phase": "run",
+      "expected_stdout": "77\n"
+    },
+    {
+      "name": "sf-local-type-default-null",
+      "source": "fixtures/corpus/scope_const_functions/sf-local-type-default-null.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n"
+    },
+    {
+      "name": "sf-local-redecl-in-loop",
+      "source": "fixtures/corpus/scope_const_functions/sf-local-redecl-in-loop.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3\n"
+    },
+    {
+      "name": "sf-include-subdir",
+      "source": "fixtures/corpus/scope_const_functions/sf-include-subdir.bb",
+      "expected_phase": "run",
+      "expected_stdout": "123\n"
+    },
+    {
+      "name": "sf-include-nested",
+      "source": "fixtures/corpus/scope_const_functions/sf-include-nested.bb",
+      "expected_phase": "run",
+      "expected_stdout": "15\n"
+    },
+    {
+      "name": "sf-include-dedup",
+      "source": "fixtures/corpus/scope_const_functions/sf-include-dedup.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n"
+    },
+    {
+      "name": "sf-include-case-insensitive",
+      "source": "fixtures/corpus/scope_const_functions/sf-include-case-insensitive.bb",
+      "expected_phase": "run",
+      "expected_stdout": "88\n"
+    },
+    {
+      "name": "sf-include-global-const",
+      "source": "fixtures/corpus/scope_const_functions/sf-include-global-const.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n"
+    }
+  ]
+}

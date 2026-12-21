@@ -1,0 +1,10 @@
+Print 1=1
+Print 1=2
+Print 1<>2
+Print 1<>1
+Print 1><2
+Print 1<2
+Print 2<1
+Print 2>1
+Print 1>=1
+Print 1<=1
