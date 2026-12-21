@@ -160,6 +160,31 @@ public sealed class XModelLoaderTests
     }
 
     [Fact]
+    public void Broadcasts_trailing_material_index_when_material_list_has_fewer_faces_than_mesh()
+    {
+        var text = """
+            xof 0303txt 0032
+            Material mat0 { 1.0;0.0;0.0;1.0;; 1.0; 0;0;0;; 0;0;0;; }
+            Material mat1 { 0.0;1.0;0.0;1.0;; 1.0; 0;0;0;; 0;0;0;; }
+            Mesh TwoTris {
+              4; 0;0;0;, 1;0;0;, 1;1;0;, 0;1;0;;
+              2; 3;0,1,2;, 3;0,2,3;;
+              MeshMaterialList { 2; 1; 1;; { mat0 } { mat1 } }
+            }
+            """;
+        using var stream = new MemoryStream(Encoding.ASCII.GetBytes(text));
+
+        var model = XModelLoader.Load(stream);
+        var group = Assert.Single(model.Root.Mesh!.TriangleGroups);
+        Assert.Equal(2, group.Triangles.Count);
+        Assert.Equal(new B3dColor(0, 1, 0, 1), model.Brushes[group.BrushId].Color);
+
+        var tooMany = "xof 0303txt 0032 Mesh { 3; 0;0;0;, 1;0;0;, 0;1;0;; 1; 3;0,1,2;; MeshMaterialList { 1; 2; 0,0;; } }";
+        using var invalidStream = new MemoryStream(Encoding.ASCII.GetBytes(tooMany));
+        Assert.Throws<InvalidDataException>(() => XModelLoader.Load(invalidStream));
+    }
+
+    [Fact]
     public void Splits_mesh_vertices_when_face_corner_normals_have_hard_edges()
     {
         var text = "xof 0303txt 0032 Mesh { 4; 0;0;0;, 1;0;0;, 1;1;0;, 0;1;0;; 2; 3;0,1,2;, 3;0,2,3;; MeshNormals { 2; 0;0;1;, 1;0;0;; 2; 3;0,0,0;, 3;1,1,1;; } }";

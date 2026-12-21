@@ -148,6 +148,37 @@ public sealed class LegacyGraphicsLightsTests
         });
     }
 
+    [Fact]
+    public void EntityTexture_clears_layer_when_frame_index_is_out_of_range()
+    {
+        WithFreshScene(() =>
+        {
+            var mesh = LegacyGraphics.CreateMesh();
+            var tex = new LegacyGraphics.TextureRep(910_555, 2, 2, 1, [new LegacyGraphics.TextureFrame(null!, 910_556)]);
+            LegacyGraphics.RegisterTextureForTesting(tex);
+            try
+            {
+                LegacyGraphics.EntityTexture(mesh, tex.Handle, frame: 39);
+                Assert.Equal(0, tex.BindingReferences);
+            }
+            finally
+            {
+                tex.Frames.Clear();
+                LegacyGraphics.ForgetTextureForTesting(tex.Handle);
+            }
+        });
+    }
+
+    [Fact]
+    public void Color_packs_out_of_range_channels_like_bbColor()
+    {
+        LegacyGraphics.Color(0, 256, 0);
+        Assert.Equal((1, 0, 0), (LegacyGraphics.ColorRed(), LegacyGraphics.ColorGreen(), LegacyGraphics.ColorBlue()));
+
+        LegacyGraphics.Color(0, -1, 0);
+        Assert.Equal((255, 255, 0), (LegacyGraphics.ColorRed(), LegacyGraphics.ColorGreen(), LegacyGraphics.ColorBlue()));
+    }
+
     private static void WithFreshScene(Action action)
     {
         var previousScene = LegacyScene.Current;

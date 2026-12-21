@@ -120,8 +120,10 @@ public sealed class LegacyGraphicsSystemWindowsSmokeTests
                 Assert.Equal(1, LegacyGraphics.GfxMode3D(mode));
                 Assert.Equal(1, LegacyGraphics.GfxModeExists(width, height, 32));
                 Assert.Equal(1, LegacyGraphics.GfxMode3DExists(width, height, 32));
-                Assert.Equal(0, LegacyGraphics.GfxModeExists(width, height, 16));
-                Assert.Equal(0, LegacyGraphics.GfxMode3DExists(width, height, 16));
+                Assert.Equal(1, LegacyGraphics.GfxModeExists(width, height, 16));
+                Assert.Equal(1, LegacyGraphics.GfxMode3DExists(width, height, 16));
+                Assert.Equal(0, LegacyGraphics.GfxModeExists(width, height, 24));
+                Assert.Equal(0, LegacyGraphics.GfxMode3DExists(width, height, 24));
             });
             Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.GfxModeWidth(0));
             Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.GfxModeDepth(modeCount + 1));
