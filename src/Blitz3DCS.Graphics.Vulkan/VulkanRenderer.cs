@@ -578,7 +578,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
             var m = l.UvTransform.GetValueOrDefault(Matrix3x2.Identity);
             // w: coordinate set in bit 0, texgen (1 sphere map, 2 + CubeMode cube map) above it.
             fs[2 + i * 3] = new(m.M11, m.M21, m.M31, (l.CoordinateSet != 0 ? 1 : 0) + 2 * l.TexGen);
-            fs[3 + i * 3] = new(m.M12, m.M22, m.M32, tex[i] == 0 ? 0 : l.UseAlpha ? l.Blend : -l.Blend);
+            fs[3 + i * 3] = new(m.M12, m.M22, m.M32, tex[i] == 0 ? 0 : l.AlphaOnly ? l.Blend + 10 : l.UseAlpha ? l.Blend : -l.Blend);
             fs[4 + i * 3] = l.BumpMatrix.GetValueOrDefault();
         }
         int blend = state.Blend == 0 && alphaBlend ? 1 : state.Blend;

@@ -78,7 +78,7 @@ void main() {
             // gxScene: specular colour clamp(shininess,0,1) and power shininess*128, enabled when shininess > 0.
             if(params.y>0 && ndl>0) specular+=vec3(pow(max(dot(n,safeNormalize(v+safeNormalize(eye.xyz-p))),0.0),128.0*params.y)*a*min(params.y,1.0));
         }
-        diffuse.rgb*=illumination;
+        diffuse.rgb=clamp(diffuse.rgb*illumination,vec3(0.0),vec3(1.0));
         // FX_EMISSIVE (32768), the Quake 3 BSP mode: the vertex colour is emitted on top of the lit material.
         if((fx&32768)!=0) diffuse.rgb=clamp(diffuse.rgb+color.rgb,vec3(0.0),vec3(1.0));
         // Clamp specular per vertex to match D3D11 (saturate before interpolation).

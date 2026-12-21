@@ -218,6 +218,41 @@ public sealed class VulkanContractTests
     }
 
     [VulkanGpuFact]
+    public void AlphaOnly_and_diffuse_lighting_clamp_match_d3d11()
+    {
+        VulkanTestHost.WithRenderer(64, 64, (r, _) =>
+        {
+            using var mesh = VulkanTestHost.MakeFullscreenQuad(r);
+            // Red texel with alpha=128 (0.5): AlphaOnly must force RGB to white and keep alpha.
+            using var tex = r.CreateTexture(1, 1, [255, 0, 0, 128]);
+            r.Clear(0, 0, 1);
+            r.DrawMesh(mesh, Matrix4x4.Identity, [new(tex, Blend: 2, UseAlpha: true, AlphaOnly: true)],
+                alphaBlend: true, materialColor: new(0, 1, 0, 1), lightingDrawState: new(1, 0, Blend: 1));
+            var px = r.ReadPixelForTesting(32, 32);
+            Assert.InRange(px.R, (byte)0, (byte)2);
+            Assert.InRange(px.G, (byte)126, (byte)130);
+            Assert.InRange(px.B, (byte)125, (byte)129);
+
+            // Two bright directional lights pointing toward the quad (+Z normal in LH vs -Z normal on quad):
+            // diffuse.rgb * illumination must clamp to 1.0 before modulating a 0.5 grey texture.
+            using var grey = r.CreateTexture(1, 1, [128, 128, 128, 255]);
+            D3D11Light[] lights =
+            [
+                new(1, Vector3.Zero, new(0, 0, 1), new(3, 3, 3), 0, 0, 0, 0),
+                new(1, Vector3.Zero, new(0, 0, 1), new(3, 3, 3), 0, 0, 0, 0),
+            ];
+            r.SetSceneLighting(Vector3.Zero, new(0, 0, -2), lights);
+            r.Clear(0, 0, 0);
+            r.DrawMesh(mesh, Matrix4x4.Identity, [new(grey, Blend: 2)],
+                materialColor: Vector4.One, lightingDrawState: new(0, 0));
+            var lit = r.ReadPixelForTesting(32, 32);
+            Assert.InRange(lit.R, (byte)126, (byte)130);
+            Assert.InRange(lit.G, (byte)126, (byte)130);
+            Assert.InRange(lit.B, (byte)126, (byte)130);
+        });
+    }
+
+    [VulkanGpuFact]
     public void Cross_thread_and_disposed_access_throw()
     {
         VulkanRenderer? captured = null;

@@ -12,8 +12,12 @@ const exactScenes = new Set(['01_clear_cls_color', '62_lockbuffer_writepixelfast
 //   differs by max=230, rms=7.898 (32 px). Require exact RGB on overlap and every D3D11-only pixel adjacent (L1=1).
 // - 43_tex_mipmap_distance: Mip chains are byte-exact, but trilinear LOD derivative computation differs;
 //   D3D11 HW vs WARP differs by max=25, rms=3.004 (2613 px). Keep Vulkan strictly tighter than HW vs WARP.
+// - 70_scpcb_red_dot_subrect_upload: After D3D11 commit 67af7b6's half-pixel projection alignment, one corner
+//   pixel (70,70) on the 8x8 subrect mip0/mip1 step edge differs by 3/255 (205 vs 202, RMS 0.201) from the
+//   same trilinear LOD weight rounding.
 const rasterizerTolerances = new Map([
     ['43_tex_mipmap_distance', { max: 12, rms: 1.2 }],
+    ['70_scpcb_red_dot_subrect_upload', { max: 3, rms: 0.5 }],
 ]);
 const { values: options } = parseArgs({
     options: {

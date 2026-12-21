@@ -65,7 +65,9 @@ vec3 cubeDirection(int generator) {
 }
 void applyLayer(int i,float bias) {
     Stage s=M.stage[i];
-    int mode=int(abs(s.y.w));
+    int rawMode=int(s.y.w);
+    bool alphaOnly=rawMode>=10;
+    int mode=alphaOnly?rawMode-10:abs(rawMode);
     if(mode==0) return;
     uint packed=draw.textures[i>>2][i&3];
     uint image=packed&0xffffu,cube=packed>>16,clampMode=(draw.samplers>>(2*i))&3u;
@@ -80,6 +82,7 @@ void applyLayer(int i,float bias) {
         v=sample2D(image,clampMode,vec2(dot(p,s.x.xyz),dot(p,s.y.xyz))+offset,bias);
     }
     offset=vec2(0);
+    if(alphaOnly) v.rgb=vec3(1);
     if(mode==6) {offset=mat2(s.bump.xy,s.bump.zw)*(2*v.rg-1); return;}
     if(mode==1) result.rgb=mix(result.rgb,v.rgb,v.a);
     if(mode==2) result.rgb*=v.rgb;
