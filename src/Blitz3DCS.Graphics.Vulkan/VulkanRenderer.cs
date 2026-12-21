@@ -59,6 +59,9 @@ public sealed class D3D11Texture : IDisposable
 
     public int Width { get; }
     public int Height { get; }
+    /// <summary>Counts writes to this texture so masked images and cube maps detect content changes.</summary>
+    internal int ContentVersion { get; private set; }
+    internal void MarkContentChanged() => ContentVersion++;
     internal nint Handle => handle != 0 ? handle : throw new ObjectDisposedException(nameof(D3D11Texture));
     internal bool HasDepth { get; set; }
     internal bool BelongsTo(VulkanRenderer renderer) => ReferenceEquals(owner, renderer);
@@ -112,7 +115,7 @@ public sealed class D3D11Mesh : IDisposable
     }
 }
 
-internal sealed unsafe class VulkanRenderer : IDisposable
+internal sealed unsafe partial class VulkanRenderer : IDisposable
 {
     private const int SupportedEffects = 0xc03f;
     private const int FogEnabledFlag = 0x10000;
@@ -225,6 +228,7 @@ internal sealed unsafe class VulkanRenderer : IDisposable
     {
         if (disposed) return;
         CheckAccess();
+        ResetGammaRampIfApplied();
         foreach (var item in Live.ToArray()) item.Dispose();
         vk_close(); disposed = true;
         if (Environment.GetEnvironmentVariable("BLITZCS_VK_VALIDATION_STRICT") == "1")
@@ -255,11 +259,13 @@ internal sealed unsafe class VulkanRenderer : IDisposable
     {
         CheckAccess();
         Check(vk_clear(sceneTarget?.Handle ?? 0, r, g, b, 1, clearColor ? 1 : 0, clearDepth ? 1 : 0));
+        if (clearColor) sceneTarget?.MarkContentChanged();
     }
     public void ClearViewport(float r, float g, float b, bool clearColor, bool clearDepth)
     {
         CheckAccess();
         Check(vk_clear_viewport(r, g, b, clearColor ? 1 : 0, clearDepth ? 1 : 0));
+        if (clearColor) sceneTarget?.MarkContentChanged();
     }
 
     public void ClearTexture(D3D11Texture t, float r, float g, float b, float a = 0) =>
@@ -270,6 +276,7 @@ internal sealed unsafe class VulkanRenderer : IDisposable
         CheckAccess();
         if (!clearColor && (!clearDepth || !t.HasDepth)) return;
         Check(vk_clear(t.Handle, r, g, b, a, clearColor ? 1 : 0, clearDepth && t.HasDepth ? 1 : 0));
+        if (clearColor) t.MarkContentChanged();
     }
     public static void ValidateViewport(int x, int y, int w, int h, int maxW, int maxH)
     {
@@ -354,6 +361,7 @@ internal sealed unsafe class VulkanRenderer : IDisposable
         ValidateViewport(x, y, w, h, t?.Width ?? width, t?.Height ?? height);
         if (pixels.Length != checked(w * h * 4)) throw new ArgumentException(nameof(pixels));
         fixed (byte* ptr = pixels) Check(vk_upload(t?.Handle ?? 0, x, y, w, h, ptr));
+        t?.MarkContentChanged();
     }
     public byte[] ReadTexturePixels(D3D11Texture? t = null)
     {
@@ -377,6 +385,7 @@ internal sealed unsafe class VulkanRenderer : IDisposable
         ValidateViewport(sx, sy, w, h, s?.Width ?? width, s?.Height ?? height);
         ValidateViewport(dx, dy, w, h, d?.Width ?? width, d?.Height ?? height);
         Check(vk_copy(s?.Handle ?? 0, d?.Handle ?? 0, sx, sy, dx, dy, w, h));
+        d?.MarkContentChanged();
     }
     public void DrawTextureRegion(D3D11Texture source, int sourceX, int sourceY, int sourceWidth, int sourceHeight, float destinationX, float destinationY, float destinationWidth, float destinationHeight, Vector4? tint = null, bool alphaBlend = true, D3D11Texture? destination = null)
         => DrawTextureRegions(source, [new(sourceX, sourceY, sourceWidth, sourceHeight, destinationX, destinationY, destinationWidth, destinationHeight)], tint, alphaBlend, destination);
@@ -417,6 +426,7 @@ internal sealed unsafe class VulkanRenderer : IDisposable
         float w = destination?.Width ?? width, h = destination?.Height ?? height, sw = source.Width, sh = source.Height;
         Vector4* rects = stackalloc Vector4[512];
         int n = 0;
+        bool drew = false;
         foreach (var a in regions)
         {
             // First clip source rectangle to [0, sw) x [0, sh), scaling destination proportionally (matches D3D11 TryClipRegion).
@@ -453,9 +463,10 @@ internal sealed unsafe class VulkanRenderer : IDisposable
             p[2] = color;
             // Sampling stays inside the clipped source rectangle, as without viewport clipping.
             p[3] = new((clippedSx + 0.5f) / sw, (clippedSy + 0.5f) / sh, (clippedSx + clippedSw - 0.5f) / sw, (clippedSy + clippedSh - 0.5f) / sh);
-            if (++n == 128) { Check(vk_blit(source.Handle, destination?.Handle ?? 0, alphaBlend ? 1 : 0, rects, n)); n = 0; }
+            if (++n == 128) { Check(vk_blit(source.Handle, destination?.Handle ?? 0, alphaBlend ? 1 : 0, rects, n)); drew = true; n = 0; }
         }
-        if (n > 0) Check(vk_blit(source.Handle, destination?.Handle ?? 0, alphaBlend ? 1 : 0, rects, n));
+        if (n > 0) { Check(vk_blit(source.Handle, destination?.Handle ?? 0, alphaBlend ? 1 : 0, rects, n)); drew = true; }
+        if (drew) destination?.MarkContentChanged();
     }
     public D3D11Mesh CreateMesh(ReadOnlySpan<D3D11Vertex> v, ReadOnlySpan<uint> i) => CreateResizableMesh(v, i, v.Length, (uint)i.Length, false);
     public D3D11Mesh CreateDynamicMesh(ReadOnlySpan<D3D11Vertex> v, ReadOnlySpan<uint> i) => CreateMesh(v, i);
@@ -567,10 +578,11 @@ internal sealed unsafe class VulkanRenderer : IDisposable
             var m = l.UvTransform.GetValueOrDefault(Matrix3x2.Identity);
             // w: coordinate set in bit 0, texgen (1 sphere map, 2 + CubeMode cube map) above it.
             fs[2 + i * 3] = new(m.M11, m.M21, m.M31, (l.CoordinateSet != 0 ? 1 : 0) + 2 * l.TexGen);
-            fs[3 + i * 3] = new(m.M12, m.M22, m.M32, tex[i] == 0 ? 0 : l.UseAlpha ? l.Blend : -l.Blend);
+            fs[3 + i * 3] = new(m.M12, m.M22, m.M32, tex[i] == 0 ? 0 : l.AlphaOnly ? l.Blend + 10 : l.UseAlpha ? l.Blend : -l.Blend);
             fs[4 + i * 3] = l.BumpMatrix.GetValueOrDefault();
         }
         int blend = state.Blend == 0 && alphaBlend ? 1 : state.Blend;
         fixed (Vector4* vs = scene) Check(vk_draw(meshHandle, activeIndexCount, tex, samplers, vs, fs, blend, state.DepthMode, state.Effects & 16, state.Wireframe ? 1 : 0, FlippedWinding ? 1 : 0));
+        sceneTarget?.MarkContentChanged();
     }
 }
