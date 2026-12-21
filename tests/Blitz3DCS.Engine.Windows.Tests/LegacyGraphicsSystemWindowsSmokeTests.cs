@@ -44,6 +44,113 @@ public sealed class LegacyGraphicsSystemWindowsSmokeTests
         }
     }
 
+    [WindowsInputSmokeFact]
+    public void Implicit_window_opens_at_400x300_on_front_buffer_and_upgrades_to_explicit_graphics()
+    {
+        LegacyGraphics.ResetForTests();
+        LegacyInput.CloseWindow();
+        try
+        {
+            LegacyGraphics.AppTitle("Implicit Title");
+            LegacyGraphics.ClsColor(10, 20, 30);
+            LegacyGraphics.Cls();
+
+            Assert.True(LegacyGraphics.IsImplicitGraphicsForTesting);
+            Assert.Equal(400, LegacyGraphics.GraphicsWidth());
+            Assert.Equal(300, LegacyGraphics.GraphicsHeight());
+            Assert.Equal(32, LegacyGraphics.GraphicsDepth());
+            Assert.Equal(LegacyGraphics.FrontBuffer(), LegacyGraphics.GraphicsBuffer());
+            var window = LegacyInput.CurrentWindow;
+            Assert.True(window.IsVisible);
+            Assert.Equal((400, 300), (window.ClientWidth, window.ClientHeight));
+            var hwnd = window.GetWin32WindowHandle();
+
+            LegacyGraphics.Graphics3D(640, 480, 0, 2);
+            Assert.False(LegacyGraphics.IsImplicitGraphicsForTesting);
+            Assert.Equal(640, LegacyGraphics.GraphicsWidth());
+            Assert.Equal(480, LegacyGraphics.GraphicsHeight());
+            Assert.Equal(LegacyGraphics.BackBuffer(), LegacyGraphics.GraphicsBuffer());
+            Assert.Same(window, LegacyInput.CurrentWindow);
+            Assert.Equal(hwnd, window.GetWin32WindowHandle());
+            Assert.Equal((640, 480), (window.ClientWidth, window.ClientHeight));
+        }
+        finally
+        {
+            LegacyGraphics.EndGraphics();
+            LegacyInput.CloseWindow();
+            LegacyGraphics.ResetForTests();
+        }
+    }
+
+    [WindowsInputSmokeFact]
+    public void VWait_and_MouseWait_open_implicit_400x300_window_before_graphics()
+    {
+        LegacyGraphics.ResetForTests();
+        LegacyInput.CloseWindow();
+        try
+        {
+            LegacyGraphics.VWait();
+            Assert.True(LegacyGraphics.IsImplicitGraphicsForTesting);
+            Assert.Equal((400, 300), (LegacyGraphics.GraphicsWidth(), LegacyGraphics.GraphicsHeight()));
+            Assert.Equal(LegacyGraphics.FrontBuffer(), LegacyGraphics.GraphicsBuffer());
+            Assert.True(LegacyInput.CurrentWindow.IsVisible);
+
+            LegacyGraphics.EndGraphics();
+            LegacyInput.CloseWindow();
+            LegacyGraphics.ResetForTests();
+
+            // Simulate a queued click while MouseWait opens the visible 400x300 window.
+            LegacyInput.FlushMouse();
+            var hidden = LegacyInput.CurrentWindow;
+            Assert.False(hidden.IsVisible);
+            var hwnd = hidden.GetWin32WindowHandle();
+            using var clickPosted = new ManualResetEventSlim(false);
+            var poster = Task.Run(() =>
+            {
+                var deadline = Environment.TickCount64 + 3000;
+                while (!NativeTestMessages.IsWindowVisible(hwnd) && Environment.TickCount64 < deadline)
+                    Thread.Sleep(20);
+                Assert.True(NativeTestMessages.IsWindowVisible(hwnd));
+                NativeTestMessages.PostLeftClick(hwnd, 50, 50);
+                clickPosted.Set();
+            });
+            var button = LegacyInput.MouseWait();
+            Assert.True(clickPosted.Wait(TimeSpan.FromSeconds(5)));
+            poster.GetAwaiter().GetResult();
+            Assert.Equal(1, button);
+            Assert.True(hidden.IsVisible);
+            Assert.Equal((400, 300), (hidden.ClientWidth, hidden.ClientHeight));
+        }
+        finally
+        {
+            LegacyGraphics.EndGraphics();
+            LegacyInput.CloseWindow();
+            LegacyGraphics.ResetForTests();
+        }
+    }
+
+    private static class NativeTestMessages
+    {
+        private const uint WmLButtonDown = 0x0201;
+        private const uint WmLButtonUp = 0x0202;
+        private const nint MkLButton = 0x0001;
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool IsWindowVisible(nint hWnd);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool PostMessageW(nint hWnd, uint msg, nint wParam, nint lParam);
+
+        public static void PostLeftClick(nint hWnd, int x, int y)
+        {
+            nint lParam = (y << 16) | (x & 0xFFFF);
+            PostMessageW(hWnd, WmLButtonDown, MkLButton, lParam);
+            PostMessageW(hWnd, WmLButtonUp, 0, lParam);
+        }
+    }
+
     private sealed class WindowsInputSmokeFactAttribute : FactAttribute
     {
         public WindowsInputSmokeFactAttribute()

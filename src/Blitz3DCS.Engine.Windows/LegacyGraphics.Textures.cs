@@ -451,6 +451,7 @@ public static partial class LegacyGraphics
     public static int BackBuffer()
     {
         CheckThreadIfStarted();
+        EnsureImplicitGraphicsIfWindows();
         _ = RequireRenderer();
         return BackBufferHandle;
     }

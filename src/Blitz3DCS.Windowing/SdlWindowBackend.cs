@@ -29,6 +29,7 @@ public sealed partial class SdlWindowBackend : IWindowBackend
     private nint _window;
     private bool _pumping;
     private const ulong FullscreenFlag = 0x1; // SDL_WINDOW_FULLSCREEN
+    private const ulong HiddenFlag = 0x8; // SDL_WINDOW_HIDDEN
     private const string Win32HwndProperty = "SDL.window.win32.hwnd";
     private const uint Subsystems = 0x20 | 0x4000; // SDL_INIT_VIDEO | SDL_INIT_EVENTS
 
@@ -38,6 +39,7 @@ public sealed partial class SdlWindowBackend : IWindowBackend
     public int ClientHeight { get { CheckAccess(); return _height; } }
     public bool HasFocus { get { CheckAccess(); return _hasFocus; } }
     public bool IsFullscreen { get { CheckAccess(); return (Native.SDL_GetWindowFlags(_window) & FullscreenFlag) != 0; } }
+    public bool IsVisible { get { CheckAccess(); return (Native.SDL_GetWindowFlags(_window) & HiddenFlag) == 0; } }
     private readonly uint _windowId;
     private int _width, _height;
     private bool _hasFocus;

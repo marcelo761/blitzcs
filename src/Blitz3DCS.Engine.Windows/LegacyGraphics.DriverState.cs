@@ -100,6 +100,7 @@ public static partial class LegacyGraphics
     {
         CheckThreadIfStarted();
         _ = frames;
+        EnsureImplicitGraphicsIfWindows();
         RequireRenderer().WaitForVerticalBlank();
     }
 

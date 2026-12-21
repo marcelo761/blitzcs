@@ -97,6 +97,7 @@ public static partial class LegacyGraphics
     private static void TextImpl(int x, int y, string text, int centerX, int centerY)
     {
         CheckThreadIfStarted();
+        EnsureImplicitGraphicsIfDefaultBuffer();
         if (SelectedBufferIsLocked) return;
         ArgumentNullException.ThrowIfNull(text);
         var font = CurrentFont();

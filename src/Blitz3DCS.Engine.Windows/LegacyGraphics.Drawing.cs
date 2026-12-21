@@ -21,6 +21,7 @@ public static partial class LegacyGraphics
     private static void RectImpl(int x, int y, int width, int height, int solid)
     {
         CheckThreadIfStarted();
+        EnsureImplicitGraphicsIfDefaultBuffer();
         if (SelectedBufferIsLocked) return;
         if (width <= 0 || height <= 0) return;
 
@@ -53,6 +54,7 @@ public static partial class LegacyGraphics
     public static void Line(int x1, int y1, int x2, int y2)
     {
         CheckThreadIfStarted();
+        EnsureImplicitGraphicsIfDefaultBuffer();
         var target = GetBuffer(ResolveBufferHandle(0));
         if (target.LockedPixels is { } lockedPixels)
         {
@@ -142,6 +144,7 @@ public static partial class LegacyGraphics
     public static void Oval(int x, int y, int width, int height, int solid = 1)
     {
         CheckThreadIfStarted();
+        EnsureImplicitGraphicsIfDefaultBuffer();
         if (SelectedBufferIsLocked) return;
         if (width <= 0 || height <= 0) return;
         var target = GetBuffer(ResolveBufferHandle(0));

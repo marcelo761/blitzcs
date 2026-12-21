@@ -6,6 +6,7 @@ internal interface IWindowBackend : IDisposable
     int ClientHeight { get; }
     bool HasFocus { get; }
     bool IsFullscreen => false;
+    bool IsVisible => true;
     void PumpEvents(Action<WindowInputEvent> dispatch);
     void WarpMouse(float x, float y);
     uint TranslateScanCode(int scanCode, bool shift, bool ctrl, bool alt);
@@ -71,6 +72,7 @@ public sealed class WindowHost : IDisposable
 
     public bool HasFocus { get { CheckAccess(); return _hasFocus; } }
     public bool IsFullscreen { get { CheckAccess(); return _backend.IsFullscreen; } }
+    public bool IsVisible { get { CheckAccess(); return _backend.IsVisible; } }
     public int ClientWidth { get { CheckAccess(); return _backend.ClientWidth; } }
     public int ClientHeight { get { CheckAccess(); return _backend.ClientHeight; } }
 
