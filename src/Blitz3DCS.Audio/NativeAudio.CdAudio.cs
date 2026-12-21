@@ -15,8 +15,7 @@ public static partial class NativeAudio
     {
         if (!OperatingSystem.IsWindows() || mode is < 1 or > 3 || !EnsureAudioInitialized()) return 0;
         // Blitz3D mode 3 is continuous (FSOUND_CD_PLAYCONTINUOUS = 0); modes 1 and 2 match FSOUND directly.
-        Fmod375.FSOUND_CD_SetPlayMode(0, mode == 3 ? 0 : mode);
-        return Fmod375.FSOUND_CD_Play(0, track) != 0 ? CdChannel : 0;
+        return Fmod375.PlayCdTrack(track, mode == 3 ? 0 : mode) != 0 ? CdChannel : 0;
     }
 
     private static void StopCd() => Fmod375.FSOUND_CD_Stop(0);

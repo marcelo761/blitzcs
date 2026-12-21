@@ -21,6 +21,12 @@ public static partial class Fmod375
 
     private static readonly Dictionary<int, CdDrive> CdDrives = [];
 
+    internal static string? ReadCdPlaybackModeForTesting()
+    {
+        lock (Gate)
+            return CdDrives.TryGetValue(0, out var cd) ? MciText($"status {cd.Alias} mode") : null;
+    }
+
     [DllImport("winmm.dll", CharSet = CharSet.Unicode, EntryPoint = "mciSendStringW")]
     private static extern int MciSendString(string command, StringBuilder? result, int length, nint callback);
 
@@ -42,14 +48,22 @@ public static partial class Fmod375
         var alias = $"fsoundcd{(int)key}";
         var device = key == 0 ? "cdaudio" : $"{key}: type cdaudio";
         if (Mci($"open {device} alias {alias} shareable") != 0) { _error = ErrCdDevice; return null; }
-        Mci($"set {alias} time format tmsf");
+        if (Mci($"set {alias} time format tmsf") != 0)
+        {
+            Mci($"close {alias}");
+            _error = ErrCdDevice;
+            return null;
+        }
         var cd = new CdDrive { Alias = alias, Mode = 1 };
         CdDrives[key] = cd;
         _error = ErrNone;
         return cd;
     }
 
-    private static int CdTracks(CdDrive cd) => int.TryParse(MciText($"status {cd.Alias} number of tracks"), out var n) ? n : 0;
+    private static int CdTracks(CdDrive cd) =>
+        int.TryParse(MciText($"status {cd.Alias} number of tracks"), out var tracks) && tracks > 0
+            ? tracks
+            : Fail(ErrCdDevice);
 
     private static int CdCall(int drive, Func<CdDrive, int> action, int failure = 0)
     {
@@ -65,33 +79,50 @@ public static partial class Fmod375
         foreach (var cd in CdDrives.Values)
         {
             cd.Loop?.Dispose();
+            cd.Loop = null;
             Mci($"close {cd.Alias}");
         }
         CdDrives.Clear();
     }
 
-    private static int PlayTrack(CdDrive cd, int track)
+    private static int PlayTrack(CdDrive cd, int track, int mode)
     {
         var tracks = CdTracks(cd);
+        if (tracks == 0) return 0;
         if (track < 1 || track > tracks) return Fail(ErrInvalidParam);
-        var command = cd.Mode == 0 || track >= tracks
+        var command = mode == 0 || track >= tracks
             ? $"play {cd.Alias} from {track}"
             : $"play {cd.Alias} from {track} to {track + 1}";
         if (Mci(command) != 0) return Fail(ErrCdDevice);
+        cd.Mode = mode;
         cd.Track = track;
         cd.Paused = false;
         cd.Loop?.Dispose();
         cd.Loop = null;
         if (cd.Mode is 2 or 3)
-            cd.Loop = new Timer(_ =>
+        {
+            var loop = new Timer(state =>
             {
+                var timer = (Timer)state!;
                 lock (Gate)
                 {
-                    if (cd.Paused || MciText($"status {cd.Alias} mode") != "stopped") return;
-                    if (cd.Mode == 2) PlayTrack(cd, cd.Track);
-                    else if (cd.Mode == 3) PlayTrack(cd, Random.Shared.Next(1, CdTracks(cd) + 1));
+                    if (cd.Loop != timer || cd.Mode is not (2 or 3) || cd.Paused ||
+                        MciText($"status {cd.Alias} mode") != "stopped") return;
+                    var previousError = _error;
+                    try
+                    {
+                        var next = cd.Mode == 2 ? cd.Track : Random.Shared.Next(1, CdTracks(cd) + 1);
+                        PlayTrack(cd, next, cd.Mode);
+                    }
+                    finally
+                    {
+                        _error = previousError;
+                    }
                 }
-            }, null, 500, 500);
+            });
+            cd.Loop = loop;
+            loop.Change(500, 500);
+        }
         return Ok();
     }
 
@@ -104,7 +135,9 @@ public static partial class Fmod375
         }
     }
 
-    public static int FSOUND_CD_Play(int drive, int track) => CdCall(drive, cd => PlayTrack(cd, track));
+    public static int FSOUND_CD_Play(int drive, int track) => CdCall(drive, cd => PlayTrack(cd, track, cd.Mode));
+
+    internal static int PlayCdTrack(int track, int mode) => CdCall(0, cd => PlayTrack(cd, track, mode));
 
     public static int FSOUND_CD_Stop(int drive) => CdCall(drive, cd =>
     {
@@ -115,8 +148,10 @@ public static partial class Fmod375
 
     public static int FSOUND_CD_SetPaused(int drive, int paused) => CdCall(drive, cd =>
     {
-        cd.Paused = (sbyte)paused != 0;
-        return Mci(cd.Paused ? $"pause {cd.Alias}" : $"resume {cd.Alias}") == 0 ? Ok() : Fail(ErrCdDevice);
+        var pause = (sbyte)paused != 0;
+        if (Mci(pause ? $"pause {cd.Alias}" : $"resume {cd.Alias}") != 0) return Fail(ErrCdDevice);
+        cd.Paused = pause;
+        return Ok();
     });
 
     public static int FSOUND_CD_GetPaused(int drive) => CdCall(drive, cd => cd.Paused ? 1 : 0);
@@ -157,7 +192,11 @@ public static partial class Fmod375
     });
 
     public static int FSOUND_CD_GetTrackLength(int drive, int track) => CdCall(drive, cd =>
-        track < 1 || track > CdTracks(cd) ? Fail(ErrInvalidParam) : Tmsf(MciText($"status {cd.Alias} length track {track}")));
+    {
+        var tracks = CdTracks(cd);
+        if (tracks == 0) return 0;
+        return track < 1 || track > tracks ? Fail(ErrInvalidParam) : Tmsf(MciText($"status {cd.Alias} length track {track}"));
+    });
 
     public static int FSOUND_CD_SetTrackTime(int drive, int ms) => CdCall(drive, cd =>
     {
