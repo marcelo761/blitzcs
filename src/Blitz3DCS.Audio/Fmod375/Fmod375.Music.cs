@@ -132,6 +132,10 @@ public static unsafe partial class Fmod375
                 file = Encoding.Latin1.GetBytes(name_or_data);
                 if (length > 0 && length < file.Length) file = file[..length];
             }
+            else if (TryReadAllBytesWithCallbacks(name_or_data, offset, length, out file, out var callbackError))
+            {
+                if (callbackError != ErrNone) return Fail(callbackError);
+            }
             else
             {
                 if (!File.Exists(name_or_data)) return Fail(ErrFileNotFound);

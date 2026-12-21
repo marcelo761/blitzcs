@@ -39,6 +39,8 @@ public static unsafe partial class Fmod375
         public int LastPcm;
         public int SubStream;
         public int Pcm;
+        public bool IsCompressedFile;
+        public FileTrackingState? FileTracker;
         public GCHandle Self;
     }
 
@@ -63,6 +65,8 @@ public static unsafe partial class Fmod375
         stream.SyncPoints.Clear();
         if (stream.Sound != 0) FMOD_Sound_Release(stream.Sound);
         stream.Sound = 0;
+        stream.FileTracker?.Release();
+        stream.FileTracker = null;
         if (stream.Self.IsAllocated) stream.Self.Free();
         Objects.Remove(stream.Sample.Handle);
         Objects.Remove(stream.Handle);
@@ -114,12 +118,15 @@ public static unsafe partial class Fmod375
             if (string.IsNullOrEmpty(name_or_data)) return Fail(ErrFileNotFound);
             var isNet = name_or_data.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                 || name_or_data.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-            if (!isNet && (flags & LoadMemory) == 0 && !File.Exists(name_or_data)) return Fail(ErrFileNotFound);
+            var callbacks = !isNet && (flags & LoadMemory) == 0 ? SnapshotFileCallbacks() : null;
+            if (callbacks is { Invalid: true }) return Fail(ErrInvalidParam);
+            if (!isNet && (flags & LoadMemory) == 0 && callbacks is null && !File.Exists(name_or_data)) return Fail(ErrFileNotFound);
 
             var coreMode = CreateStream | CoreDimension(flags | ((flags & EnableFx) != 0 ? Mode2D : 0)) | CoreLoop(flags)
                 | ((flags & NonBlocking) != 0 ? FmodCore.NonBlocking : 0) | ((flags & IgnoreTags) != 0 ? FmodCore.IgnoreTags : 0)
                 | ((flags & MpegAccurate) != 0 ? AccurateTime : 0);
             var info = new CreateSoundExInfo { cbsize = sizeof(CreateSoundExInfo) };
+            FileTrackingState? fileTracker = null;
             byte[] data;
             if ((flags & LoadMemory) != 0)
             {
@@ -133,6 +140,8 @@ public static unsafe partial class Fmod375
                 data = Utf8Z(name_or_data);
                 info.fileoffset = (uint)Math.Max(offset, 0);
                 if (length > 0) info.length = (uint)length;
+                if (!isNet)
+                    fileTracker = AttachFileCallbacks(ref info, callbacks, offset, length);
             }
             if ((flags & LoadRaw) != 0)
             {
@@ -145,18 +154,32 @@ public static unsafe partial class Fmod375
             int result;
             nint sound;
             fixed (byte* bytes = data) result = FMOD_System_CreateSound(_system, bytes, coreMode, &info, out sound);
-            if (result != OK) return Fail(FileError(result));
+            if (result != OK)
+            {
+                fileTracker?.Release();
+                return Fail(FileError(result));
+            }
             FMOD_Sound_GetFormat(sound, out var type, out var format, out var channels, out var bits);
             if ((flags & NonBlocking) == 0 && (!StreamTypes.Contains(type) || channels is < 1 or > 2))
             {
                 FMOD_Sound_Release(sound);
+                fileTracker?.Release();
                 return Fail(ErrFileFormat);
             }
-            var fileBytes = (flags & LoadMemory) != 0 ? data.Length : FileLength(name_or_data);
+            var fileBytes = (flags & LoadMemory) != 0
+                ? data.Length
+                : fileTracker is { FileLength: > 0 } ? (int)Math.Min(fileTracker.FileLength, int.MaxValue) : FileLength(name_or_data);
             var stream = CreateStreamObject(sound, flags, type, format, channels, bits, name_or_data, fileBytes);
+            stream.FileTracker = fileTracker;
+            stream.IsCompressedFile = !isNet && (flags & LoadMemory) == 0 && type is SoundType.Mpeg or SoundType.OggVorbis;
             if (type == SoundType.Mpeg && (flags & MpegAccurate) == 0)
             {
-                var estimated = EstimateMpegLengthMs((flags & LoadMemory) != 0 ? data : null, name_or_data, (flags & LoadMemory) != 0 ? 0 : Math.Max(offset, 0), fileBytes);
+                var estimated = EstimateMpegLengthMs(
+                    (flags & LoadMemory) != 0 ? data : null,
+                    name_or_data,
+                    (flags & LoadMemory) != 0 ? 0 : Math.Max(offset, 0),
+                    fileBytes,
+                    callbacks);
                 if (estimated > 0) stream.LengthMs = estimated;
             }
             // fmod 3.75 leaves FMOD_ERR_INVALID_PARAM set after a successful open (measured).
@@ -172,7 +195,7 @@ public static unsafe partial class Fmod375
     private static readonly int[] Mpeg25SampleRates = [11025, 12000, 8000, 0];
 
     /// <summary>Estimates MPEG Layer III duration from the first audio frame's bitrate (skipping ID3v2 and Xing/Info).</summary>
-    private static int EstimateMpegLengthMs(byte[]? memory, string path, int offset, int fileBytes)
+    private static int EstimateMpegLengthMs(byte[]? memory, string path, int offset, int fileBytes, FileCallbackSet? callbacks = null)
     {
         try
         {
@@ -181,6 +204,23 @@ public static unsafe partial class Fmod375
             {
                 var len = Math.Min(4096, memory.Length);
                 header = memory.AsSpan(0, len).ToArray();
+            }
+            else if (callbacks is { IsCustom: true })
+            {
+                var uh = callbacks.Open!(path);
+                if (uh == 0) return 0;
+                try
+                {
+                    if (offset > 0 && callbacks.Seek!(uh, offset, SeekSet) != 0) return 0;
+                    header = new byte[Math.Min(4096, Math.Max(0, fileBytes - offset))];
+                    var got = callbacks.Read!(header, header.Length, uh);
+                    if (got <= 0) return 0;
+                    if (got < header.Length) header = header[..got];
+                }
+                finally
+                {
+                    callbacks.Close!(uh);
+                }
             }
             else
             {
@@ -425,14 +465,16 @@ public static unsafe partial class Fmod375
     });
 
     /// <summary>
-    /// How far the file has been read, in bytes: one half buffer when opened or seeked, the second half on the first
-    /// mix, then another half each time playback enters a new one (measured). Compressed files report file bytes;
-    /// here they are interpolated over the decoded length, so mp3 and ogg values only approximate 3.75's.
+    /// How far the file has been read, in bytes. For compressed MP3/OGG streams backed by a file, returns the real
+    /// byte offset read by FMOD Core's file reader (matching 3.75's usertell semantics). For PCM streams, tracks the
+    /// 3.75 double-buffer read advance (measured).
     /// </summary>
     public static int FSOUND_Stream_GetPosition(int stream) => StreamCall(stream, s =>
     {
         PollStreams();
         if (s.Ended) return s.LengthBytes;
+        if (s.IsCompressedFile && s.FileTracker is { } tracker)
+            return (int)Math.Clamp(tracker.BytePosition, 0, s.LengthBytes);
         var read = s.Base + (long)s.Half * (s.Played > 0 ? 2 + (s.Played - 1) / s.Half : 1);
         if (read >= s.Length) return s.LengthBytes;
         return (int)(s.LengthBytes == (long)s.Length * s.BytesPerFrame ? read * s.BytesPerFrame : read * s.LengthBytes / Math.Max(s.Length, 1));
@@ -454,10 +496,26 @@ public static unsafe partial class Fmod375
     public static int FSOUND_Stream_SetPosition(int stream, int position) => StreamCall(stream, s =>
     {
         if ((uint)position >= (uint)Math.Max(s.LengthBytes, 1)) return Fail(ErrInvalidParam);
+        if (s.IsCompressedFile && s.Channel is { Core: not 0 } c)
+        {
+            if (FMOD_Channel_SetPosition(c.Core, (uint)position, TimeUnitRawBytes) == OK)
+            {
+                var pcm = 0u;
+                FMOD_Channel_GetPosition(c.Core, out pcm, TimeUnitPcm);
+                var ms = s.LengthBytes > 0 ? (int)((long)position * s.LengthMs / s.LengthBytes) : 0;
+                (s.Base, s.BaseMs, s.Played, s.LastPcm, s.RestartOnPlay, s.Ended) = ((int)pcm, ms, 0, (int)pcm, false, false);
+                return Ok();
+            }
+        }
         var frame = s.LengthBytes == s.Length * s.BytesPerFrame
             ? position / s.BytesPerFrame
             : (int)((long)position * s.Length / Math.Max(s.LengthBytes, 1));
-        return SeekStream(s, frame, (int)((long)frame * 1000 / Math.Max(s.Sample.DefFreq, 1)));
+        var targetMs = s.LengthBytes == s.Length * s.BytesPerFrame
+            ? (int)((long)frame * 1000 / Math.Max(s.Sample.DefFreq, 1))
+            : (int)((long)position * s.LengthMs / Math.Max(s.LengthBytes, 1));
+        if (s.IsCompressedFile && s.Channel is null && s.FileTracker is { } tracker)
+            tracker.SetBytePosition(position);
+        return SeekStream(s, frame, targetMs);
     });
 
     /// <summary>

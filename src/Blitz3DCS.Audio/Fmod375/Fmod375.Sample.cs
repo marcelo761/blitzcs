@@ -69,20 +69,32 @@ public static unsafe partial class Fmod375
         channels = 1;
         var coreMode = CreateSample | CoreDimension(mode) | CoreLoop(mode) | AccurateTime;
         var info = new CreateSoundExInfo { cbsize = sizeof(CreateSoundExInfo) };
+        FileTrackingState? fileTracker = null;
         byte[] data;
         if ((mode & LoadRaw) != 0)
         {
             byte[] raw;
-            try
+            if ((mode & LoadMemory) != 0)
             {
-                raw = (mode & LoadMemory) != 0 ? Encoding.Latin1.GetBytes(nameOrData) : File.ReadAllBytes(nameOrData);
+                raw = Encoding.Latin1.GetBytes(nameOrData);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            else if (TryReadAllBytesWithCallbacks(nameOrData, offset, length, out raw, out var callbackError))
             {
-                return error is FileNotFoundException or DirectoryNotFoundException or ArgumentException ? ErrFileNotFound : ErrFileBad;
+                if (callbackError != ErrNone) return callbackError;
+            }
+            else
+            {
+                try
+                {
+                    raw = File.ReadAllBytes(nameOrData);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    return error is FileNotFoundException or DirectoryNotFoundException or ArgumentException ? ErrFileNotFound : ErrFileBad;
+                }
             }
             if ((mode & LoadMemory) != 0 && length > 0) raw = raw.AsSpan(0, Math.Min(length, raw.Length)).ToArray();
-            if ((mode & LoadMemory) == 0 && offset > 0) raw = offset < raw.Length ? raw[offset..] : [];
+            if ((mode & LoadMemory) == 0 && offset > 0 && SnapshotFileCallbacks() is null) raw = offset < raw.Length ? raw[offset..] : [];
             channels = (mode & Stereo) != 0 ? 2 : 1;
             bits = (mode & Bits8) != 0 ? 8 : 16;
             data = RawToPcm16(raw, mode, bits);
@@ -102,13 +114,24 @@ public static unsafe partial class Fmod375
         }
         else
         {
-            if (!File.Exists(nameOrData)) return ErrFileNotFound;
+            var callbacks = SnapshotFileCallbacks();
+            if (callbacks is { Invalid: true }) return ErrInvalidParam;
+            if (callbacks is null && !File.Exists(nameOrData)) return ErrFileNotFound;
             data = Utf8Z(nameOrData);
             info.fileoffset = (uint)Math.Max(offset, 0);
+            if (callbacks is { IsCustom: true })
+                fileTracker = AttachFileCallbacks(ref info, callbacks, offset, length);
         }
 
         int result;
-        fixed (byte* bytes = data) result = FMOD_System_CreateSound(_system, bytes, coreMode, &info, out sound);
+        try
+        {
+            fixed (byte* bytes = data) result = FMOD_System_CreateSound(_system, bytes, coreMode, &info, out sound);
+        }
+        finally
+        {
+            fileTracker?.Release();
+        }
         if (result != OK) return FileError(result);
         FMOD_Sound_GetFormat(sound, out var type, out var format, out channels, out var formatBits);
         if (!SampleTypes.Contains(type) || channels is < 1 or > 2)

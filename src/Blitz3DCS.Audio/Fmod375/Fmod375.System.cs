@@ -101,9 +101,6 @@ public static unsafe partial class Fmod375
     public static int FSOUND_SetMemorySystem(int pool, int poollen, int useralloc, int userrealloc, int userfree) =>
         _initialized ? Fail(ErrBusy) : 1;
 
-    public static void FSOUND_File_SetCallbacks(int useropen, int userclose, int userread, int userseek, int usertell) =>
-        _error = ErrNone;
-
     public static void FSOUND_GetMemoryStats(Span<byte> currentalloced, Span<byte> maxalloced)
     {
         var current = (int)Math.Min(GC.GetTotalMemory(false), int.MaxValue);
