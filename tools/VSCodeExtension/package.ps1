@@ -2,7 +2,10 @@
 param(
     [string]$VulkanNative = "",
     [string]$OutDir = "artifacts/vscode",
-    [string]$NativeDir = "artifacts/native"
+    [string]$NativeDir = "artifacts/native",
+    [string]$VersionSuffix = "",
+    [switch]$Sign,
+    [switch]$AllowUntrustedRoot
 )
 
 Set-StrictMode -Version Latest
@@ -421,6 +424,10 @@ $nativeDirFull = Resolve-RepoPath $repoRoot $NativeDir
 $extSrcDir = Join-Path $repoRoot "tools\VSCodeExtension"
 $pkgJsonPath = Join-Path $extSrcDir "package.json"
 Require-File $pkgJsonPath "extension package.json"
+$checkVersionScript = Join-Path $repoRoot "scripts\check-version.ps1"
+if (Test-Path -LiteralPath $checkVersionScript -PathType Leaf) {
+    $null = & $checkVersionScript -RepoRoot $repoRoot
+}
 $pkg = Get-Content -LiteralPath $pkgJsonPath -Raw | ConvertFrom-Json
 $version = [string]$pkg.version
 if (-not $version) {
@@ -473,14 +480,18 @@ try {
 
     # 1. Publish self-contained win-x64 CLI.
     Write-Host "Publishing BlitzCS.CLI (win-x64, self-contained)..."
-    Invoke-Checked "dotnet" @(
+    $publishArgs = @(
         "publish", "src\BlitzCS.CLI",
         "-c", "Release",
         "-r", "win-x64",
         "--self-contained",
         "-m:1", "-nodeReuse:false",
         "-o", $cliStageDir
-    ) $repoRoot "dotnet publish BlitzCS.CLI"
+    )
+    if ($VersionSuffix) {
+        $publishArgs += "-p:VersionSuffix=$VersionSuffix"
+    }
+    Invoke-Checked "dotnet" $publishArgs $repoRoot "dotnet publish BlitzCS.CLI"
 
     Write-Utf8NoBom (Join-Path $cliStageDir "blitzcs.cmd") "@echo off`r`n`"%~dp0BlitzCS.CLI.exe`" %*`r`n"
 
@@ -563,6 +574,25 @@ try {
         Copy-Item -LiteralPath (Join-Path $repoRoot $rootFile) -Destination (Join-Path $extStageDir $rootFile) -Force
     }
     Copy-DirectoryRecursive (Join-Path $repoRoot "licenses") (Join-Path $extStageDir "licenses")
+
+    # 5b. Optionally sign BlitzCS-authored PE binaries before packing the VSIX.
+    if ($Sign) {
+        $signScript = Join-Path $repoRoot "scripts\sign-artifacts.ps1"
+        if (Test-Path -LiteralPath $signScript -PathType Leaf) {
+            Write-Host "Signing BlitzCS binaries inside staged VSIX..."
+            $toSign = @(Get-ChildItem -LiteralPath $cliStageDir -Recurse -File | Where-Object {
+                ($_.Name -eq "BlitzCS.CLI.exe" -or $_.Name -like "BlitzCS*.dll" -or $_.Name -like "Blitz3DCS*.dll") -and
+                ($_.FullName -notmatch '\\toolchain\\')
+            } | Select-Object -ExpandProperty FullName)
+            if ($toSign.Count -gt 0) {
+                $signParams = @{ Paths = $toSign }
+                if ($AllowUntrustedRoot) {
+                    $signParams["AllowUntrustedRoot"] = $true
+                }
+                & $signScript @signParams | Out-Host
+            }
+        }
+    }
 
     # 6. Write VSIX metadata and OPC content types.
     Write-Utf8NoBom (Join-Path $stageDir "extension.vsixmanifest") (New-VsixManifest $pkg $hasVulkan)

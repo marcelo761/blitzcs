@@ -7,12 +7,12 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $RepoRoot
 
 $sdl3 = Join-Path $RepoRoot "artifacts\native\sdl3\win-x64\SDL3.dll"
-$sndfile = Join-Path $RepoRoot "artifacts\native\libsndfile\win-x64\sndfile.dll"
+$fmod = Join-Path $RepoRoot "native\fmod\win-x64\fmodcore.dll"
 if (-not (Test-Path $sdl3)) {
     throw "Missing $sdl3. Run 'python tools/install_sdl3.py' first."
 }
-if (-not (Test-Path $sndfile)) {
-    throw "Missing $sndfile. Run 'python tools/install_libsndfile.py' first."
+if (-not (Test-Path $fmod)) {
+    throw "Missing bundled FMOD Core library: $fmod."
 }
 
 $env:BLITZCS_TEST_SDL_WINDOW_NATIVE_HWND = "1"
