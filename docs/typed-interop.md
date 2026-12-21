@@ -115,19 +115,22 @@ com as declarações C# e as assinaturas tipadas de `BB`.
 Usa-se o modelo semântico [GetSymbolInfo](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.csharp.csharpextensions.getsymbolinfo?view=roslyn-dotnet-5.0.0)
 e o grupo de métodos Roslyn. Na emissão final, são chamadas diretas.
 
-Só participam assinaturas acessíveis, estáticas, não genéricas, de aridade fixa,
-com parâmetros Integer/Float/String ou referências compatíveis. Correspondência
-exata é preferida. Integer→Float é a única promoção numérica implícita nesse
-formato. Use `Int`, `Float` ou `Str` para outras conversões BASIC. A ponte emite
-explicitamente as conversões escolhidas.
-Alternativas sem uma melhor opção geram diagnóstico de ambiguidade.
+Só participam assinaturas acessíveis, estáticas, não genéricas, com parâmetros
+Integer/Float/String ou referências compatíveis; parâmetros opcionais/default
+finais são suportados e seguem preferência por melhor conversão de argumentos e,
+no empate, menos parâmetros omitidos. Correspondência exata é preferida.
+Integer→Float é a única promoção numérica implícita nesse formato. Use `Int`,
+`Float` ou `Str` para outras conversões BASIC. A ponte emite explicitamente as
+conversões escolhidas. Alternativas sem uma melhor opção geram diagnóstico de
+ambiguidade (`BCS1007`).
 
-Retornos podem ser Integer, Float, String ou referências compatíveis.
+Retornos podem ser `void` (somente como instrução; uso como valor gera `BCS1032`),
+Integer, Float, String ou referências compatíveis.
 O alargamento seguro de `byte`, `sbyte`,
 `short`, `ushort` e `char` para Integer permanece disponível da ponte anterior.
 Assinaturas .NET não suportadas não ocultam alternativas primitivas válidas.
-Métodos ausentes, tipos inválidos e ambiguidades apontam para o `.bb`;
-erros nos corpos C# usam `#line` na compilação final.
+Métodos ausentes, tipos inválidos e ambiguidades apontam para o `.bb` com código
+estável `BCS10xx`; erros nos corpos C# usam `#line` na compilação final.
 
 Campos estáticos, constantes (`const`) e propriedades estáticas acessíveis em
 `<?cs ?>` também podem ser lidos como `CS::Namespace.Type.Member` (sem
@@ -205,10 +208,11 @@ chamado como instrução; usá-lo como valor é erro de compilação. Objetos ap
 seguem as regras do BASIC: `After`/`Before` exigem um objeto vivo.
 
 Cada array `Dim` é `BB.Arrays.<nome>`, com o indexador `[i]`, `[i, j]` ou
-`[i, j, k, ...]` (por referência, de leitura e escrita), `Rank` e `Length(eixo)`
-(limite superior + 1). Os limites são verificados como no BASIC e o erro informa
+`[i, j, k, ...]` (por referência, de leitura e escrita; `params ReadOnlySpan<int>`
+evita alocação em 3D+), `Rank` e `Length(eixo)` (limite superior + 1, com
+validação de eixo). Os limites são verificados como no BASIC e o erro informa
 `C#` como local. Arrays Blitz (`Local a[10]`, `Field a[10]`) não atravessam o
-`CS::`, como no original, que também não os aceita como parâmetro.
+`CS::` (`BCS1003`), como no original, que também não os aceita como parâmetro.
 
 ```blitzbasic
 Type Player
@@ -263,14 +267,19 @@ O exemplo troca os três tipos nos dois sentidos e altera as três globais em C#
   `4 / Int("none")` produz diagnóstico de divisão por zero na compilação. Isso
   corrige a limitação registrada na primeira entrega tipada; fronteiras x87/CRT
   ainda aguardam comparação executável.
-- Chamadas estáticas em `CS::Tipo.Método(...)` usam o contrato de aridade fixa
-  da ponte. Argumentos `ref`/`out`, indexadores, eventos, listas explícitas de
-  argumentos genéricos e tipos de valor como `double` ficam no código C#
-  embutido. Métodos C# podem receber as mesmas instâncias do BASIC para
-  usar esses recursos.
+- Chamadas estáticas em `CS::Tipo.Método(...)` aceitam parâmetros opcionais
+  finais, mas intencionalmente mantêm fora do `CS::` argumentos `ref`/`out`,
+  `params`, indexadores, eventos, listas explícitas de argumentos genéricos e
+  tipos de valor como `double`, `bool`, `long` e `struct` (além de `object`):
+  esses recursos ficam no código C# embutido (`<?cs ?>`), mantendo a ponte
+  rápida, sem boxing e com diagnósticos estáticos `BCS10xx`. Métodos C# podem
+  receber as mesmas instâncias do BASIC (`BB.Types.*`) e acessar arrays `Dim`
+  (`BB.Arrays.*`) diretamente.
+- `CS::Tipo.Método(...)` (estático) não resolve generic type inference; use
+  `CS::(instância).Método(...)` ou blocos `<?cs ?>` para métodos genéricos.
 - Estruturas de controle e arrays primitivos são tratados no contrato de
   [linguagem legada](legacy-language.md). API completa de strings, renderização e
-  shutdown legado completo continuam fora do subconjunto.
+  shutdown legado completo continuam fora do subconjunto da linguagem pura.
 
 Próximo passo: executar fixtures no compilador/runtime original e comparar casts,
 formatação, fronteiras numéricas e diagnóstico de constantes.

@@ -15,11 +15,16 @@ DotNetEmitter.Emit(generated, outputPath, "BlitzProgram", registry.ReferencePath
 ```
 
 Métodos registrados precisam ser estáticos públicos, em tipos públicos não
-genéricos de assemblies em disco. Argumentos e retornos aceitam Int32, Single,
-String; comandos podem retornar Void, somente em chamadas como instruções.
-Defaults CLR constantes desses tipos são copiados à chamada durante a
-compilação; null String vira string vazia. Sem Boolean, Double, objetos,
-vetores, arrays, ref/out, params ou métodos genéricos nesta fatia.
+genéricos de assemblies em disco (ou com `assemblyPath` explícito). Argumentos
+aceitam Int32, Single, String e os ponteiros de struct (`ReadOnlySpan<byte>`,
+`[Out] Span<byte>`, `Span<byte>`, veja [native-struct-abi.md](native-struct-abi.md));
+retornos aceitam Int32, Single, String e Void (somente em chamadas como
+instruções). Defaults CLR constantes de tipos primitivos são copiados à chamada
+durante a compilação; null String vira string vazia. Boolean, Double, objetos
+arbitrários, vetores, arrays, ref/out, params e métodos genéricos permanecem
+intencionalmente fora deste registro para evitar dispatch dinâmico e manter
+chamadas estáticas tipadas e previsíveis; use `CS::` ou blocos `<?cs ?>` para
+essas integrações.
 
 Cada nome BASIC é único e case-insensitive, começa por letra e usa letras ASCII,
 dígitos e underscore. Palavras reservadas não são registráveis. O host escolhe
@@ -30,8 +35,10 @@ mais estrita. Funções BB continuam com ABI de aridade fixa para chamadas C#.
 
 MethodInfo inspeciona apenas a configuração. O código gerado chama diretamente o
 método estático, sem reflexão por chamada. Métodos não registrados produzem
-`Unknown BASIC function or external symbol`, com posição do `.bb`, inclusive
-Includes. Aridade, sufixo de retorno e tipos incompatíveis produzem diagnósticos.
+`BCS1033: Unknown BASIC function or external symbol`, com posição do `.bb`,
+inclusive Includes. Aridade (`BCS1034`/`BCS1036`), uso de `Void` como valor
+(`BCS1032`), ponteiros inválidos (`BCS1035`/`BCS1037`), sufixo de retorno e
+tipos incompatíveis produzem diagnósticos.
 
 ## CLI
 

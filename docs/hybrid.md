@@ -38,16 +38,20 @@ minúsculas, sem `%`, `#` ou `$`; nomes que sejam palavras reservadas C# usam `@
 `BB.@class`. BASIC permanece case-insensitive; C# mantém suas regras de case.
 Não há cópia de estado entre as linguagens.
 
-`<?cs ... ?>` contém instruções no ponto em que o programa as alcança, dentro de
-um escopo C# próprio. `<?cs module ... ?>` contém definições no nível da unidade
-de compilação; não é um bloco executado na ordem das instruções. Use classes ou
-namespaces com chaves para agrupar definições. A ponte `BB` e a classe de entrada
-do programa são nomes reservados à geração.
+`<?cs ... ?>` contém instruções executáveis no ponto do programa e declarações
+no nível da unidade de compilação, podendo combinar ambos no mesmo bloco. A
+abertura antiga `<?cs module` é aceita como equivalente a `<?cs`. Use classes
+ou namespaces com chaves para agrupar definições. A ponte `BB` e a classe de
+entrada do programa são nomes reservados à geração.
 
-`CS::Namespace.Type.Method(...)` resolve métodos estáticos via Roslyn, com os
-argumentos primitivos BASIC. Retornos Integer, Float e String são suportados;
-`double`, `void` e conversões estreitas implícitas são erros. Métodos e
-overloads C# continuam case-sensitive. Esta extensão é um contrato inicial do
+`CS::Namespace.Type.Method(...)` resolve métodos estáticos via Roslyn, com
+argumentos primitivos BASIC, instâncias `BB.Types.*`, `Null` ou referências
+C#, incluindo parâmetros opcionais/default finais e sobrecargas. Retornos
+`int`, `float`, `string`, `void` (somente como instrução), `BB.Types.*`,
+referências C# e alargamento seguro de `byte`/`sbyte`/`short`/`ushort`/`char`
+são suportados. `double`, `bool`, `long`, `object` e conversões estreitas
+implícitas geram diagnóstico (`BCS1008`/`BCS1009`/`BCS1015`/`BCS1017`). Métodos
+e overloads C# continuam case-sensitive. Esta extensão é um contrato do
 BlitzCS, não sintaxe histórica do BlitzBasic.
 
 ## Escopos e tipos
@@ -55,7 +59,9 @@ BlitzCS, não sintaxe histórica do BlitzBasic.
 - `Global` declara estado compartilhado no programa principal. Sua inicialização
   acontece na posição da declaração; valores iniciais são zero numérico ou String vazia.
 - `Local` e variáveis implícitas pertencem ao programa principal ou à função que
-  as contém. Funções não capturam locais do programa principal.
+  as contém. Funções não capturam locais do programa principal. Em blocos `<?cs ?>`
+  embutidos, `BB.nome` (e `BB::Funcao.nome`) acessa diretamente a própria variável
+  local ou parâmetro em escopo, inclusive por `ref`.
 - Parâmetros são passados por valor. Locais podem sombrear globais; não são
   exportados pela ponte `BB`.
 - O inicializador é resolvido antes da nova declaração: em uma função,
@@ -65,13 +71,17 @@ BlitzCS, não sintaxe histórica do BlitzBasic.
 - Atribuições C# aos campos tipados são verificadas por Roslyn; não há `dynamic`,
   dicionário de objetos ou conversão textual usados pela ponte.
 
-Variáveis `$`, valores `#` e conversões primitivas estão detalhados no
-[contrato tipado](typed-interop.md). Arrays e objetos aguardam contratos próprios.
-Globais e funções não podem compartilhar o mesmo nome na ponte. Não há suporte
-a parâmetros opcionais/default, passagem por referência ou importação configurável
-de assemblies externos. Os tipos C# disponíveis vêm das referências do host.
+Variáveis `$`, valores `#`, conversões primitivas, instâncias C# (`CS::New`,
+`CS::(...)`, `CS::Cast`), objetos BASIC (`BB.Types.<nome>`) e arrays `Dim`
+(`BB.Arrays.<nome>`) estão detalhados no [contrato tipado](typed-interop.md).
+Globais e funções não podem compartilhar o mesmo nome na ponte (`BCS1030`).
+Parâmetros opcionais/default são suportados em funções BASIC, declarações
+externas (`--externals`), construtores, métodos de instância e chamadas
+estáticas `CS::`. Arrays Blitz (vetores fixos) não atravessam `CS::` (`BCS1003`),
+como no Blitz3D original; passe seus elementos. Os tipos C# disponíveis vêm das
+referências do host e dos catálogos externos (`--externals`).
 Funções sem `Return` retornam o valor inicial do tipo. `End` dentro de uma função termina o processo
-com código zero; a limpeza completa do runtime legado ainda não foi implementada.
+com código zero (ou desenrola via exceção no modo hospedado).
 
 ## Delimitadores e diagnósticos
 
@@ -79,7 +89,8 @@ O fechamento `?>` só termina um bloco fora de literais e comentários C#.
 Literais comuns, verbatim, interpolados e raw precisam preservar seu conteúdo.
 O lexer não deve interpretar marcadores dentro de strings ou comentários BASIC.
 
-Erros BASIC indicam o `.bb` e sua posição; erros C# usam mapeamentos `#line` para
+Erros BASIC e de interoperabilidade indicam o `.bb`, linha, coluna e código
+estável (`BCS10xx`) quando aplicável; erros C# usam mapeamentos `#line` para
 o mesmo arquivo e linha. Blocos incompletos são erros, sem geração parcial do
 assembly. C# embutido é código do próprio programa, com as permissões normais
 desse programa; não há sandbox de execução.
@@ -98,5 +109,5 @@ Compatibilidade diferencial com o Blitz3D original não é alegada.
 emissão/CLI), sem avisos ou erros de build. O exemplo híbrido gerou
 `artifacts/answer.dll` e imprimiu `42`; o exemplo legado preservou sua saída.
 
-A ampliação atual é descrita em [typed-interop.md](typed-interop.md); os totais
-de teste atualizados ficam em [validation.md](validation.md).
+A ampliação atual é descrita em [typed-interop.md](typed-interop.md); os critérios
+e medições de maturidade no Windows ficam em [maturity/interop.md](maturity/interop.md).
