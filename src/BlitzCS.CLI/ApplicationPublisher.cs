@@ -4,7 +4,7 @@ using System.Reflection.PortableExecutable;
 
 namespace BlitzCS.CLI;
 
-/// <summary>Packages Roslyn output with the SDK's apphost and self-contained runtime publisher.</summary>
+/// <summary>Packages Roslyn output as a self-contained application, with <see cref="DirectPublisher"/> or the .NET SDK.</summary>
 internal static class ApplicationPublisher
 {
     internal static void Build(string generated, string destination, string name,
@@ -79,108 +79,18 @@ internal static class ApplicationPublisher
             DotNetEmitter.Emit(generated + Environment.NewLine + startup, assemblyPath, "BlitzProgram", catalog.Functions.ReferencePaths,
                 catalog.NativeLibraries, inputs, Microsoft.CodeAnalysis.OptimizationLevel.Release, embedSymbols: singleFile);
             binaries.Publish(output);
-            // Publish a shell to obtain the SDK's apphost, runtimeconfig and dependency graph.
-            // Keep the original Roslyn assembly: generated binding assemblies can reference runtime
-            // implementation types, which cannot be recompiled against SDK reference-pack facades.
-            File.WriteAllText(Path.Combine(stage, "PublishEntry.cs"),
-                "internal static class BlitzProgram { public static void Main() {} }");
-            var properties = CreatePropertyGroup(name, graphical);
-            var items = new XElement("ItemGroup",
-                new XElement("Compile", new XAttribute("Include", "PublishEntry.cs")));
-            foreach (var file in Directory.EnumerateFiles(stage))
-            {
-                if (file == assemblyPath || file.EndsWith(".cs", StringComparison.Ordinal) ||
-                    file == Path.ChangeExtension(assemblyPath, ".runtimeconfig.json") ||
-                    file == Path.ChangeExtension(assemblyPath, ".pdb")) continue;
-                // Managed reference closure was already discovered by the emitter. Native DLLs are content.
-                var managed = false;
-                if (file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                {
-                    try { _ = System.Reflection.AssemblyName.GetAssemblyName(file); managed = true; }
-                    catch (BadImageFormatException) { }
-                }
-                items.Add(managed
-                    ? new XElement("Reference", new XAttribute("Include", Path.GetFileNameWithoutExtension(file)),
-                        new XElement("HintPath", file), new XElement("Private", "true"))
-                    : new XElement("Content", new XAttribute("Include", file),
-                        new XElement("CopyToPublishDirectory", "Always")));
-            }
-            var projectPath = Path.Combine(stage, "Application.csproj");
             var package = Path.Combine(workspace, "package");
             var publishedRuntime = useRuntimeDirectory ? Path.Combine(package, runtimeDirectory) : package;
-            var project = new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"), properties, items);
-            if (singleFile)
-            {
-                properties.SetElementValue("PublishSingleFile", "true");
-                properties.Add(new XElement("IncludeNativeLibrariesForSelfExtract", "true"),
-                    new XElement("CopyOutputSymbolsToPublishDirectory", "false"),
-                    new XElement("PublishReadyToRunComposite", "false"));
-                // Translated guests also read non-PE payloads by file path.
-                if (catalog.BinaryLibraries is { Count: > 0 } || Directory.EnumerateFiles(stage, "*.bcx").Any())
-                    properties.Add(new XElement("IncludeAllContentForSelfExtract", "true"));
-                // Supply the actual BASIC assembly before ReadyToRun and bundling.
-                project.Add(new XElement("Target",
-                    new XAttribute("Name", "UseBlitzProgramAssembly"),
-                    new XAttribute("BeforeTargets", "ComputeResolvedFilesToPublishList"),
-                    new XElement("Copy", new XAttribute("SourceFiles", assemblyPath),
-                        new XAttribute("DestinationFiles", "@(IntermediateAssembly)"))));
-            }
-            else if (windows)
-            {
-                // The SDK's default host points to a sibling DLL. Generate the public host
-                // with explicit relative paths to the app and its private .NET runtime.
-                project.Add(new XElement("Target",
-                    new XAttribute("Name", "CreateBlitzPackageAppHost"),
-                    new XAttribute("AfterTargets", "Publish"),
-                    new XElement("CreateAppHost",
-                        new XAttribute("AppHostSourcePath", "$(AppHostSourcePath)"),
-                        new XAttribute("AppHostDestinationPath", Path.Combine(package, name + ".exe")),
-                        new XAttribute("AppBinaryName", runtimeDirectory + "/" + name + ".dll"),
-                        new XAttribute("IntermediateAssembly", "@(IntermediateAssembly->'%(FullPath)')"),
-                        new XAttribute("WindowsGraphicalUserInterface", graphical ? "true" : "false"))));
-            }
-            new XDocument(project).Save(projectPath);
-            var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-            {
-                WorkingDirectory = workspace,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false
-            };
-            // Avoid mixing MSBuild/HostModel assemblies when invoked from dotnet test or a multi-SDK host.
-            foreach (var variable in new[]
-                     {
-                         "MSBUILD_EXE_PATH", "MSBuildSDKsPath", "MSBuildExtensionsPath", "MSBuildUserExtensionsPath",
-                         "MSBuildLoadMicrosoftTargetsReadOnly", "DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR",
-                         "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR", "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_VER"
-                     })
-                start.Environment.Remove(variable);
-            start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
-            foreach (var arg in new[] { "publish", projectPath, "-c", "Release", "-r",
-                         target.RuntimeIdentifier(), "--self-contained", "true", "-o", publishedRuntime, "--nologo", "-nr:false" })
-                start.ArgumentList.Add(arg);
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the .NET SDK publisher.");
-            var stdout = process.StandardOutput.ReadToEndAsync();
-            var stderr = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(300_000))
-            {
-                process.Kill(entireProcessTree: true);
-                process.WaitForExit();
-                throw new InvalidOperationException(".NET SDK publishing exceeded five minutes.");
-            }
-            Task.WaitAll(stdout, stderr);
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException($".NET SDK publishing failed ({process.ExitCode}). Install the .NET 10 SDK and restore access to the target runtime packs.{Environment.NewLine}{stdout.Result}{stderr.Result}");
-            if (!singleFile)
-            {
-                File.Copy(assemblyPath, Path.Combine(publishedRuntime, name + ".dll"), overwrite: true);
-                File.Copy(Path.ChangeExtension(assemblyPath, ".pdb"), Path.Combine(publishedRuntime, name + ".pdb"), overwrite: true);
-            }
-            if (useRuntimeDirectory)
-            {
-                File.Delete(Path.Combine(publishedRuntime, name + ".exe"));
-                PrecompileGameAssembly(Path.Combine(publishedRuntime, name + ".dll"), publishedRuntime, workspace, target, error);
-            }
+            // Translated guests also read non-PE payloads by file path.
+            var bundleAllContent = singleFile &&
+                (catalog.BinaryLibraries is { Count: > 0 } || Directory.EnumerateFiles(stage, "*.bcx").Any());
+            var toolchain = windows ? DirectPublisher.Select(target) : null;
+            if (toolchain is not null)
+                DirectPublisher.Publish(toolchain, stage, assemblyPath, name, package, useRuntimeDirectory ? runtimeDirectory : null,
+                    singleFile, graphical, bundleAllContent, target, workspace, error);
+            else
+                PublishWithSdk(stage, assemblyPath, name, target, workspace, package, publishedRuntime, runtimeDirectory,
+                    useRuntimeDirectory, singleFile, windows, graphical, bundleAllContent, error);
             if (assets is not null)
             {
                 var packagedNames = new HashSet<string>(Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories)
@@ -229,27 +139,128 @@ internal static class ApplicationPublisher
         finally { Directory.Delete(workspace, recursive: true); }
     }
 
-    /// <summary>
-    /// Compiles the generated game assembly ahead of time (ReadyToRun) so its very large methods are not
-    /// JIT-compiled at tier 0 on first call. The SDK publish only precompiles the shell, because the original
-    /// Roslyn assembly is copied over it. Skipped when the crossgen2 pack is not
-    /// in the local NuGet cache; failures keep the IL-only assembly.
-    /// </summary>
-    internal static void PrecompileGameAssembly(string assembly, string package, string workspace, CompilationTarget target, TextWriter error)
+    /// <summary>Publishes through <c>dotnet publish</c> of a generated shell project; needs the .NET SDK.</summary>
+    private static void PublishWithSdk(string stage, string assemblyPath, string name, CompilationTarget target, string workspace,
+        string package, string publishedRuntime, string runtimeDirectory, bool useRuntimeDirectory, bool singleFile, bool windows,
+        bool graphical, bool bundleAllContent, TextWriter error)
     {
+        // Publish a shell to obtain the SDK's apphost, runtimeconfig and dependency graph.
+        // Keep the original Roslyn assembly: generated binding assemblies can reference runtime
+        // implementation types, which cannot be recompiled against SDK reference-pack facades.
+        File.WriteAllText(Path.Combine(stage, "PublishEntry.cs"),
+            "internal static class BlitzProgram { public static void Main() {} }");
+        var properties = CreatePropertyGroup(name, graphical);
+        var items = new XElement("ItemGroup",
+            new XElement("Compile", new XAttribute("Include", "PublishEntry.cs")));
+        foreach (var file in Directory.EnumerateFiles(stage))
+        {
+            if (file == assemblyPath || file.EndsWith(".cs", StringComparison.Ordinal) ||
+                file == Path.ChangeExtension(assemblyPath, ".runtimeconfig.json") ||
+                file == Path.ChangeExtension(assemblyPath, ".pdb")) continue;
+            // Managed reference closure was already discovered by the emitter. Native DLLs are content.
+            var managed = false;
+            if (file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                try { _ = System.Reflection.AssemblyName.GetAssemblyName(file); managed = true; }
+                catch (BadImageFormatException) { }
+            }
+            items.Add(managed
+                ? new XElement("Reference", new XAttribute("Include", Path.GetFileNameWithoutExtension(file)),
+                    new XElement("HintPath", file), new XElement("Private", "true"))
+                : new XElement("Content", new XAttribute("Include", file),
+                    new XElement("CopyToPublishDirectory", "Always")));
+        }
+        var projectPath = Path.Combine(stage, "Application.csproj");
+        var project = new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"), properties, items);
+        if (singleFile)
+        {
+            properties.SetElementValue("PublishSingleFile", "true");
+            properties.Add(new XElement("IncludeNativeLibrariesForSelfExtract", "true"),
+                new XElement("CopyOutputSymbolsToPublishDirectory", "false"),
+                new XElement("PublishReadyToRunComposite", "false"));
+            if (bundleAllContent)
+                properties.Add(new XElement("IncludeAllContentForSelfExtract", "true"));
+            // Supply the actual BASIC assembly before ReadyToRun and bundling.
+            project.Add(new XElement("Target",
+                new XAttribute("Name", "UseBlitzProgramAssembly"),
+                new XAttribute("BeforeTargets", "ComputeResolvedFilesToPublishList"),
+                new XElement("Copy", new XAttribute("SourceFiles", assemblyPath),
+                    new XAttribute("DestinationFiles", "@(IntermediateAssembly)"))));
+        }
+        else if (windows)
+        {
+            // The SDK's default host points to a sibling DLL. Generate the public host
+            // with explicit relative paths to the app and its private .NET runtime.
+            project.Add(new XElement("Target",
+                new XAttribute("Name", "CreateBlitzPackageAppHost"),
+                new XAttribute("AfterTargets", "Publish"),
+                new XElement("CreateAppHost",
+                    new XAttribute("AppHostSourcePath", "$(AppHostSourcePath)"),
+                    new XAttribute("AppHostDestinationPath", Path.Combine(package, name + ".exe")),
+                    new XAttribute("AppBinaryName", runtimeDirectory + "/" + name + ".dll"),
+                    new XAttribute("IntermediateAssembly", "@(IntermediateAssembly->'%(FullPath)')"),
+                    new XAttribute("WindowsGraphicalUserInterface", graphical ? "true" : "false"))));
+        }
+        new XDocument(project).Save(projectPath);
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            WorkingDirectory = workspace,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        // Avoid mixing MSBuild/HostModel assemblies when invoked from dotnet test or a multi-SDK host.
+        foreach (var variable in new[]
+                 {
+                     "MSBUILD_EXE_PATH", "MSBuildSDKsPath", "MSBuildExtensionsPath", "MSBuildUserExtensionsPath",
+                     "MSBuildLoadMicrosoftTargetsReadOnly", "DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR",
+                     "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR", "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_VER"
+                 })
+            start.Environment.Remove(variable);
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        foreach (var arg in new[] { "publish", projectPath, "-c", "Release", "-r",
+                     target.RuntimeIdentifier(), "--self-contained", "true", "-o", publishedRuntime, "--nologo", "-nr:false" })
+            start.ArgumentList.Add(arg);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the .NET SDK publisher.");
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(300_000))
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+            throw new InvalidOperationException(".NET SDK publishing exceeded five minutes.");
+        }
+        Task.WaitAll(stdout, stderr);
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException($".NET SDK publishing failed ({process.ExitCode}). Install the .NET 10 SDK and restore access to the target runtime packs.{Environment.NewLine}{stdout.Result}{stderr.Result}");
+        if (!singleFile)
+        {
+            File.Copy(assemblyPath, Path.Combine(publishedRuntime, name + ".dll"), overwrite: true);
+            File.Copy(Path.ChangeExtension(assemblyPath, ".pdb"), Path.Combine(publishedRuntime, name + ".pdb"), overwrite: true);
+        }
+        if (useRuntimeDirectory)
+        {
+            File.Delete(Path.Combine(publishedRuntime, name + ".exe"));
+            PrecompileAssembly(Path.Combine(publishedRuntime, name + ".dll"), publishedRuntime, workspace, target, error);
+        }
+    }
+
+    /// <summary>
+    /// Compiles a managed assembly ahead of time (ReadyToRun) so the game's very large methods are not
+    /// JIT-compiled at tier 0 on first call. The SDK publish only precompiles the shell, because the original
+    /// Roslyn assembly is copied over it. <paramref name="crossgen2"/> defaults to the crossgen2 pack in the
+    /// local NuGet cache; without one the assembly stays IL-only, and so it does when crossgen2 fails.
+    /// </summary>
+    /// <param name="package">Directory whose assemblies are the references (the framework and the application).</param>
+    internal static void PrecompileAssembly(string assembly, string package, string workspace, CompilationTarget target,
+        TextWriter error, string? crossgen2 = null)
+    {
+        var fileName = Path.GetFileName(assembly);
         try
         {
-            var host = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant();
-            var os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
-            var packs = Path.Combine(Environment.GetEnvironmentVariable("NUGET_PACKAGES") ??
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages"),
-                $"microsoft.netcore.app.crossgen2.{os}-{host}");
-            if (!Directory.Exists(packs)) return; // Offline cache without the pack: keep the IL-only assembly.
-            var tool = Directory.EnumerateDirectories(packs).OrderByDescending(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
-                .Select(dir => Path.Combine(dir, "tools", OperatingSystem.IsWindows() ? "crossgen2.exe" : "crossgen2"))
-                .FirstOrDefault(File.Exists);
-            if (tool is null) return;
-            var output = Path.Combine(workspace, "r2r-" + Path.GetFileName(assembly));
+            var tool = crossgen2 ?? FindCachedCrossgen2();
+            if (tool is null) return; // Offline cache without the pack: keep the IL-only assembly.
+            var output = Path.Combine(workspace, "r2r-" + fileName);
             var start = new ProcessStartInfo(tool) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
             foreach (var arg in new[] { assembly, "-o", output, "-r", Path.Combine(package, "*.dll"),
                          "--targetos", "windows", "--targetarch", target.Is64Bit() ? "x64" : "x86", "-O" })
@@ -257,15 +268,28 @@ internal static class ApplicationPublisher
             using var process = Process.Start(start)!;
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(300_000)) { process.Kill(entireProcessTree: true); process.WaitForExit(); File.Delete(output); error.WriteLine("warning: crossgen2 timed out; game assembly stays IL-only."); return; }
+            if (!process.WaitForExit(300_000)) { process.Kill(entireProcessTree: true); process.WaitForExit(); File.Delete(output); error.WriteLine($"warning: crossgen2 timed out; {fileName} stays IL-only."); return; }
             Task.WaitAll(stdout, stderr);
-            if (process.ExitCode != 0 || !File.Exists(output)) { error.WriteLine("warning: crossgen2 failed; game assembly stays IL-only."); return; }
+            if (process.ExitCode != 0 || !File.Exists(output)) { error.WriteLine($"warning: crossgen2 failed; {fileName} stays IL-only."); return; }
             File.Move(output, assembly, overwrite: true);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            error.WriteLine("warning: could not precompile the game assembly: " + exception.Message);
+            error.WriteLine($"warning: could not precompile {fileName}: " + exception.Message);
         }
+    }
+
+    private static string? FindCachedCrossgen2()
+    {
+        var host = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant();
+        var os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
+        var packs = Path.Combine(Environment.GetEnvironmentVariable("NUGET_PACKAGES") ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages"),
+            $"microsoft.netcore.app.crossgen2.{os}-{host}");
+        if (!Directory.Exists(packs)) return null;
+        return Directory.EnumerateDirectories(packs).OrderByDescending(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+            .Select(dir => Path.Combine(dir, "tools", OperatingSystem.IsWindows() ? "crossgen2.exe" : "crossgen2"))
+            .FirstOrDefault(File.Exists);
     }
 
     internal static XElement CreatePropertyGroup(string name, bool graphical) =>

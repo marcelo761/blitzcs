@@ -6,7 +6,7 @@ The normal application build selects Windows x64 regardless of the compiler host
 dotnet run --project src/BlitzCS.CLI -- build Main.bb
 ```
 
-The output is the single self-contained executable `dist/Main/Main.exe`, relative to the command's working directory. It embeds the generated application assembly, the .NET 10 Windows runtime and the catalog's managed and native dependencies. Assets and configuration files belong next to `Main.exe`. Add `--folder` to write those dependencies, and any translated BCSBRE artifacts, to `dist/Main/runtime/` instead; then distribute the entire directory. No target option or installed .NET runtime is required on the destination machine. Publishing follows the [official .NET self-contained deployment mechanism](https://learn.microsoft.com/dotnet/core/deploying/#publish-as-self-contained), with the original Roslyn-emitted application assembly and an SDK-generated Windows apphost. The publisher uses a temporary SDK shell to resolve deployment assets, then installs the original application DLL and symbols; this preserves implementation-bound BCSBRE bridge metadata without recompiling it against reference-pack facades. Compilation on Linux needs the .NET 10 SDK and available `win-x64` runtime/apphost packs (NuGet access on first restore); Wine is used only for execution tests.
+The output is the single self-contained executable `dist/Main/Main.exe`, relative to the command's working directory. It embeds the generated application assembly, the .NET 10 Windows runtime and the catalog's managed and native dependencies. Assets and configuration files belong next to `Main.exe`. Add `--folder` to write those dependencies, and any translated BCSBRE artifacts, to `dist/Main/runtime/` instead; then distribute the entire directory. No target option or installed .NET runtime is required on the destination machine. Packages follow the [official .NET self-contained deployment mechanism](https://learn.microsoft.com/dotnet/core/deploying/#publish-as-self-contained) and keep the original Roslyn-emitted application assembly, which preserves implementation-bound BCSBRE bridge metadata without recompiling it against reference-pack facades. See [Publishers](#publishers) for what a build needs on the compiler host. Wine is used only for execution tests.
 
 For the short `blitzcs` command, package and install the CLI as a local .NET tool:
 
@@ -17,7 +17,21 @@ export PATH="$PWD/artifacts/bin:$PATH"
 blitzcs build Main.bb
 ```
 
-On Windows, add the corresponding `artifacts/bin` directory to `PATH`. The SDK must remain installed on the compiler host.
+On Windows, add the corresponding `artifacts/bin` directory to `PATH`.
+
+## Publishers
+
+Windows packages are laid out by the compiler itself (`DirectPublisher`), without the .NET SDK or MSBuild. It needs three .NET packs of the same release:
+
+* the runtime pack `Microsoft.NETCore.App.Runtime.win-x64`, whose `data/RuntimeList.xml` lists the framework files;
+* the host pack `Microsoft.NETCore.App.Host.win-x64`, for `apphost.exe` and `singlefilehost.exe`;
+* optionally `Microsoft.NETCore.App.Crossgen2.<host>`, for ReadyToRun. Without it the game and its managed references stay IL-only.
+
+The compiler looks for them in `BLITZCS_TOOLCHAIN`, then in a `toolchain` directory beside the compiler, each pack extracted without its version folder (`runtime.win-x64`, `host.win-x64`, `crossgen2.win-x64`). On a development machine it uses the NuGet cache and the .NET installation's `packs` folder instead, preferring the runtime version the compiler runs on. The apphost and the single-file bundle are written with `Microsoft.NET.HostModel`, the library the SDK uses for the same step; the build copies it beside the compiler from the SDK that builds the compiler.
+
+The result matches `dotnet publish`: the same files, `runtimeconfig.json` and `deps.json`, ReadyToRun for the game and its managed references, and the same single-file bundle entries. `DirectPublisherBuildsTheSamePackagesAsTheSdk` checks this. One difference: the executable carries the game assembly's Win32 resources (none today) instead of the empty version resource of the SDK's shell project.
+
+When no complete toolchain is found, or for `--target linux-x64`, the compiler falls back to `dotnet publish` of a temporary shell project. That path needs the .NET 10 SDK and the target runtime/apphost packs (NuGet access on first restore). `BLITZCS_PUBLISHER=sdk` forces it; `BLITZCS_PUBLISHER=direct` makes a missing toolchain an error instead of a fallback.
 
 ## Single-file packages for shared mod folders
 
@@ -67,6 +81,8 @@ Run the package integration tests explicitly (they restore target runtime packs)
 ```bash
 BLITZCS_TEST_PUBLISH=1 dotnet test tests/BlitzCS.CLI.Tests --filter ApplicationPackageTests
 ```
+
+They use the direct publisher when the packs are present. Set `BLITZCS_PUBLISHER=sdk` to run them through `dotnet publish`.
 
 Use `scripts/wine/verify-application-package.sh` for the default build and Wine execution checks. The script requires the existing Wine/Proton test environment; it is not part of compiling applications. Its console/file/asset/native-call probe uses the supported hybrid C# bridge. It does not establish support for unimplemented historical BASIC APIs.
 

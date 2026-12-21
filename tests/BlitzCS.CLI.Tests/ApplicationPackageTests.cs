@@ -220,6 +220,111 @@ public sealed class ApplicationPackageTests
         }
     }
 
+    [WindowsExecutionFact]
+    public async Task DirectPublisherBuildsTheSamePackagesAsTheSdk()
+    {
+        using var fixture = new PackageFixture();
+        var assets = Path.Combine(fixture.WorkingDirectory, "assets");
+        Directory.CreateDirectory(assets);
+        await File.WriteAllTextAsync(Path.Combine(assets, "asset.txt"), "asset-value");
+        // A managed catalog dependency exercises references, ReadyToRun of references and deps.json entries.
+        var catalog = Path.Combine(fixture.WorkingDirectory, "managed.json");
+        await File.WriteAllTextAsync(catalog, JsonSerializer.Serialize(new
+        {
+            functions = new[]
+            {
+                new
+                {
+                    name = "PackagedFileSize", assembly = typeof(LegacyFiles).Assembly.Location, type = typeof(LegacyFiles).FullName,
+                    method = "FileSize", parameters = new[] { "String" }, returnType = "Integer"
+                }
+            }
+        }));
+        await File.WriteAllTextAsync(fixture.SourcePath, "Print PackagedFileSize(\"asset.txt\")\n");
+
+        var packages = new Dictionary<string, string>();
+        foreach (var publisher in new[] { "direct", "sdk" })
+        foreach (var layout in new[] { "single", "folder" })
+        {
+            var output = Path.Combine(fixture.WorkingDirectory, publisher + "-" + layout);
+            string[] arguments = ["build", fixture.SourcePath, "-o", output, "--externals", catalog, "--assets", assets];
+            if (layout == "folder") arguments = [.. arguments, "--folder"];
+            var build = await fixture.RunCli(new Dictionary<string, string> { ["BLITZCS_PUBLISHER"] = publisher }, arguments);
+            Assert.True(build.ExitCode == 0, publisher + " " + layout + ": " + build.StandardError);
+            Assert.Empty(build.StandardError);
+            var run = await fixture.RunWindowsExecutable(Path.Combine(output, "hello.exe"), "");
+            Assert.True(run.ExitCode == 0, run.StandardError);
+            Assert.Equal("11\n", NormalizeLineEndings(run.StandardOutput));
+            packages[publisher + "-" + layout] = output;
+        }
+
+        static string[] Files(string root) => Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(root, file)).Order(StringComparer.Ordinal).ToArray();
+        static string Canonical(string jsonFile) => Canonicalize(JsonDocument.Parse(File.ReadAllText(jsonFile)).RootElement);
+
+        Assert.Equal(Files(packages["sdk-folder"]), Files(packages["direct-folder"]));
+        foreach (var json in new[] { "hello.deps.json", "hello.runtimeconfig.json" })
+            Assert.Equal(Canonical(Path.Combine(packages["sdk-folder"], "runtime", json)),
+                Canonical(Path.Combine(packages["direct-folder"], "runtime", json)));
+        using (var reference = new System.Reflection.PortableExecutable.PEReader(
+                   File.OpenRead(Path.Combine(packages["direct-folder"], "runtime", "Blitz3DCS.Runtime.dll"))))
+            Assert.NotEqual(0, reference.PEHeaders.CorHeader!.ManagedNativeHeaderDirectory.Size); // ReadyToRun, as the SDK does.
+
+        Assert.Equal(Files(packages["sdk-single"]), Files(packages["direct-single"]));
+        var sdkBundle = ReadBundleManifest(Path.Combine(packages["sdk-single"], "hello.exe"));
+        var directBundle = ReadBundleManifest(Path.Combine(packages["direct-single"], "hello.exe"));
+        Assert.Equal(sdkBundle.Keys.Order(StringComparer.Ordinal), directBundle.Keys.Order(StringComparer.Ordinal));
+        foreach (var (path, entry) in sdkBundle)
+        {
+            Assert.Equal(entry.Type, directBundle[path].Type);
+            // Generated per build: the program and its manifest; everything else is copied or compiled the same way.
+            if (path is not ("hello.dll" or "hello.deps.json")) Assert.True(entry.Size == directBundle[path].Size, path);
+        }
+        foreach (var layout in new[] { "single", "folder" })
+            Assert.Equal(GuiSubsystem(Path.Combine(packages["sdk-" + layout], "hello.exe")),
+                GuiSubsystem(Path.Combine(packages["direct-" + layout], "hello.exe")));
+    }
+
+    private static ushort GuiSubsystem(string executable)
+    {
+        var bytes = File.ReadAllBytes(executable);
+        return BitConverter.ToUInt16(bytes, BitConverter.ToInt32(bytes, 0x3c) + 24 + 68);
+    }
+
+    private static string Canonicalize(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => "{" + string.Join(",", element.EnumerateObject().OrderBy(property => property.Name, StringComparer.Ordinal)
+            .Select(property => JsonSerializer.Serialize(property.Name) + ":" + Canonicalize(property.Value))) + "}",
+        JsonValueKind.Array => "[" + string.Join(",", element.EnumerateArray().Select(Canonicalize)) + "]",
+        _ => element.GetRawText()
+    };
+
+    /// <summary>Reads a .NET single-file bundle's manifest (format 6): relative path to file type and size.</summary>
+    private static Dictionary<string, (byte Type, long Size)> ReadBundleManifest(string executable)
+    {
+        byte[] signature = [0x8b, 0x12, 0x02, 0xb9, 0x6a, 0x61, 0x20, 0x38, 0x72, 0x7b, 0x93, 0x02, 0x14, 0xd7, 0xa0, 0x32,
+            0x13, 0xf5, 0xb9, 0xe6, 0xef, 0xae, 0x33, 0x18, 0xee, 0x3b, 0x2d, 0xce, 0x24, 0xb3, 0x6a, 0xae];
+        var bytes = File.ReadAllBytes(executable);
+        var marker = bytes.AsSpan().IndexOf(signature);
+        Assert.True(marker > 8, "Executable is not a single-file bundle.");
+        using var reader = new BinaryReader(new MemoryStream(bytes) { Position = BitConverter.ToInt64(bytes, marker - 8) });
+        Assert.Equal(6u, reader.ReadUInt32());
+        reader.ReadUInt32();
+        var count = reader.ReadInt32();
+        reader.ReadString(); // bundle id
+        reader.ReadBytes(5 * sizeof(long)); // deps.json and runtimeconfig.json locations, flags
+        var entries = new Dictionary<string, (byte Type, long Size)>();
+        for (var i = 0; i < count; i++)
+        {
+            reader.ReadInt64();
+            var size = reader.ReadInt64();
+            reader.ReadInt64(); // compressed size
+            var type = reader.ReadByte();
+            entries.Add(reader.ReadString(), (type, size));
+        }
+        return entries;
+    }
+
     [Fact]
     public void BuildRejectsBothPackageLayouts()
     {
@@ -275,7 +380,9 @@ public sealed class ApplicationPackageTests
             File.WriteAllText(SourcePath, "Print 42\n");
         }
 
-        public async Task<ProcessResult> RunCli(params string[] arguments)
+        public Task<ProcessResult> RunCli(params string[] arguments) => RunCli(new Dictionary<string, string>(), arguments);
+
+        public async Task<ProcessResult> RunCli(IReadOnlyDictionary<string, string> environment, params string[] arguments)
         {
             var cliAssembly = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!, "BlitzCS.CLI.dll");
             var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
@@ -286,6 +393,7 @@ public sealed class ApplicationPackageTests
             };
             start.ArgumentList.Add(cliAssembly);
             foreach (var argument in arguments) start.ArgumentList.Add(argument);
+            foreach (var (name, value) in environment) start.Environment[name] = value;
 
             using var process = Process.Start(start)!;
             var stdout = process.StandardOutput.ReadToEndAsync();
