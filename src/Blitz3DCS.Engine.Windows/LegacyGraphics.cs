@@ -25,6 +25,8 @@ public static partial class LegacyGraphics
     /// <summary>Blitz3D debug builds open Graphics3D mode 0 in a window; BlitzCS programs are release builds by default.</summary>
     internal static bool DebugGraphicsMode { get; set; } = Environment.GetEnvironmentVariable("BLITZCS_DEBUG") == "1";
 
+    internal static bool AutoSuspendForTesting => _autoSuspend;
+
     /// <summary>
     /// Opens a 32-bit display with the original Graphics3D modes: 0 selects fullscreen in a release program
     /// (windowed when BLITZCS_DEBUG=1, like a Blitz3D debug build), 1 is fullscreen, 2 is windowed, 3 is a

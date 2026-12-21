@@ -83,9 +83,8 @@ public sealed unsafe partial class D3D11Renderer
         _queueDraws = true;
         try
         {
-            var bytecode = Compiler.Compile(InstancedShaderSource, "VSInstanced", "triangle-instanced.hlsl", "vs_4_0",
-                ShaderFlags.EnableStrictness);
-            _instancedVertexShader = _device!.CreateVertexShader(bytecode.Span);
+            var bytecode = CompileShaderCached(InstancedShaderSource, "VSInstanced", "triangle-instanced.hlsl", "vs_4_0");
+            _instancedVertexShader = _device!.CreateVertexShader(bytecode);
             _instancing = true;
         }
         catch (Exception error)

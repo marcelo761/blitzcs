@@ -56,13 +56,13 @@ public static partial class LegacyGraphics
 
     /// <summary>
     /// Returns the Blitz3D driver capability level: 110 when cube maps are available, otherwise 100.
-    /// This runtime does not implement cube-map textures (flag 128), so it reports 100.
+    /// Both Direct3D 11 and Vulkan implement cube-map textures (flag 128), matching original Blitz3D V1.118.
     /// </summary>
     public static int GfxDriverCaps3D()
     {
         CheckThreadIfStarted();
         _ = RequireRenderer();
-        return 100;
+        return 110;
     }
 
     /// <summary>Returns 1 after the graphics device was lost (removed or reset), otherwise 0.</summary>
