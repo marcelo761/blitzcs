@@ -458,7 +458,12 @@ public sealed class InteropMatrixTests
             """, assembly =>
         {
             var measure = assembly.GetType("HotApi")!.GetMethod("Measure")!;
-            var allocated = (long)measure.Invoke(null, [100_000])!;
+            // One-time runtime work (tiered JIT promotion under a loaded test host) can land inside
+            // the measured window. A real per-call allocation repeats on every pass, so keep the
+            // smallest of a few passes.
+            var allocated = long.MaxValue;
+            for (var pass = 0; pass < 3 && allocated != 0; pass++)
+                allocated = Math.Min(allocated, (long)measure.Invoke(null, [100_000])!);
             Assert.Equal(0L, allocated);
         }, "hot-alloc.bb");
     }

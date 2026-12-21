@@ -33,11 +33,14 @@ public sealed class NativeDiagnosticTests
             start.ArgumentList.Add("run");
             start.ArgumentList.Add(output);
             start.Environment["BLITZCS_NATIVEINTEROP_LIBRARY"] = Path.Combine(directory, "absent-native.so");
+            start.Environment["BLITZCS_ERROR_DIALOG"] = "0";
             using var process = Process.Start(start)!;
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
-            Assert.NotEqual(0, process.ExitCode);
+            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20)); }
+            finally { if (!process.HasExited) { process.Kill(true); process.WaitForExit(); } }
+            // Blitz3D V1.118 exits with status 0 after reporting a runtime error.
+            Assert.Equal(0, process.ExitCode);
             Assert.Equal("", await stdout);
             var diagnostic = await stderr;
             Assert.Contains("absent-native.so", diagnostic);

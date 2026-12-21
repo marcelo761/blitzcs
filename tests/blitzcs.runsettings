@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <RunConfiguration>
+    <EnvironmentVariables>
+      <!-- Report Blitz runtime errors on stderr instead of a modal MessageBox. -->
+      <BLITZCS_ERROR_DIALOG>0</BLITZCS_ERROR_DIALOG>
+    </EnvironmentVariables>
+  </RunConfiguration>
+</RunSettings>
