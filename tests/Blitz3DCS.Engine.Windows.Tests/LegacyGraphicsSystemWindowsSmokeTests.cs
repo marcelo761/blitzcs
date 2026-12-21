@@ -16,6 +16,45 @@ public sealed class LegacyGraphicsSystemWindowsSmokeTests
     public void Legacy_display_modes_and_bank_rect_use_the_persistent_native_window()
         => RunSmoke();
 
+    [WindowsInputSmokeFact]
+    public void Input_queues_are_available_before_the_first_graphics_mode()
+    {
+        LegacyGraphics.ResetForTests();
+        LegacyInput.CloseWindow();
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => LegacyInput.CurrentWindow);
+            LegacyInput.FlushKeys();
+            LegacyInput.FlushMouse();
+            Assert.Equal(0, LegacyInput.GetKey());
+            Assert.Equal(0, LegacyInput.GetMouse());
+            Assert.Equal(0, LegacyInput.MouseX());
+            Assert.Equal(0, LegacyInput.MouseY());
+            var window = LegacyInput.CurrentWindow;
+
+            LegacyGraphics.Graphics3D(320, 240, mode: 2);
+            Assert.Same(window, LegacyInput.CurrentWindow);
+            Assert.Equal((320, 240), (window.ClientWidth, window.ClientHeight));
+        }
+        finally
+        {
+            LegacyGraphics.EndGraphics();
+            LegacyInput.CloseWindow();
+            LegacyGraphics.ResetForTests();
+        }
+    }
+
+    private sealed class WindowsInputSmokeFactAttribute : FactAttribute
+    {
+        public WindowsInputSmokeFactAttribute()
+        {
+            if (!OperatingSystem.IsWindows())
+                Skip = "This probe uses the native Windows application window.";
+            else if (Environment.GetEnvironmentVariable("BLITZCS_RUN_D3D11_SMOKE") != "1")
+                Skip = "Set BLITZCS_RUN_D3D11_SMOKE=1 to exercise native input and graphics.";
+        }
+    }
+
     [Fact]
     public void Fullscreen_graphics_uses_the_requested_display_mode_and_can_return_to_windowed()
     {
@@ -70,12 +109,29 @@ public sealed class LegacyGraphicsSystemWindowsSmokeTests
         {
             var modeCount = LegacyGraphics.CountGfxModes3D();
             Assert.True(modeCount > 0);
+            Assert.Equal(modeCount, LegacyGraphics.CountGfxModes());
             Assert.All(Enumerable.Range(1, modeCount), mode =>
             {
-                Assert.True(LegacyGraphics.GfxModeWidth(mode) > 0);
-                Assert.True(LegacyGraphics.GfxModeHeight(mode) > 0);
+                var width = LegacyGraphics.GfxModeWidth(mode);
+                var height = LegacyGraphics.GfxModeHeight(mode);
+                Assert.True(width > 0);
+                Assert.True(height > 0);
+                Assert.Equal(32, LegacyGraphics.GfxModeDepth(mode));
+                Assert.Equal(1, LegacyGraphics.GfxMode3D(mode));
+                Assert.Equal(1, LegacyGraphics.GfxModeExists(width, height, 32));
+                Assert.Equal(1, LegacyGraphics.GfxMode3DExists(width, height, 32));
+                Assert.Equal(0, LegacyGraphics.GfxModeExists(width, height, 16));
+                Assert.Equal(0, LegacyGraphics.GfxMode3DExists(width, height, 16));
             });
             Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.GfxModeWidth(0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.GfxModeDepth(modeCount + 1));
+            Assert.Equal(0, LegacyGraphics.GraphicsDepth());
+            Assert.Equal(0, LegacyGraphics.GfxDriver3D(0));
+            Assert.Equal(1, LegacyGraphics.GfxDriver3D(1));
+            Assert.Equal(0, LegacyGraphics.GfxDriver3D(2));
+            LegacyGraphics.SetGfxDriver(0);
+            LegacyGraphics.SetGfxDriver(1);
+            Assert.Throws<ArgumentOutOfRangeException>(() => LegacyGraphics.SetGfxDriver(2));
 
             LegacyGraphics.AppTitle("Blitz3DCS native system smoke", "Blitz3DCS native system error");
             var windowHandleText = LegacyWindowBindings.SystemProperty("AppHWND");
@@ -96,6 +152,7 @@ public sealed class LegacyGraphicsSystemWindowsSmokeTests
 
             Assert.Equal("0", LegacyWindowBindings.SystemProperty("Direct3DDevice7"));
             LegacyGraphics.Graphics3D(320, 240);
+            Assert.Equal(32, LegacyGraphics.GraphicsDepth());
             var device = LegacyDirect3DDevice.Current;
             Assert.NotNull(device);
             Assert.Equal(device.Token.ToString(CultureInfo.InvariantCulture), LegacyWindowBindings.SystemProperty("direct3ddevice7"));

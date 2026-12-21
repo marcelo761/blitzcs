@@ -48,7 +48,7 @@ public sealed class LegacyGraphicsCanvasTests
             Assert.Equal(1, LegacyGraphics.HWTexUnits());
             LegacyGraphics.HWMultiTex(1);
             Assert.Equal(8, LegacyGraphics.HWTexUnits());
-            Assert.Equal(100, LegacyGraphics.GfxDriverCaps3D());
+            Assert.Equal(110, LegacyGraphics.GfxDriverCaps3D());
             LegacyGraphics.Dither(1);
             Assert.True(LegacyGraphics.DitherForTesting);
             LegacyGraphics.WBuffer(1);
@@ -63,6 +63,35 @@ public sealed class LegacyGraphicsCanvasTests
             Assert.Equal(8, LegacyGraphics.HWTexUnits());
             Assert.False(LegacyGraphics.DitherForTesting);
         });
+    }
+
+    [CanvasSmokeFact]
+    public void Saving_and_loading_a_buffer_restores_its_pixels()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"blitzcs-buffer-{Guid.NewGuid():N}.bmp");
+        try
+        {
+            WithDisplay(() =>
+            {
+                var buffer = LegacyGraphics.BackBuffer();
+                LegacyGraphics.WritePixel(2, 5, 0x123456, buffer);
+                LegacyGraphics.WritePixel(5, 2, 0x654321, buffer);
+                Assert.Equal(1, LegacyGraphics.SaveBuffer(buffer, path));
+
+                LegacyGraphics.WritePixel(2, 5, 0, buffer);
+                LegacyGraphics.WritePixel(5, 2, 0, buffer);
+                Assert.Equal(0, LegacyGraphics.LoadBuffer(buffer, path + ".missing"));
+                Assert.Equal(0, LegacyGraphics.ReadPixel(2, 5, buffer) & 0xffffff);
+
+                Assert.Equal(1, LegacyGraphics.LoadBuffer(buffer, path));
+                Assert.Equal(0x123456, LegacyGraphics.ReadPixel(2, 5, buffer) & 0xffffff);
+                Assert.Equal(0x654321, LegacyGraphics.ReadPixel(5, 2, buffer) & 0xffffff);
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [CanvasSmokeFact]

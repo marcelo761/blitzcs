@@ -55,14 +55,13 @@ public static partial class LegacyGraphics
     }
 
     /// <summary>
-    /// Returns the Blitz3D driver capability level: 110 when cube maps are available, otherwise 100.
-    /// This runtime does not implement cube-map textures (flag 128), so it reports 100.
+    /// Returns the Blitz3D capability level for standard operations and cubic environment mapping.
     /// </summary>
     public static int GfxDriverCaps3D()
     {
         CheckThreadIfStarted();
         _ = RequireRenderer();
-        return 100;
+        return 110; // Both supported providers implement cubic environment mapping.
     }
 
     /// <summary>Returns 1 after the graphics device was lost (removed or reset), otherwise 0.</summary>

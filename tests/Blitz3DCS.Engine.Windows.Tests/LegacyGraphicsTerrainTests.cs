@@ -34,6 +34,25 @@ public sealed class LegacyGraphicsTerrainTests
     }
 
     [Fact]
+    public void Height_samples_and_projection_use_the_byte_height_and_world_transform()
+    {
+        WithCleanState(() =>
+        {
+            var terrain = LegacyGraphics.CreateTerrain(4);
+            LegacyScene.PositionEntity(terrain, 10, 20, 30);
+            LegacyScene.ScaleEntity(terrain, 2, 3, 4);
+            LegacyGraphics.ModifyTerrain(terrain, 1, 1, 0.5f);
+
+            var height = 127f / 255;
+            Assert.Equal(height, LegacyGraphics.TerrainHeight(terrain, 1, 1));
+            Assert.Equal(0, LegacyGraphics.TerrainHeight(terrain, 2, 1));
+            Assert.Equal(12, LegacyGraphics.TerrainX(terrain, 12, 99, 34));
+            Assert.Equal(20 + 3 * height, LegacyGraphics.TerrainY(terrain, 12, 99, 34), 4);
+            Assert.Equal(34, LegacyGraphics.TerrainZ(terrain, 12, 99, 34));
+        });
+    }
+
+    [Fact]
     public void Terrain_sizes_and_heightmaps_fail_like_the_original()
     {
         WithCleanState(() =>
