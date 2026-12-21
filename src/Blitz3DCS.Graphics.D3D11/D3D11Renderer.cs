@@ -126,7 +126,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
                     specularLighting += spec * Shininess.x;
                 }
             }
-            diffuse.rgb *= lighting;
+            diffuse.rgb = saturate(diffuse.rgb * lighting);
             // FX_EMISSIVE (0x8000), the Quake 3 BSP mode: the vertex colour is emitted on top of the lit material.
             if ((effects & 0x8000) != 0) diffuse.rgb = saturate(diffuse.rgb + input.Color.rgb);
             specular = saturate(specularLighting);

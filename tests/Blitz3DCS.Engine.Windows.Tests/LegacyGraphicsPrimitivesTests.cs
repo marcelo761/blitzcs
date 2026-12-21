@@ -104,13 +104,13 @@ public sealed class LegacyGraphicsPrimitivesTests
         {
             var mesh = LegacyGraphics.CreateCylinder(segments, solid);
             Assert.True(mesh > 0);
-            Assert.Equal(1, LegacyGraphics.CountSurfaces(mesh));
-
-            var surface = LegacyGraphics.GetSurface(mesh, 1);
             var capped = solid != 0;
+            Assert.Equal(capped ? 2 : 1, LegacyGraphics.CountSurfaces(mesh));
+
+            var sideSurface = LegacyGraphics.GetSurface(mesh, 1);
             var ringStride = segments + 1;
-            Assert.Equal(capped ? 4 * ringStride : 2 * ringStride, LegacyGraphics.CountVertices(surface));
-            Assert.Equal(capped ? 4 * segments : 2 * segments, LegacyGraphics.CountTriangles(surface));
+            Assert.Equal(2 * ringStride, LegacyGraphics.CountVertices(sideSurface));
+            Assert.Equal(2 * segments, LegacyGraphics.CountTriangles(sideSurface));
             Assert.Equal(2f, LegacyGraphics.MeshHeight(mesh), 4);
             if (segments % 4 == 0)
             {
@@ -118,31 +118,32 @@ public sealed class LegacyGraphicsPrimitivesTests
                 Assert.Equal(2f, LegacyGraphics.MeshDepth(mesh), 4);
             }
 
-            var (vertices, indices) = ReadSurfaceGeometry(surface);
-            AssertOutwardGeometry(vertices, indices);
+            var (sideVertices, sideIndices) = ReadSurfaceGeometry(sideSurface);
+            AssertOutwardGeometry(sideVertices, sideIndices);
 
-            // Side wall top and bottom UV seams share exact 3D positions and radial normals.
-            AssertUvSeamPair(vertices[0], vertices[segments]);
-            AssertUvSeamPair(vertices[ringStride], vertices[ringStride + segments]);
-            for (var i = 0; i < 2 * ringStride; i++)
+            // Side wall top and bottom UV seams share exact 3D positions and radial normals (interleaved pairs).
+            AssertUvSeamPair(sideVertices[0], sideVertices[2 * segments]);
+            AssertUvSeamPair(sideVertices[1], sideVertices[2 * segments + 1]);
+            for (var i = 0; i < sideVertices.Length; i++)
             {
-                Assert.Equal(0f, vertices[i].Normal.Y, 5);
-                Assert.Equal(1f, new Vector2(vertices[i].Position.X, vertices[i].Position.Z).Length(), 4);
+                Assert.Equal(0f, sideVertices[i].Normal.Y, 5);
+                Assert.Equal(1f, new Vector2(sideVertices[i].Position.X, sideVertices[i].Position.Z).Length(), 4);
             }
 
-            var topCapCount = vertices.Count(v => Vector3.Distance(v.Normal, Vector3.UnitY) < 1e-4f);
-            var bottomCapCount = vertices.Count(v => Vector3.Distance(v.Normal, -Vector3.UnitY) < 1e-4f);
             if (capped)
             {
-                Assert.Equal(ringStride, topCapCount);
-                Assert.Equal(ringStride, bottomCapCount);
-                Assert.All(vertices.Skip(2 * ringStride).Take(ringStride), v => Assert.Equal(1f, v.Position.Y, 5));
-                Assert.All(vertices.Skip(3 * ringStride).Take(ringStride), v => Assert.Equal(-1f, v.Position.Y, 5));
-            }
-            else
-            {
-                Assert.Equal(0, topCapCount);
-                Assert.Equal(0, bottomCapCount);
+                var capSurface = LegacyGraphics.GetSurface(mesh, 2);
+                Assert.Equal(2 * segments, LegacyGraphics.CountVertices(capSurface));
+                Assert.Equal(2 * (segments - 2), LegacyGraphics.CountTriangles(capSurface));
+                var (capVertices, capIndices) = ReadSurfaceGeometry(capSurface);
+                AssertOutwardGeometry(capVertices, capIndices);
+                Assert.Equal(segments, capVertices.Count(v => Vector3.Distance(v.Normal, Vector3.UnitY) < 1e-4f));
+                Assert.Equal(segments, capVertices.Count(v => Vector3.Distance(v.Normal, -Vector3.UnitY) < 1e-4f));
+                for (var k = 0; k < segments; k++)
+                {
+                    Assert.Equal(1f, capVertices[k * 2].Position.Y, 5);
+                    Assert.Equal(-1f, capVertices[k * 2 + 1].Position.Y, 5);
+                }
             }
         });
     }
@@ -153,18 +154,18 @@ public sealed class LegacyGraphicsPrimitivesTests
     [InlineData(8, -1)]
     [InlineData(3, 0)]
     [InlineData(8, 0)]
-    public void Cone_supports_optional_base_cap_slant_normals_uv_seam_and_outward_winding(int segments, int solid)
+    public void Cone_supports_optional_base_cap_blitz3d_normals_uv_seam_and_outward_winding(int segments, int solid)
     {
         WithCleanState(() =>
         {
             var mesh = LegacyGraphics.CreateCone(segments, solid);
             Assert.True(mesh > 0);
-            Assert.Equal(1, LegacyGraphics.CountSurfaces(mesh));
-
-            var surface = LegacyGraphics.GetSurface(mesh, 1);
             var capped = solid != 0;
-            Assert.Equal(capped ? 3 * segments + 2 : 2 * segments + 1, LegacyGraphics.CountVertices(surface));
-            Assert.Equal(capped ? 2 * segments : segments, LegacyGraphics.CountTriangles(surface));
+            Assert.Equal(capped ? 2 : 1, LegacyGraphics.CountSurfaces(mesh));
+
+            var sideSurface = LegacyGraphics.GetSurface(mesh, 1);
+            Assert.Equal(2 * segments + 1, LegacyGraphics.CountVertices(sideSurface));
+            Assert.Equal(segments, LegacyGraphics.CountTriangles(sideSurface));
             Assert.Equal(2f, LegacyGraphics.MeshHeight(mesh), 4);
             if (segments % 4 == 0)
             {
@@ -172,37 +173,48 @@ public sealed class LegacyGraphicsPrimitivesTests
                 Assert.Equal(2f, LegacyGraphics.MeshDepth(mesh), 4);
             }
 
-            var (vertices, indices) = ReadSurfaceGeometry(surface);
-            AssertOutwardGeometry(vertices, indices);
+            var (sideVertices, sideIndices) = ReadSurfaceGeometry(sideSurface);
+            AssertOutwardGeometry(sideVertices, sideIndices);
 
-            var expectedSlantY = 1f / MathF.Sqrt(5f);
+            // Blitz3D V1.118 sets apex normals to (0, 1, 0) and base rim normals to pure radial (x, 0, z).
             for (var i = 0; i < segments; i++)
             {
-                Assert.Equal(Vector3.UnitY, vertices[i].Position);
-                Assert.Equal(expectedSlantY, vertices[i].Normal.Y, 4);
-                Assert.Equal((i + 0.5f) / segments, vertices[i].TexCoord.X, 5);
-                Assert.Equal(0f, vertices[i].TexCoord.Y, 5);
+                Assert.Equal(Vector3.UnitY, sideVertices[i].Position);
+                Assert.Equal(Vector3.UnitY, sideVertices[i].Normal);
+                Assert.Equal((i + 0.5f) / segments, sideVertices[i].TexCoord.X, 5);
+                Assert.Equal(0f, sideVertices[i].TexCoord.Y, 5);
             }
 
             var baseStart = segments;
-            AssertUvSeamPair(vertices[baseStart], vertices[baseStart + segments]);
+            AssertUvSeamPair(sideVertices[baseStart], sideVertices[baseStart + segments]);
             for (var i = baseStart; i <= baseStart + segments; i++)
             {
-                Assert.Equal(-1f, vertices[i].Position.Y, 5);
-                Assert.Equal(1f, new Vector2(vertices[i].Position.X, vertices[i].Position.Z).Length(), 4);
-                Assert.Equal(expectedSlantY, vertices[i].Normal.Y, 4);
-                Assert.Equal(1f, vertices[i].TexCoord.Y, 5);
+                Assert.Equal(-1f, sideVertices[i].Position.Y, 5);
+                Assert.Equal(1f, new Vector2(sideVertices[i].Position.X, sideVertices[i].Position.Z).Length(), 4);
+                Assert.Equal(0f, sideVertices[i].Normal.Y, 5);
+                Assert.Equal(1f, sideVertices[i].TexCoord.Y, 5);
             }
 
-            var bottomCapCount = vertices.Count(v => Vector3.Distance(v.Normal, -Vector3.UnitY) < 1e-4f);
             if (capped)
             {
-                Assert.Equal(segments + 1, bottomCapCount);
-                Assert.All(vertices.Skip(2 * segments + 1), v => Assert.Equal(-1f, v.Position.Y, 5));
-            }
-            else
-            {
-                Assert.Equal(0, bottomCapCount);
+                var capSurface = LegacyGraphics.GetSurface(mesh, 2);
+                Assert.Equal(segments, LegacyGraphics.CountVertices(capSurface));
+                Assert.Equal(segments - 2, LegacyGraphics.CountTriangles(capSurface));
+                var (capVertices, capIndices) = ReadSurfaceGeometry(capSurface);
+                // Blitz3D V1.118 preserves the base rim's radial normals (x, 0, z) on the cone bottom cap.
+                Assert.All(capVertices, v =>
+                {
+                    Assert.Equal(-1f, v.Position.Y, 5);
+                    Assert.Equal(0f, v.Normal.Y, 5);
+                });
+                for (var i = 0; i < capIndices.Length; i += 3)
+                {
+                    var a = capVertices[capIndices[i]].Position;
+                    var b = capVertices[capIndices[i + 1]].Position;
+                    var c = capVertices[capIndices[i + 2]].Position;
+                    var faceNormal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+                    Assert.True(Vector3.Dot(faceNormal, -Vector3.UnitY) > 0.99f);
+                }
             }
         });
     }

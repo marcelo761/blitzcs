@@ -16,18 +16,20 @@ public static partial class LegacyGraphics
         return CreatePrimitiveMesh(parent, BuildSphereGeometry(segments));
     }
 
-    /// <summary>Creates a unit-radius, height-2 cylinder mesh with optional flat top and bottom caps.</summary>
+    /// <summary>Creates a unit-radius, height-2 cylinder mesh with optional flat top and bottom caps (matching Blitz3D V1.118).</summary>
     public static int CreateCylinder(int segments = 8, int solid = 1, int parent = 0)
     {
         ValidateRadialSegments(segments);
-        return CreatePrimitiveMesh(parent, BuildCylinderGeometry(segments, solid != 0));
+        if (solid == 0) return CreatePrimitiveMesh(parent, BuildCylinderGeometry(segments, solid: false));
+        return CreateMultiSurfacePrimitiveMesh(parent, BuildCylinderSidesGeometry(segments), BuildCylinderCapsGeometry(segments));
     }
 
-    /// <summary>Creates a unit-radius, height-2 cone mesh with an apex at +Y and an optional flat base cap.</summary>
+    /// <summary>Creates a unit-radius, height-2 cone mesh with an apex at +Y and an optional flat base cap (matching Blitz3D V1.118).</summary>
     public static int CreateCone(int segments = 8, int solid = 1, int parent = 0)
     {
         ValidateRadialSegments(segments);
-        return CreatePrimitiveMesh(parent, BuildConeGeometry(segments, solid != 0));
+        if (solid == 0) return CreatePrimitiveMesh(parent, BuildConeGeometry(segments, solid: false));
+        return CreateMultiSurfacePrimitiveMesh(parent, BuildConeSidesGeometry(segments), BuildConeCapGeometry(segments));
     }
 
     internal static (D3D11Vertex[] Vertices, uint[] Indices) BuildSphereGeometry(int segments = 8)
@@ -51,20 +53,20 @@ public static partial class LegacyGraphics
         }
 
         var ringsStart = vertexOffset;
-        var azimuthStep = 2.0 * Math.PI / horizontalSegments;
-        var polarStep = Math.PI / verticalSegments;
+        var azimuthStep = 2f * MathF.PI / horizontalSegments;
+        var polarStep = MathF.PI / verticalSegments;
 
         for (var lat = 1; lat < verticalSegments; lat++)
         {
             var phi = lat * polarStep;
-            var y = (float)Math.Cos(phi);
-            var ringRadius = Math.Sin(phi);
+            var y = MathF.Cos(phi);
+            var ringRadius = MathF.Sin(phi);
             var v = (float)lat / verticalSegments;
 
             for (var j = 0; j <= horizontalSegments; j++)
             {
-                var (unitX, unitZ) = CircleDirection(j, horizontalSegments, azimuthStep);
-                var position = new Vector3((float)(unitX * ringRadius), y, (float)(unitZ * ringRadius));
+                var (unitX, unitZ) = CircleDirectionF(j, horizontalSegments, azimuthStep);
+                var position = new Vector3(unitX * ringRadius, y, unitZ * ringRadius);
                 var normal = Vector3.Normalize(position);
                 var uv = new Vector2((float)j / horizontalSegments, v);
                 vertices[vertexOffset++] = new D3D11Vertex(position, Vector4.One, normal, uv, uv);
@@ -107,49 +109,118 @@ public static partial class LegacyGraphics
         return (vertices, indices);
     }
 
+    internal static (D3D11Vertex[] Vertices, uint[] Indices) BuildCylinderSidesGeometry(int segments)
+    {
+        var vertices = new D3D11Vertex[2 * (segments + 1)];
+        var indices = new uint[6 * segments];
+        var vertexOffset = 0;
+        var indexOffset = 0;
+        var azimuthStep = 2f * MathF.PI / segments;
+
+        for (var k = 0; k <= segments; k++)
+        {
+            var (x, z) = CircleDirectionF(k, segments, azimuthStep);
+            var normal = new Vector3(x, 0f, z);
+            var u = (float)k / segments;
+            vertices[vertexOffset++] = new D3D11Vertex(new Vector3(x, 1f, z), Vector4.One, normal, new Vector2(u, 0f), new Vector2(u, 0f));
+            vertices[vertexOffset++] = new D3D11Vertex(new Vector3(x, -1f, z), Vector4.One, normal, new Vector2(u, 1f), new Vector2(u, 1f));
+        }
+
+        for (var k = 0; k < segments; k++)
+        {
+            var a = k * 2;
+            AddTriangleIndices(indices, ref indexOffset, a, a + 2, a + 3);
+            AddTriangleIndices(indices, ref indexOffset, a, a + 3, a + 1);
+        }
+
+        return (vertices, indices);
+    }
+
+    internal static (D3D11Vertex[] Vertices, uint[] Indices) BuildCylinderCapsGeometry(int segments)
+    {
+        var vertices = new D3D11Vertex[2 * segments];
+        var indices = new uint[6 * (segments - 2)];
+        var vertexOffset = 0;
+        var indexOffset = 0;
+        var azimuthStep = 2f * MathF.PI / segments;
+
+        for (var k = 0; k < segments; k++)
+        {
+            var (x, z) = CircleDirectionF(k, segments, azimuthStep);
+            var uv = new Vector2(0.5f + 0.5f * x, 0.5f + 0.5f * z);
+            vertices[vertexOffset++] = new D3D11Vertex(new Vector3(x, 1f, z), Vector4.One, Vector3.UnitY, uv, uv);
+            vertices[vertexOffset++] = new D3D11Vertex(new Vector3(x, -1f, z), Vector4.One, -Vector3.UnitY, uv, uv);
+        }
+
+        for (var k = 0; k < segments - 2; k++)
+        {
+            AddTriangleIndices(indices, ref indexOffset, 0, k * 2 + 4, k * 2 + 2);
+            AddTriangleIndices(indices, ref indexOffset, 1, k * 2 + 3, k * 2 + 5);
+        }
+
+        return (vertices, indices);
+    }
+
     internal static (D3D11Vertex[] Vertices, uint[] Indices) BuildCylinderGeometry(int segments = 8, bool solid = true)
     {
         ValidateRadialSegments(segments);
+        var sides = BuildCylinderSidesGeometry(segments);
+        if (!solid) return sides;
+        return MergeGeometry(sides, BuildCylinderCapsGeometry(segments));
+    }
 
-        var ringStride = segments + 1;
-        var vertices = new D3D11Vertex[solid ? 4 * ringStride : 2 * ringStride];
-        var indices = new uint[solid ? 12 * segments : 6 * segments];
+    internal static (D3D11Vertex[] Vertices, uint[] Indices) BuildConeSidesGeometry(int segments)
+    {
+        var vertices = new D3D11Vertex[2 * segments + 1];
+        var indices = new uint[3 * segments];
         var vertexOffset = 0;
         var indexOffset = 0;
-        var azimuthStep = 2.0 * Math.PI / segments;
+        var azimuthStep = 2f * MathF.PI / segments;
 
-        var topRingStart = vertexOffset;
-        for (var j = 0; j <= segments; j++)
+        // Blitz3D V1.118 sets apex normals to (0, 1, 0) and base rim normals to pure radial (x, 0, z).
+        for (var k = 0; k < segments; k++)
         {
-            var (x, z) = CircleDirection(j, segments, azimuthStep);
-            var normal = new Vector3((float)x, 0f, (float)z);
-            var uv = new Vector2((float)j / segments, 0f);
-            vertices[vertexOffset++] = new D3D11Vertex(new Vector3(normal.X, 1f, normal.Z), Vector4.One, normal, uv, uv);
+            var uv = new Vector2((k + 0.5f) / segments, 0f);
+            vertices[vertexOffset++] = new D3D11Vertex(Vector3.UnitY, Vector4.One, Vector3.UnitY, uv, uv);
         }
 
-        var bottomRingStart = vertexOffset;
-        for (var j = 0; j <= segments; j++)
+        var baseRingStart = vertexOffset;
+        for (var k = 0; k <= segments; k++)
         {
-            var (x, z) = CircleDirection(j, segments, azimuthStep);
-            var normal = new Vector3((float)x, 0f, (float)z);
-            var uv = new Vector2((float)j / segments, 1f);
-            vertices[vertexOffset++] = new D3D11Vertex(new Vector3(normal.X, -1f, normal.Z), Vector4.One, normal, uv, uv);
+            var (x, z) = CircleDirectionF(k, segments, azimuthStep);
+            var normal = new Vector3(x, 0f, z);
+            var uv = new Vector2((float)k / segments, 1f);
+            vertices[vertexOffset++] = new D3D11Vertex(new Vector3(x, -1f, z), Vector4.One, normal, uv, uv);
         }
 
-        for (var j = 0; j < segments; j++)
+        for (var k = 0; k < segments; k++)
         {
-            var topLeft = topRingStart + j;
-            var topRight = topLeft + 1;
-            var bottomLeft = bottomRingStart + j;
-            var bottomRight = bottomLeft + 1;
-            AddTriangleIndices(indices, ref indexOffset, topLeft, topRight, bottomRight);
-            AddTriangleIndices(indices, ref indexOffset, topLeft, bottomRight, bottomLeft);
+            AddTriangleIndices(indices, ref indexOffset, k, baseRingStart + k + 1, baseRingStart + k);
         }
 
-        if (solid)
+        return (vertices, indices);
+    }
+
+    internal static (D3D11Vertex[] Vertices, uint[] Indices) BuildConeCapGeometry(int segments)
+    {
+        var vertices = new D3D11Vertex[segments];
+        var indices = new uint[3 * (segments - 2)];
+        var vertexOffset = 0;
+        var indexOffset = 0;
+        var azimuthStep = 2f * MathF.PI / segments;
+
+        // Blitz3D V1.118 preserves the rim vertices' radial normals (x, 0, z) on the cone bottom cap surface.
+        for (var k = 0; k < segments; k++)
         {
-            AddCap(vertices, ref vertexOffset, indices, ref indexOffset, segments, azimuthStep, top: true);
-            AddCap(vertices, ref vertexOffset, indices, ref indexOffset, segments, azimuthStep, top: false);
+            var (x, z) = CircleDirectionF(k, segments, azimuthStep);
+            var normal = new Vector3(x, 0f, z);
+            var uv = new Vector2(0.5f + 0.5f * x, 0.5f + 0.5f * z);
+            vertices[vertexOffset++] = new D3D11Vertex(new Vector3(x, -1f, z), Vector4.One, normal, uv, uv);
+        }
+
+        for (var k = 0; k < segments - 2; k++)
+        {
+            AddTriangleIndices(indices, ref indexOffset, 0, k + 1, k + 2);
         }
 
         return (vertices, indices);
@@ -158,62 +229,41 @@ public static partial class LegacyGraphics
     internal static (D3D11Vertex[] Vertices, uint[] Indices) BuildConeGeometry(int segments = 8, bool solid = true)
     {
         ValidateRadialSegments(segments);
+        var sides = BuildConeSidesGeometry(segments);
+        if (!solid) return sides;
+        return MergeGeometry(sides, BuildConeCapGeometry(segments));
+    }
 
-        var ringStride = segments + 1;
-        var vertices = new D3D11Vertex[segments + ringStride + (solid ? ringStride : 0)];
-        var indices = new uint[solid ? 6 * segments : 3 * segments];
-        var vertexOffset = 0;
-        var indexOffset = 0;
-        var azimuthStep = 2.0 * Math.PI / segments;
-
-        var invSlantLength = 1f / MathF.Sqrt(5f);
-        var normalY = invSlantLength;
-        var normalRadial = 2f * invSlantLength;
-
-        for (var j = 0; j < segments; j++)
-        {
-            var midAngle = (j + 0.5) * azimuthStep;
-            var midX = (float)(-Math.Sin(midAngle));
-            var midZ = (float)Math.Cos(midAngle);
-            var normal = Vector3.Normalize(new Vector3(midX * normalRadial, normalY, midZ * normalRadial));
-            var uv = new Vector2((j + 0.5f) / segments, 0f);
-            vertices[vertexOffset++] = new D3D11Vertex(Vector3.UnitY, Vector4.One, normal, uv, uv);
-        }
-
-        var baseRingStart = vertexOffset;
-        for (var j = 0; j <= segments; j++)
-        {
-            var (x, z) = CircleDirection(j, segments, azimuthStep);
-            var fx = (float)x;
-            var fz = (float)z;
-            var normal = Vector3.Normalize(new Vector3(fx * normalRadial, normalY, fz * normalRadial));
-            var uv = new Vector2((float)j / segments, 1f);
-            vertices[vertexOffset++] = new D3D11Vertex(new Vector3(fx, -1f, fz), Vector4.One, normal, uv, uv);
-        }
-
-        for (var j = 0; j < segments; j++)
-        {
-            AddTriangleIndices(indices, ref indexOffset, j, baseRingStart + j + 1, baseRingStart + j);
-        }
-
-        if (solid)
-        {
-            AddCap(vertices, ref vertexOffset, indices, ref indexOffset, segments, azimuthStep, top: false);
-        }
-
+    private static (D3D11Vertex[] Vertices, uint[] Indices) MergeGeometry(
+        (D3D11Vertex[] Vertices, uint[] Indices) a,
+        (D3D11Vertex[] Vertices, uint[] Indices) b)
+    {
+        var vertices = new D3D11Vertex[a.Vertices.Length + b.Vertices.Length];
+        a.Vertices.CopyTo(vertices, 0);
+        b.Vertices.CopyTo(vertices, a.Vertices.Length);
+        var indices = new uint[a.Indices.Length + b.Indices.Length];
+        a.Indices.CopyTo(indices, 0);
+        var offset = (uint)a.Vertices.Length;
+        for (var i = 0; i < b.Indices.Length; i++) indices[a.Indices.Length + i] = b.Indices[i] + offset;
         return (vertices, indices);
     }
 
-    private static int CreatePrimitiveMesh(int parent, (D3D11Vertex[] Vertices, uint[] Indices) geometry)
+    private static int CreatePrimitiveMesh(int parent, (D3D11Vertex[] Vertices, uint[] Indices) geometry) =>
+        CreateMultiSurfacePrimitiveMesh(parent, geometry);
+
+    private static int CreateMultiSurfacePrimitiveMesh(int parent, params (D3D11Vertex[] Vertices, uint[] Indices)[] parts)
     {
         CheckThreadIfStarted();
         var mesh = CreateMesh(parent);
         try
         {
-            var surface = GetSurface(CreateSurface(mesh));
-            surface.Vertices.AddRange(geometry.Vertices);
-            surface.Indices.AddRange(geometry.Indices);
-            surface.Dirty = true;
+            foreach (var geometry in parts)
+            {
+                var surface = GetSurface(CreateSurface(mesh));
+                surface.Vertices.AddRange(geometry.Vertices);
+                surface.Indices.AddRange(geometry.Indices);
+                surface.Dirty = true;
+            }
             return mesh;
         }
         catch
@@ -223,44 +273,11 @@ public static partial class LegacyGraphics
         }
     }
 
-    private static void AddCap(
-        D3D11Vertex[] vertices,
-        ref int vertexOffset,
-        uint[] indices,
-        ref int indexOffset,
-        int segments,
-        double azimuthStep,
-        bool top)
+    private static (float X, float Z) CircleDirectionF(int stepIndex, int totalSteps, float stepRadians)
     {
-        var y = top ? 1f : -1f;
-        var normal = top ? Vector3.UnitY : -Vector3.UnitY;
-        var centerUv = new Vector2(0.5f, 0.5f);
-        var centerIndex = vertexOffset;
-        vertices[vertexOffset++] = new D3D11Vertex(new Vector3(0f, y, 0f), Vector4.One, normal, centerUv, centerUv);
-
-        var rimStart = vertexOffset;
-        for (var k = 0; k < segments; k++)
-        {
-            var (x, z) = CircleDirection(k, segments, azimuthStep);
-            var fx = (float)x;
-            var fz = (float)z;
-            var uv = new Vector2(0.5f + 0.5f * fx, top ? 0.5f - 0.5f * fz : 0.5f + 0.5f * fz);
-            vertices[vertexOffset++] = new D3D11Vertex(new Vector3(fx, y, fz), Vector4.One, normal, uv, uv);
-        }
-
-        for (var k = 0; k < segments; k++)
-        {
-            var next = (k + 1) % segments;
-            if (top) AddTriangleIndices(indices, ref indexOffset, centerIndex, rimStart + next, rimStart + k);
-            else AddTriangleIndices(indices, ref indexOffset, centerIndex, rimStart + k, rimStart + next);
-        }
-    }
-
-    private static (double X, double Z) CircleDirection(int stepIndex, int totalSteps, double stepRadians)
-    {
-        if (stepIndex == 0 || stepIndex == totalSteps) return (0.0, 1.0);
+        if (stepIndex == 0 || stepIndex == totalSteps) return (0f, 1f);
         var angle = stepIndex * stepRadians;
-        return (-Math.Sin(angle), Math.Cos(angle));
+        return (-MathF.Sin(angle), MathF.Cos(angle));
     }
 
     private static void AddTriangleIndices(uint[] indices, ref int indexOffset, int a, int b, int c)
