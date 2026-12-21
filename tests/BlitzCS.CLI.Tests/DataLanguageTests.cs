@@ -41,6 +41,46 @@ public sealed class DataLanguageTests
     }
 
     [Fact]
+    public async Task DottedRestoreTargetsDataFromInsideAFunction()
+    {
+        var result = await BuildAndRun("""
+            Data 1
+            .marker
+            Data 42
+            Function ReadMarked%()
+                Restore .marker
+                Read value%
+                Return value
+            End Function
+            Print ReadMarked()
+            """);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(Lines("42"), result.Stdout);
+        Assert.Empty(result.Stderr);
+    }
+
+    [Fact]
+    public async Task AFieldCanShareTheNameOfItsType()
+    {
+        var result = await BuildAndRun("""
+            Type Record
+                Field record%, field_record%
+            End Type
+            item.Record=New Record
+            Data 42
+            Read item\record
+            item\field_record=19
+            Print item\record
+            Print item\field_record
+            """);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(Lines("42", "19"), result.Stdout);
+        Assert.Empty(result.Stderr);
+    }
+
+    [Fact]
     public async Task ReadWritesArrayElementsAndPrimitiveObjectFields()
     {
         var result = await BuildAndRun("""

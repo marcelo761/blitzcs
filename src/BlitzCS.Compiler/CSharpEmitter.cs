@@ -45,9 +45,9 @@ internal sealed class CSharpEmitter(bool hosted)
                 output.AppendLine($"internal static global::System.Collections.Generic.IEnumerable<@{type.Name}> Each() {{ for (var value = {list}.First(); value is not null; value = {list}.Following(value)) yield return value; }}");
                 output.AppendLine($"internal static int Handle(@{type.Name} value) => global::__BlitzHandles.ToHandle(value, \"C#\");");
                 output.AppendLine($"internal static @{type.Name} Object(int handle) => global::__BlitzHandles.FromHandle<@{type.Name}>(handle);");
-                foreach (var field in type.Fields) output.AppendLine($"internal {Primitive.CSharp(field.Value)} @{field.Key} = {Primitive.Default(field.Value)};");
+                foreach (var field in type.Fields) output.AppendLine($"internal {Primitive.CSharp(field.Value)} @{FieldName(type.Name, field.Key)} = {Primitive.Default(field.Value)};");
                 output.AppendLine("internal override void ClearFields() {");
-                foreach (var field in type.Fields) output.AppendLine($"@{field.Key} = {(field.Value.IsVector ? "null" : Primitive.Default(field.Value))};");
+                foreach (var field in type.Fields) output.AppendLine($"@{FieldName(type.Name, field.Key)} = {(field.Value.IsVector ? "null" : Primitive.Default(field.Value))};");
                 output.AppendLine("}");
                 if (type.Fields.Count > 0 && type.Fields.Values.All(f => !f.IsVector && (f == ValueType.Integer || f == ValueType.Float)))
                 {
@@ -58,9 +58,9 @@ internal sealed class CSharpEmitter(bool hosted)
                     {
                         var offset = idx * 4;
                         if (field.Value == ValueType.Float)
-                            output.AppendLine($"    System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(new System.Span<byte>(__b, {offset}, 4), @{field.Key});");
+                            output.AppendLine($"    System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(new System.Span<byte>(__b, {offset}, 4), @{FieldName(type.Name, field.Key)});");
                         else
-                            output.AppendLine($"    System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(new System.Span<byte>(__b, {offset}, 4), @{field.Key});");
+                            output.AppendLine($"    System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(new System.Span<byte>(__b, {offset}, 4), @{FieldName(type.Name, field.Key)});");
                         idx++;
                     }
                     output.AppendLine("    return __b;");
@@ -72,9 +72,9 @@ internal sealed class CSharpEmitter(bool hosted)
                     {
                         var offset = idx * 4;
                         if (field.Value == ValueType.Float)
-                            output.AppendLine($"    @{field.Key} = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(new System.ReadOnlySpan<byte>(__b, {offset}, 4));");
+                            output.AppendLine($"    @{FieldName(type.Name, field.Key)} = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(new System.ReadOnlySpan<byte>(__b, {offset}, 4));");
                         else
-                            output.AppendLine($"    @{field.Key} = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(new System.ReadOnlySpan<byte>(__b, {offset}, 4));");
+                            output.AppendLine($"    @{FieldName(type.Name, field.Key)} = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(new System.ReadOnlySpan<byte>(__b, {offset}, 4));");
                         idx++;
                     }
                     output.AppendLine("}");
@@ -622,7 +622,10 @@ internal sealed class CSharpEmitter(bool hosted)
     };
 
     private static string ObjectList(ValueType type) => $"global::__BlitzObjects.@{type.Name}";
-    private string EmitField(IrField field) => $"global::__BlitzObject.Require({EmitExpression(field.Owner)}, {Quote(field.Location)}).@{field.Name}";
+    // C# forbids a member matching the enclosing type's name. BASIC names start with a letter.
+    private static string FieldName(string type, string field) => field == type ? "__field_" + field : field;
+
+    private string EmitField(IrField field) => $"global::__BlitzObject.Require({EmitExpression(field.Owner)}, {Quote(field.Location)}).@{FieldName(field.Owner.Type.Name, field.Name)}";
     private string EmitObject(IrObjectOperation operation) => operation.Operation switch
     {
         // A typed null keeps a C# overload choice made by the bridge.
