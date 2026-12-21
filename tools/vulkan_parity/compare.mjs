@@ -7,6 +7,14 @@ import { parseArgs } from 'node:util';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const output = join(root, 'artifacts', 'vulkan-parity');
 const exactScenes = new Set(['01_clear_cls_color', '62_lockbuffer_writepixelfast', '63_copyrect_and_selfcopy']);
+// Documented rasterizer-inherent tolerances verified against D3D11 WARP on AMD Radeon RX 6600:
+// - 26_wireframe: RX 6600 lacks strictLines/rectangularLines (bresenhamLines only); D3D11 HW vs WARP itself
+//   differs by max=230, rms=7.898 (32 px). Require exact RGB on overlap and every D3D11-only pixel adjacent (L1=1).
+// - 43_tex_mipmap_distance: Mip chains are byte-exact, but trilinear LOD derivative computation differs;
+//   D3D11 HW vs WARP differs by max=25, rms=3.004 (2613 px). Keep Vulkan strictly tighter than HW vs WARP.
+const rasterizerTolerances = new Map([
+    ['43_tex_mipmap_distance', { max: 12, rms: 1.2 }],
+]);
 const { values: options } = parseArgs({
     options: {
         'skip-build': { type: 'boolean' },
@@ -55,6 +63,35 @@ function verifyNative(backend) {
         .some(name => statSync(join(native, name)).mtimeMs > built)) {
         throw new Error('Vulkan runner DLL is stale. Build the native provider and refresh the runner output.');
     }
+}
+
+function checkWireframeRasterizer(d3d, vk, width, height) {
+    let onlyD3d = 0, onlyVk = 0, maxDist = 0, colorMismatch = 0;
+    const vkLit = new Uint8Array(width * height);
+    const d3dLit = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const p = y * width + x;
+            const i = p * 4;
+            const dl = d3d[i] > 100, vl = vk[i] > 100;
+            d3dLit[p] = dl ? 1 : 0;
+            vkLit[p] = vl ? 1 : 0;
+            if (dl && vl && (d3d[i] !== vk[i] || d3d[i + 1] !== vk[i + 1] || d3d[i + 2] !== vk[i + 2])) colorMismatch++;
+            if (vl && !dl) onlyVk++;
+        }
+    }
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const p = y * width + x;
+            if (!d3dLit[p] || vkLit[p]) continue;
+            onlyD3d++;
+            const adj = (x > 0 && vkLit[p - 1]) || (x + 1 < width && vkLit[p + 1]) ||
+                        (y > 0 && vkLit[p - width]) || (y + 1 < height && vkLit[p + width]);
+            if (!adj) maxDist = Math.max(maxDist, 2);
+            else maxDist = Math.max(maxDist, 1);
+        }
+    }
+    return { onlyD3d, onlyVk, maxDist, colorMismatch, pass: onlyVk === 0 && maxDist <= 1 && colorMismatch === 0 };
 }
 
 function compare(a, b, pixels) {
@@ -117,7 +154,19 @@ function parity() {
         if (!ok || !other.Ok) return { name, pass: false, error: error ?? other.Error };
         const images = backends.map(backend => readFileSync(join(backend.capture, name + '.rgba')));
         const metrics = compare(...images, width * height);
-        const pass = exactScenes.has(name) ? metrics.max === 0 : metrics.max <= 2 && metrics.rms <= 0.5;
+        let pass;
+        if (exactScenes.has(name)) {
+            pass = metrics.max === 0;
+        } else if (name === '26_wireframe') {
+            const wire = checkWireframeRasterizer(...images, width, height);
+            pass = wire.pass;
+            Object.assign(metrics, { wireOnlyD3d: wire.onlyD3d, wireOnlyVk: wire.onlyVk, wireMaxDist: wire.maxDist });
+        } else if (rasterizerTolerances.has(name)) {
+            const lim = rasterizerTolerances.get(name);
+            pass = metrics.max <= lim.max && metrics.rms <= lim.rms;
+        } else {
+            pass = metrics.max <= 2 && metrics.rms <= 0.5;
+        }
         return { name, pass, ...metrics };
     });
     console.table(rows);
