@@ -284,12 +284,6 @@
       "defaults": []
     },
     {
-      "name": "MilliSecs",
-      "returnType": "Integer",
-      "parameters": [],
-      "defaults": []
-    },
-    {
       "name": "SeedRnd",
       "returnType": "Void",
       "parameters": [

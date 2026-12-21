@@ -138,5 +138,17 @@ public sealed class ExternalApiProfileTests : IDisposable
         Assert.Contains("contract",result.Error,StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void AudioScpCatalogLoadsWithoutDuplicateExternalNames()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "BlitzCS.slnx")))
+            root = root.Parent;
+        Assert.NotNull(root);
+        var catalog = Path.Combine(root.FullName, "samples", "Audio", "scp.json");
+        var result = Run("check-semantics", Write("main.bb", "DebugLog \"ok\"\nEnd"), "--externals", catalog);
+        Assert.True(result.Code == 0, result.Error);
+    }
+
     public void Dispose()=>Directory.Delete(directory,true);
 }
