@@ -171,6 +171,82 @@ class HarnessTests(unittest.TestCase):
             self.assertEqual([sys.executable, "tools/adapter.py", str(source.resolve())],
                              runner.call_args_list[2].args[0])
 
+    def test_runtime_error_marker_with_exit_zero_matches_original_runtime_error(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "oob.bb"
+            source.write_text("Dim a(1)\nPrint a(2)\n", encoding="utf-8")
+            manifest = root / "fixtures.json"
+            manifest.write_text(json.dumps({"fixtures": [{
+                "name": "oob", "source": "oob.bb", "expected_phase": "runtime_error",
+                "expected_stdout": "",
+            }]}), encoding="utf-8")
+            runner = Mock(side_effect=[
+                Mock(returncode=0, stdout="", stderr=""),
+                Mock(returncode=0, stdout=b"", stderr=b"Error!: Array index out of bounds\n"),
+                Mock(returncode=0, stdout=json.dumps({
+                    "phase": "runtime_error", "stdout": "", "exit_code": 0,
+                }), stderr=""),
+            ])
+            report = run_harness("dotnet", "cli.dll", manifest, root / "report.json",
+                                 original_runner="adapter", timeout=1, runner=runner)
+            self.assertEqual("pass", report["fixtures"][0]["local_status"])
+            self.assertEqual("runtime_error", report["fixtures"][0]["actual"]["phase"])
+            self.assertEqual(0, report["fixtures"][0]["actual"]["exit_code"])
+            self.assertEqual("match", report["fixtures"][0]["comparison_status"])
+            self.assertEqual("0", runner.call_args_list[1].kwargs["env"]["BLITZCS_ERROR_DIALOG"])
+
+    def test_cp1252_bytes_in_local_stdout_are_decoded_losslessly(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "euro.bb"
+            source.write_text("Print Chr(128)\n", encoding="utf-8")
+            manifest = root / "fixtures.json"
+            manifest.write_text(json.dumps({"fixtures": [{
+                "name": "euro", "source": "euro.bb", "expected_phase": "run",
+                "expected_stdout": "\u20ac\n",
+            }]}), encoding="utf-8")
+            runner = Mock(side_effect=[
+                Mock(returncode=0, stdout="", stderr=""),
+                Mock(returncode=0, stdout=b"\x80\r\n", stderr=b""),
+                Mock(returncode=0, stdout=json.dumps({
+                    "phase": "run", "stdout": "\u20ac\n", "exit_code": 0,
+                }), stderr=""),
+            ])
+            report = run_harness("dotnet", "cli.dll", manifest, root / "report.json",
+                                 original_runner="adapter", timeout=1, runner=runner)
+            self.assertEqual("pass", report["fixtures"][0]["local_status"])
+            self.assertEqual("match", report["fixtures"][0]["comparison_status"])
+
+    def test_blitzcs_only_manifest_skips_original_and_passes_require_original(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "sdl.bb"
+            source.write_text("Print 1\n", encoding="utf-8")
+            manifest = root / "fixtures.json"
+            manifest.write_text(json.dumps({
+                "blitzcs_only": True,
+                "blitzcs_only_reason": "no original equivalent",
+                "fixtures": [{
+                    "name": "sdl", "source": "sdl.bb", "expected_phase": "run",
+                    "expected_stdout": "1\n",
+                }],
+            }), encoding="utf-8")
+            runner = Mock(side_effect=[
+                Mock(returncode=0, stdout="", stderr=""),
+                Mock(returncode=0, stdout=b"1\n", stderr=b""),
+            ])
+            report = run_harness("dotnet", "cli.dll", manifest, root / "report.json",
+                                 original_runner="adapter", require_original=True, timeout=1, runner=runner)
+            self.assertEqual(2, runner.call_count)
+            self.assertEqual("pass", report["fixtures"][0]["local_status"])
+            self.assertEqual("skipped_blitzcs_only", report["fixtures"][0]["comparison_status"])
+            self.assertEqual("no original equivalent", report["fixtures"][0]["comparison_reason"])
+            self.assertEqual(1, report["totals"]["comparison_skipped"])
+            self.assertEqual(0, report["totals"]["comparison_pending"])
+            with patch("tools.differential.run_harness", return_value=report), patch("builtins.print"):
+                self.assertEqual(0, main(["--require-original"]))
+
 
 if __name__ == "__main__":
     unittest.main()

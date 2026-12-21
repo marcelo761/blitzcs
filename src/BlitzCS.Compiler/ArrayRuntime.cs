@@ -20,9 +20,11 @@ public sealed class __BlitzArray<T>
         long count = 1;
         for (var axis = 0; axis < bounds.Length; axis++)
         {
-            if (bounds[axis] < 0) throw Error(location, $"negative upper bound {bounds[axis]} on axis {axis + 1}.");
+            // Blitz3D computes axis length as (upperBound + 1): -1 allocates an empty axis (0 elements).
+            // Values below -1 produce negative byte counts and crash V1.118 with ACCESS_VIOLATION.
+            if (bounds[axis] < -1) throw Error(location, $"negative upper bound {bounds[axis]} on axis {axis + 1}.");
             var size = (long)bounds[axis] + 1;
-            if (size > System.Array.MaxLength || count > System.Array.MaxLength / size)
+            if (size > System.Array.MaxLength || (size > 0 && count > 0 && count > System.Array.MaxLength / size))
                 throw Error(location, "dimension product exceeds the supported array size.");
             sizes[axis] = (int)size;
             count *= size;
@@ -34,6 +36,7 @@ public sealed class __BlitzArray<T>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private System.InvalidOperationException Fail(string location, int axis, int index) =>
         data is null ? Error(location, "array has not been dimensioned.")
+        : lengths[axis] == 0 ? Error(location, $"index {index} on axis {axis + 1} is out of bounds (array is empty).")
         : Error(location, $"index {index} on axis {axis + 1} is outside 0..{lengths[axis] - 1}.");
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal ref T Element(int index, string location)
@@ -60,7 +63,9 @@ public sealed class __BlitzArray<T>
         for (var axis = 0; axis < indices.Length; axis++)
         {
             if (indices[axis] < 0 || indices[axis] >= lengths[axis])
-                throw Error(location, $"index {indices[axis]} on axis {axis + 1} is outside 0..{lengths[axis] - 1}.");
+                throw lengths[axis] == 0
+                    ? Error(location, $"index {indices[axis]} on axis {axis + 1} is out of bounds (array is empty).")
+                    : Error(location, $"index {indices[axis]} on axis {axis + 1} is outside 0..{lengths[axis] - 1}.");
             offset += indices[axis] * stride;
             stride *= lengths[axis];
         }

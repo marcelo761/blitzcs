@@ -144,9 +144,10 @@ public sealed class CliTests : IDisposable
         var failOut = failProcess.StandardOutput.ReadToEndAsync();
         var failErr = failProcess.StandardError.ReadToEndAsync();
         await failProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
-        Assert.Equal(134, failProcess.ExitCode);
+        Assert.Equal(0, failProcess.ExitCode);
         Assert.Equal("", await failOut);
         var errorText = await failErr;
+        Assert.Contains("Error!: boom", errorText);
         Assert.Contains("boom", errorText);
         Assert.Contains("failing.bb:line 2", errorText);
     }

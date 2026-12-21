@@ -109,7 +109,9 @@ public sealed class LegacyArrayTests : IDisposable
     [InlineData("Dim a(1)\nPrint a(2)")]
     [InlineData("Dim a(1)\na(-1)=42")]
     [InlineData("Dim a(1,1)\nPrint a(0,2)")]
-    [InlineData("n=-1\nDim a(n)")]
+    [InlineData("n=-2\nDim a(n)")]
+    [InlineData("Dim a(-1)\nPrint a(0)")]
+    [InlineData("Dim a(-1,2)\nPrint a(0,0)")]
     [InlineData("If 0 Then\nDim a(1)\nEndIf\nPrint a(0)")]
     public async Task InvalidDimensionsAndIndicesFailWithArrayDiagnostic(string source)
     {
@@ -120,8 +122,20 @@ public sealed class LegacyArrayTests : IDisposable
             return;
         }
         var result = await Run(assembly);
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Error!: ", result.Stderr);
         Assert.Contains("array", result.Stderr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DimWithUpperBoundMinusOneAllocatesEmptyArrayAndAllowsRedim()
+    {
+        var (code, errors, assembly) = Build("Dim a(-1)\nDim b(-1, 2)\nDim c(2, -1)\nDim a(3)\na(2)=77\nPrint a(2)");
+        Assert.True(code == 0, errors);
+        var result = await Run(assembly);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("77" + Environment.NewLine, result.Stdout);
+        Assert.Equal("", result.Stderr);
     }
 
     private (int Code, string Errors, string Assembly) Build(string source)

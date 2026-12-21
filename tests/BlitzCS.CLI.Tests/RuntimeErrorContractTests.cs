@@ -21,18 +21,19 @@ public sealed class RuntimeErrorContractTests : IDisposable
     }
 
     [Fact]
-    public async Task ArrayBoundsFailureExitsNonzeroAndReportsSourceAndPriorOutput()
+    public async Task ArrayBoundsFailureExitsZeroWithErrorDialogModeDisabledAndReportsSourceAndPriorOutput()
     {
         var result = await BuildAndRun("Dim values%(1)\nPrint \"before failure\"\nPrint values(2)", "upper-bound-error.bb");
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(0, result.ExitCode);
         Assert.Equal(Lines("before failure"), result.Stdout);
+        Assert.Contains("Error!: ", result.Stderr);
         Assert.Contains("Array 'values'", result.Stderr);
         Assert.Contains("upper-bound-error.bb", result.Stderr);
     }
 
     [Fact]
-    public async Task ExceptionFromCSharpBridgeExitsNonzeroAndReportsException()
+    public async Task ExceptionFromCSharpBridgeExitsZeroWithErrorDialogModeDisabledAndReportsException()
     {
         var source = """
             <?cs module
@@ -48,11 +49,23 @@ public sealed class RuntimeErrorContractTests : IDisposable
 
         var result = await BuildAndRun(source, "hybrid-error.bb");
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(0, result.ExitCode);
         Assert.Equal(Lines("before C#"), result.Stdout);
+        Assert.Contains("Error!: hybrid failure", result.Stderr);
         Assert.Contains("InvalidOperationException", result.Stderr);
         Assert.Contains("hybrid failure", result.Stderr);
         Assert.Contains("hybrid-error.bb", result.Stderr);
+    }
+
+    [Fact]
+    public async Task IntegerDivideByZeroReturnsNativeNtStatusAndReportsDiagnostic()
+    {
+        var result = await BuildAndRun("Function Divide%(x%, y%)\nReturn x/y\nEnd Function\nPrint Divide(1, 0)", "div-zero.bb");
+
+        Assert.Equal(unchecked((int)0xC0000094), result.ExitCode);
+        Assert.Contains("Error!: ", result.Stderr);
+        Assert.Contains("DivideByZeroException", result.Stderr);
+        Assert.Contains("div-zero.bb", result.Stderr);
     }
 
     private async Task<(int ExitCode, string Stdout, string Stderr)> BuildAndRun(string source, string name = "runtime-error.bb")

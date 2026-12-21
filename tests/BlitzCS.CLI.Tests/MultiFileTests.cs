@@ -70,7 +70,8 @@ public sealed class MultiFileTests : IDisposable
         var built = Build(Write("main.bb", "Include \"child.bb\"\n"));
         Assert.True(built.Code == 0, built.Error);
         var run = await Execute(built.Assembly);
-        Assert.NotEqual(0, run.Code);
+        Assert.Equal(0, run.Code);
+        Assert.Contains("Error!: ", run.Error);
         Assert.Contains(child + $"({line},", run.Error);
     }
 

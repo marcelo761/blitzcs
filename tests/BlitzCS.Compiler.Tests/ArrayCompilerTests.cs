@@ -185,7 +185,8 @@ public class ArrayCompilerTests
     public void InvalidArrayProgramsHaveBasicDiagnostics(string source) => Assert.Throws<BasicDiagnosticException>(() => BasicCompiler.Compile(source, "invalid-array.bb"));
 
     [Theory]
-    [InlineData("Dim a(-1)")]
+    [InlineData("Dim a(-2)")]
+    [InlineData("Dim a(-1)\nPrint a(0)")]
     [InlineData("Dim a(2147483647)")]
     [InlineData("Dim a(65535,65535)")]
     [InlineData("Dim a(1,1)\na(2,0)=1")]

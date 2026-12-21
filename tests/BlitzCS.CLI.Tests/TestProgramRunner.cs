@@ -16,6 +16,7 @@ internal static class TestProgramRunner
             RedirectStandardError = true,
             UseShellExecute = false
         };
+        start.Environment["BLITZCS_ERROR_DIALOG"] = "0";
         if (workingDirectory is not null) start.WorkingDirectory = workingDirectory;
         start.ArgumentList.Add(cliAssembly);
         start.ArgumentList.Add("run");

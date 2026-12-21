@@ -128,8 +128,9 @@ public sealed class InteropSamplesAndErrorsTests : IDisposable
         Assert.True(code == 0, errors.ToString());
 
         var run = await Execute(output);
-        Assert.NotEqual(0, run.ExitCode);
+        Assert.Equal(0, run.ExitCode);
         Assert.Equal($"before-{kind}\n", run.Stdout);
+        Assert.Contains($"Error!: {marker}", run.Stderr);
         Assert.Contains("InvalidOperationException", run.Stderr);
         Assert.Contains(marker, run.Stderr);
         Assert.Contains($"{kind}-err.bb", run.Stderr);

@@ -40,7 +40,8 @@ public sealed class GotoGosubLanguageTests
     public async Task ReturnWithoutGosubFailsWithExplicitRuntimeError()
     {
         var result = await BuildAndRun("Return\n");
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Error!: ", result.Stderr);
         Assert.Contains("Return without Gosub", result.Stderr);
     }
 

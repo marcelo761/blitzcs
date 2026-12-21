@@ -118,7 +118,40 @@ internal sealed class CSharpEmitter(bool hosted)
             output.AppendLine("    public static void Run(global::System.Threading.CancellationToken stop)\n    {");
             output.AppendLine("        Stop = stop; stop.ThrowIfCancellationRequested();");
         }
-        else output.AppendLine("    public static void Main()\n    {");
+        else
+        {
+            output.AppendLine("    private static bool __BlitzIsStandaloneEntry() =>");
+            output.AppendLine("        global::System.Object.ReferenceEquals(global::System.Reflection.Assembly.GetEntryAssembly(), typeof(BlitzProgram).Assembly)");
+            output.AppendLine("        || global::System.AppContext.GetData(\"BLITZCS_PROGRAM_DIRECTORY\") is not null;");
+            output.AppendLine("    [global::System.Runtime.InteropServices.DllImport(\"user32.dll\", CharSet = global::System.Runtime.InteropServices.CharSet.Unicode)]");
+            output.AppendLine("    private static extern int MessageBoxW(global::System.IntPtr hWnd, string lpText, string lpCaption, uint uType);");
+            output.AppendLine("    private static void __BlitzReportRuntimeError(global::System.Exception error)");
+            output.AppendLine("    {");
+            output.AppendLine("        try { global::System.Console.Out.Flush(); } catch { }");
+            output.AppendLine("        if (global::System.AppContext.GetData(\"Blitz3DCS.CloseGraphics\") is global::System.Action closeGraphics)");
+            output.AppendLine("        {");
+            output.AppendLine("            try { closeGraphics(); } catch { }");
+            output.AppendLine("        }");
+            output.AppendLine("        var exitCode = error is global::System.DivideByZeroException ? unchecked((int)0xC0000094) : 0;");
+            output.AppendLine("        global::System.Environment.ExitCode = exitCode;");
+            output.AppendLine("        var mode = global::System.Environment.GetEnvironmentVariable(\"BLITZCS_ERROR_DIALOG\");");
+            output.AppendLine("        if (mode == \"0\" || !global::System.OperatingSystem.IsWindows())");
+            output.AppendLine("        {");
+            output.AppendLine("            global::System.Console.Error.WriteLine(\"Error!: \" + error.Message);");
+            output.AppendLine("            global::System.Console.Error.WriteLine(error);");
+            output.AppendLine("            global::System.Console.Error.Flush();");
+            output.AppendLine("            return;");
+            output.AppendLine("        }");
+            output.AppendLine("        MessageBoxW(global::System.IntPtr.Zero, error.Message, \"Error!\", 0u);");
+            output.AppendLine("    }");
+            output.AppendLine("    public static void Main()\n    {");
+            output.AppendLine("        if (__BlitzIsStandaloneEntry() && global::System.Console.Out.Encoding.CodePage != 1200)");
+            output.AppendLine("        {");
+            output.AppendLine("            try { global::System.Console.OutputEncoding = global::BB.__BlitzCp1252Encoding.Instance; }");
+            output.AppendLine("            catch (global::System.IO.IOException) { }");
+            output.AppendLine("            catch (global::System.PlatformNotSupportedException) { }");
+            output.AppendLine("        }");
+        }
         if (program.Globals.Any(global => global.Type.IsVector))
             output.AppendLine("        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(global::BB).TypeHandle);");
         // Keep the generated entry point independent of optional windowing assemblies.
@@ -127,6 +160,7 @@ internal sealed class CSharpEmitter(bool hosted)
         output.AppendLine("#line default");
         output.AppendLine("        } catch (global::System.OperationCanceledException closed) when (closed.Data[\"Blitz3DCS.WindowClosed\"] is true) { }");
         if (hosted) output.AppendLine("        catch (Finished) { }");
+        else output.AppendLine("        catch (global::System.Exception error) when (__BlitzIsStandaloneEntry()) { __BlitzReportRuntimeError(error); }");
         output.AppendLine("    }\n}");
         if (nativeCallbacks.Count > 0)
         {

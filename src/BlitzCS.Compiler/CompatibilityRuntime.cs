@@ -55,6 +55,43 @@ internal static class CompatibilityRuntime
         '\u0153' => 0x9C, '\u017E' => 0x9E, '\u0178' => 0x9F,
         _ => ch
     };
+    internal sealed class __BlitzCp1252Encoding : System.Text.Encoding
+    {
+        internal static readonly __BlitzCp1252Encoding Instance = new();
+        public override int CodePage => 1252;
+        public override int GetByteCount(char[] chars, int index, int count) => count;
+        public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex)
+        {
+            for (var i = 0; i < charCount; i++)
+            {
+                var mapped = __BlitzByte(chars[charIndex + i]);
+                bytes[byteIndex + i] = mapped <= 0xFF ? (byte)mapped : (byte)'?';
+            }
+            return charCount;
+        }
+        public override int GetCharCount(byte[] bytes, int index, int count) => count;
+        public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex)
+        {
+            for (var i = 0; i < byteCount; i++)
+            {
+                var b = bytes[byteIndex + i];
+                chars[charIndex + i] = b switch
+                {
+                    0x80 => '\u20AC', 0x82 => '\u201A', 0x83 => '\u0192', 0x84 => '\u201E',
+                    0x85 => '\u2026', 0x86 => '\u2020', 0x87 => '\u2021', 0x88 => '\u02C6',
+                    0x89 => '\u2030', 0x8A => '\u0160', 0x8B => '\u2039', 0x8C => '\u0152',
+                    0x8E => '\u017D', 0x91 => '\u2018', 0x92 => '\u2019', 0x93 => '\u201C',
+                    0x94 => '\u201D', 0x95 => '\u2022', 0x96 => '\u2013', 0x97 => '\u2014',
+                    0x98 => '\u02DC', 0x99 => '\u2122', 0x9A => '\u0161', 0x9B => '\u203A',
+                    0x9C => '\u0153', 0x9E => '\u017E', 0x9F => '\u0178',
+                    _ => (char)b
+                };
+            }
+            return byteCount;
+        }
+        public override int GetMaxByteCount(int charCount) => charCount;
+        public override int GetMaxCharCount(int byteCount) => byteCount;
+    }
     internal static int __BlitzCompareString(string left, string right)
     {
         left ??= "";

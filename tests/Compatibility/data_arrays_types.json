@@ -128,7 +128,7 @@
     {
       "name": "dt-dim-neg-bound",
       "source": "fixtures/corpus/data_arrays_types/dt-dim-neg-bound.bb",
-      "expected_phase": "runtime_error",
+      "expected_phase": "run",
       "expected_stdout": ""
     },
     {

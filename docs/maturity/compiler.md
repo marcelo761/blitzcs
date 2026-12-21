@@ -98,3 +98,38 @@ Executado fora de sandbox sobre o código integrado (`2febaed`) com `BLITZ3D_HOM
   - `dotnet test tests/BlitzCS.Compiler.Tests -c Release -m:2 --nologo` → **453 passed, 0 failed, 0 skipped** (25 s).
   - `dotnet test tests/BlitzCS.CLI.Tests -c Release -m:2 --nologo` → **650 passed, 0 failed, 27 skipped** (1 m 10 s; skips pré-existentes de symlink/publish/SDK/BCSBRE).
 
+## Rodada 4 — Paridade de erros de runtime, `Dim(-1)`, CP1252 no console e `milestone20`
+
+Executado fora de sandbox com `BLITZ3D_HOME = D:\SSD_SATA\_blitz3d-original\Blitz3D-V1.118` (`blitzpath = BLITZ3D_HOME`). Observação honesta sobre a referência de fonte: o repositório C++ `blitz-research/blitz3d` não está presente em disco neste ambiente; todo o comportamento abaixo foi confirmado empiricamente executando o binário oficial **Blitz3D V1.118** em modos `-d` (debug) e release (e cruzado com `docs/blitz3d-api-inventory.md` e `tools/original_blitz3d_adapter.py`).
+
+- **Comportamento observado no Blitz3D V1.118 nativo**:
+  - Erros de runtime Blitz (`Array index out of bounds` em `-d`, `Out of data` em `-d`/release, `RuntimeError` em `-d`/release, `parameter must be positive`/`greater than 0` em `-d`/release): diálogo Win32 `#32770`, título `"Error!"`, botão único `"OK"` (`id = 2`), texto em controle `Static` (`id = 65535`), sem ícone (`MB_OK = 0`), e encerramento com **`exit_code = 0`**. Com `Graphics 320,240,0,2` ativo, o diálogo aparece sobre a janela e o processo termina com `0`.
+  - Divisão/módulo inteiro por zero: encerramento por SEH nativo com NTSTATUS **`0xC0000094`** (`3221225620`, `STATUS_INTEGER_DIVIDE_BY_ZERO`).
+  - `Dim` com limite `-1`: `Dim a(-1)`, `Dim a(-1, 3)`, `Dim a(2, -1)`, `Dim a(-1, -1)` e redimensionamento `Dim a(-1)` → `Dim a(3)` executam com **`exit_code = 0`** (comprimento `bound + 1 = 0`). Acessar `a(0)` dispara `Error!` `"Array index out of bounds"` (`exit_code = 0`). Já `Dim a(-2)` falha com `0xC0000005` (`ACCESS_VIOLATION`) em release e trava em `-d`.
+- **Mudanças implementadas**:
+  - **Handler de erro de runtime no ponto de entrada gerado** (`src/BlitzCS.Compiler/CSharpEmitter.cs`, `src/Blitz3DCS.Engine.Windows/LegacyGraphics.cs`, `src/BlitzCS.CLI/InMemoryProgramRunner.cs`, `docs/runtime-errors.md`):
+    - `BlitzProgram.Main()` (apenas em execução standalone via `__BlitzIsStandaloneEntry()`, mantendo reflexão em host/xUnit e `CompileHosted` propagando exceções) faz flush de `Console.Out`, invoca o callback `AppContext` `Blitz3DCS.CloseGraphics` (registrado por `LegacyGraphics.Graphics3D` para chamar `EndGraphics()` + `LegacyInput.CloseWindow()`) e, no Windows por padrão, exibe `MessageBoxW(0, error.Message, "Error!", 0u)` (`#32770`, título `Error!`, botão único `OK` `id = 2`, sem ícone), sem caixa de erro `0xE0434352` do Windows.
+    - Código de saída: `0` para erros de runtime Blitz e `unchecked((int)0xC0000094)` (`3221225620`) para `DivideByZeroException`, espelhando o Blitz3D V1.118.
+    - Modo headless para testes/CI (`BLITZCS_ERROR_DIALOG=0`, ou não-Windows): não abre `MessageBoxW`, grava `Error!: <mensagem>` + exceção completa com stack trace `.bb` em `stderr` e mantém o mesmo código de saída.
+    - Validado empiricamente ao vivo:
+      - Console OOB (padrão): diálogo `Error!` (`Button id=2 'OK'`, `Static`), `exit=0`, `stderr=""`.
+      - Console OOB (`BLITZCS_ERROR_DIALOG=0`): sem diálogo, `exit=0`, `stderr` inicia com `Error!: ...`.
+      - `Graphics3D 320,240,0,2` + OOB (padrão): snapshots de janelas visíveis `[['SDL_app', 'Blitz3DCS']]` → `[['#32770', 'Error!']]` (janela gráfica fechada antes do diálogo), `exit=0`, `stderr=""`.
+      - Divisão inteira por zero (padrão): diálogo `Error!`, `exit=3221225620` (`0xC0000094`), `stderr=""`.
+  - **`Dim` com limite superior `-1`** (`src/BlitzCS.Compiler/ArrayRuntime.cs`, `tests/Compatibility/data_arrays_types.json`, `tests/BlitzCS.CLI.Tests/LegacyArrayTests.cs`, `tests/BlitzCS.Compiler.Tests/ArrayCompilerTests.cs`):
+    - Permite `bounds[axis] == -1` (`size = 0`, eixo vazio) e protege o produto contra divisão por zero em `Array.MaxLength / size`, mantendo rejeição explícita para `bounds[axis] < -1` e erro claro de bounds ao indexar eixo vazio.
+  - **Saída de console CP1252 sem perdas** (`src/BlitzCS.Compiler/CompatibilityRuntime.cs`, `src/BlitzCS.Compiler/CSharpEmitter.cs`, `tests/BlitzCS.CLI.Tests/ConsoleOutputEncodingTests.cs`):
+    - Adicionado `__BlitzCp1252Encoding` (reutilizando `__BlitzByte`, preservando `0x80`–`0xFF` incluindo os 5 bytes indefinidos `0x81`, `0x8D`, `0x8F`, `0x90`, `0x9D`), ativado em `BlitzProgram.Main()` quando standalone e `Console.Out.Encoding.CodePage != 1200`. Validado sob `chcp 850` e `chcp 65001` emitindo exatamente `0x80` para `Chr(128)` (`€`).
+  - **Harness diferencial e `milestone20.json`** (`tools/differential.py`, `tests/Compatibility/milestone20.json`, `tests/differential/test_harness.py`, `docs/differential.md`):
+    - Define `BLITZCS_ERROR_DIALOG=0` ao executar programas BlitzCS, decodifica `stdout`/`stderr` como CP1252 sem perdas, reconhece `Error!: ` em `stderr` como `phase = "runtime_error"` mesmo com `exit_code = 0`, anexa detalhe de `stderr` em `adapter_error`, e suporta `blitzcs_only` / `blitzcs_only_reason` (`comparison_status = "skipped_blitzcs_only"`, `totals.comparison_skipped`, não falha `--require-original`). `milestone20.json` marcado como `blitzcs_only: true`.
+- **Resultados dos 27 manifests diferenciais** (`tools/differential.py --original-runner tools/original_blitz3d_adapter.py --require-original --timeout 45`, com `BLITZ3D_TIMEOUT=25`, relatórios em `artifacts/diff-r4/`):
+  - **Total geral (27 manifests, 483 fixtures)**: **483/483 `local_pass`**, **0 `local_fail`**, **482/482 `comparison_match`**, **0 `comparison_mismatch`**, **0 `comparison_adapter_error`**, **0 `comparison_pending`**, **1 `comparison_skipped`** (`milestone20.json`).
+  - Destaques: `fixtures.json` **15/15**, `data_arrays_types.json` **45/45**, `milestone12.json` **5/5** (`--externals samples/Native/blitz3dcs.json`, `BLITZCS_M12_ROOT=artifacts/m12-assets`), `milestone17.json` **3/3**, `milestone18.json` **1/1**, `milestone19.json` **7/7**, `strings_runtime.json` **36/36**, `operators_bitwise.json` **45/45** (após fix `0xC0000094`).
+  - Nota: durante uma execução em lote longa houve ocorrências transitórias do adaptador `exit 0` sem `complete.txt` (não reproduzidas em execução isolada de 40 repetições nem na reexecução limpa dos manifests).
+- **Suítes de teste (Release, `-m:2`)**:
+  - `python -m unittest discover -s tools/tests -v` → **2/2 OK**.
+  - `python -m unittest tests/differential/test_harness.py tests/differential/test_external_harness.py tests/differential/test_original_adapter.py -v` → **34/34 OK**.
+  - `dotnet test tests/BlitzCS.Compiler.Tests -c Release -m:2 --nologo` → **453 passed, 1 transient fail** (`Hot_loop_cs_primitive_and_3d_array_calls_do_not_allocate`, 4,864 B JIT alloc; passou imediatamente ao reexecutar sozinha: **1/1, 0 B**, total **454/454**).
+  - `dotnet test tests/BlitzCS.CLI.Tests -c Release --no-build --nologo` → **657 passed, 0 failed, 27 skipped** (1 m 36 s).
+  - `dotnet test tests/Blitz3DCS.Engine.Windows.Tests -c Release -m:2 --nologo` (sem `BLITZCS_RUN_D3D11_SMOKE`) → **308 passed, 0 failed, 35 skipped**.
+
