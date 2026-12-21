@@ -134,12 +134,16 @@ estável `BCS10xx`; erros nos corpos C# usam `#line` na compilação final.
 
 Campos estáticos, constantes (`const`) e propriedades estáticas acessíveis em
 `<?cs ?>` também podem ser lidos como `CS::Namespace.Type.Member` (sem
-parênteses) e gravados como `CS::Namespace.Type.Member = valor`. Aplicam-se as
+parênteses), encadeados com campos, propriedades e métodos de instância
+(`CS::T.Prop.Metodo()`, `CS::T.Campo.Prop`, `CS::T.Campo.Prop = valor`), e
+gravados como `CS::Namespace.Type.Member = valor`. Aplicam-se as
 mesmas regras de tipagem da ponte (`int`, `float`, `string` com normalização
 `null`→`""` na leitura, `BB.Types.*`, promoção Integer→Float e alargamento seguro
 de `byte`/`sbyte`/`short`/`ushort`/`char` na leitura). Escritas em
 `const`, `readonly` ou `init` e acessos sem getter ou setter acessível
-geram diagnóstico em tempo de compilação.
+geram diagnóstico em tempo de compilação. Identificadores C# iniciados por `_`
+(ex.: `CS::__BlitzObject`, `CS::__BlitzArray<int>`) são aceitos dentro de `CS::`,
+enquanto identificadores BASIC continuam rejeitando `_` inicial.
 
 ## Instâncias C#
 
@@ -178,7 +182,19 @@ A atribuição preserva a instância e aceita conversões implícitas de referê
 como classe derivada para base ou classe para interface. O despacho virtual
 segue o CLR. `CS::Cast(Tipo, expressão)` aplica um cast de referência C#,
 incluindo a verificação em execução. `Null` pode ser atribuído à referência.
-A igualdade BASIC entre referências compatíveis compara identidade.
+A igualdade BASIC (`=`/`<>`) entre referências compatíveis — incluindo uma
+instância de `Type` BASIC e uma referência C# compatível como
+`CS::__BlitzObject` — compara identidade CLR (`ReferenceEquals`). Entre duas
+referências de `Type` BASIC ou `Type` vs `Null`, objetos apagados continuam
+tratados como `Null` (`__BlitzObject.Equal`).
+
+Tipos anuláveis (`int?`, `string?`, `List<int?>`), tuplas sintáticas
+(`(int, string)`), genéricos abertos (`List<>`), `ValueTuple<...>`,
+`Nullable<T>`, `System.Object`, `bool`, `double` e `long` são rejeitados na
+sintaxe de tipo `CS::` com diagnóstico explícito `BCS1001` e posição no `.bb`;
+tipos fechados de referência como `System.Tuple<int, string>` e
+`System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<int>>`
+são aceitos.
 
 Construtores e métodos de instância usam a resolução de sobrecarga do Roslyn,
 incluindo inferência genérica, parâmetros opcionais e `params`. Tipos fechados
@@ -207,10 +223,15 @@ classe de `Type` e aceita retornos dessas classes. Um método `void` pode ser
 chamado como instrução; usá-lo como valor é erro de compilação. Objetos apagados
 seguem as regras do BASIC: `After`/`Before` exigem um objeto vivo.
 
-Cada array `Dim` é `BB.Arrays.<nome>`, com o indexador `[i]`, `[i, j]` ou
+Cada array `Dim` é `BB.Arrays.<nome>` (tipo público `__BlitzArray<T>` com
+membros `internal`, permitindo assinaturas `public` em módulos C# assim como
+`BB.Types`), com o indexador `[i]`, `[i, j]` ou
 `[i, j, k, ...]` (por referência, de leitura e escrita; `params ReadOnlySpan<int>`
 evita alocação em 3D+), `Rank` e `Length(eixo)` (limite superior + 1, com
-validação de eixo). Os limites são verificados como no BASIC e o erro informa
+validação de eixo). A compilação de análise (`BlitzBridgeProbe`) expõe as
+formas reais de `BB.Types` e `BB.Arrays` (incluindo `Dim` dentro de blocos
+condicionais no programa principal) para que módulos C# que os utilizem em
+assinaturas ou corpos resolvam normalmente via `CS::`. Os limites são verificados como no BASIC e o erro informa
 `C#` como local. Arrays Blitz (`Local a[10]`, `Field a[10]`) não atravessam o
 `CS::` (`BCS1003`), como no original, que também não os aceita como parâmetro.
 

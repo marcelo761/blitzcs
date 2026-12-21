@@ -462,4 +462,307 @@ public sealed class InteropMatrixTests
             Assert.Equal(0L, allocated);
         }, "hot-alloc.bb");
     }
+
+    [Fact]
+    public void Cs_static_member_reads_chain_through_fields_properties_and_methods()
+    {
+        ArrayCompilerTests.WithAssembly("""
+            Global r1%, r2%, r3$, r4%, r5%, r6$, r7%
+            <?cs module
+            namespace ChainNs
+            {
+                public sealed class Leaf
+                {
+                    public int Value { get; set; }
+                    public string Tag = "leaf";
+                    public readonly int Fixed = 9;
+                    public int Add(int a, int b = 5) => Value + a + b;
+                    public void SetValue(int v) => Value = v;
+                    public Leaf Self() => this;
+                }
+                public sealed class Holder
+                {
+                    public Leaf Current = new() { Value = 10 };
+                    public Leaf Prop { get; set; } = new() { Value = 20 };
+                }
+                public static class Root
+                {
+                    public static Holder Instance = new();
+                    public static Holder Current { get; } = new();
+                    public static string TextProp { get; } = "hello";
+                    public static int Ping() => 1;
+                }
+            }
+            ?>
+            r1 = CS::ChainNs.Root.Instance.Current.Value
+            r2 = CS::ChainNs.Root.Current.Prop.Add(3)
+            r3 = CS::ChainNs.Root.Instance.Prop.Tag
+            CS::ChainNs.Root.Instance.Current.Value = 40
+            r4 = CS::ChainNs.Root.Instance.Current.Value
+            CS::ChainNs.Root.Current.Prop.SetValue(50)
+            r5 = CS::ChainNs.Root.Current.Prop.Self().Value
+            r6 = CS::ChainNs.Root.Current.Prop.Self().Tag
+            r7 = CS::ChainNs.Root.Instance.Current.Fixed
+            """, assembly =>
+        {
+            Assert.Equal(10, Global(assembly, "r1"));
+            Assert.Equal(28, Global(assembly, "r2"));
+            Assert.Equal("leaf", Global(assembly, "r3"));
+            Assert.Equal(40, Global(assembly, "r4"));
+            Assert.Equal(50, Global(assembly, "r5"));
+            Assert.Equal("leaf", Global(assembly, "r6"));
+            Assert.Equal(9, Global(assembly, "r7"));
+        }, "chain-static.bb");
+
+        const string mod = """
+            <?cs module
+            namespace ChainNs
+            {
+                public sealed class Leaf { public readonly int Fixed = 9; public int Value; }
+                public sealed class Holder { public Leaf Current = new(); }
+                public static class Root
+                {
+                    public static Holder Instance = new();
+                    public static string Text = "hi";
+                    public static int Ping() => 1;
+                }
+                public sealed class WithInst { public Holder Inst = new(); }
+            }
+            ?>
+
+            """;
+
+        var missing = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(mod + "x = CS::ChainNs.Root.Instance.Current.NoSuch", "chain-err.bb"));
+        Assert.Equal("BCS1010", missing.Code);
+
+        var methodNoParens = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(mod + "x = CS::ChainNs.Root.Ping.ToString", "chain-err.bb"));
+        Assert.Equal("BCS1011", methodNoParens.Code);
+
+        var readOnlyWrite = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(mod + "CS::ChainNs.Root.Instance.Current.Fixed = 1", "chain-err.bb"));
+        Assert.Equal("BCS1014", readOnlyWrite.Code);
+
+        var nonManagedReceiver = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(mod + "x = CS::ChainNs.Root.Text.Length", "chain-err.bb"));
+        Assert.Equal("BCS1004", nonManagedReceiver.Code);
+
+        var instRoot = Assert.Throws<BasicDiagnosticException>(() =>
+            BasicCompiler.Compile(mod + "x = CS::ChainNs.WithInst.Inst.Current.Value", "chain-err.bb"));
+        Assert.Equal("BCS1012", instRoot.Code);
+    }
+
+    [Fact]
+    public void Bridge_probe_exposes_real_bb_types_and_bb_arrays_shapes_to_csharp_modules()
+    {
+        ArrayCompilerTests.WithAssembly("""
+            Type Unit
+              Field name$
+              Field hp%
+              Field tags%[2]
+            End Type
+            If 1 Then
+              Dim scores%(2, 1)
+            EndIf
+            Dim roster.Unit(2)
+            Global outHp%, outName$, outGrid%, outSum%, outRank%, outLen%, outHandleMatch%, outTag%, outEachCount%
+            <?cs module
+            public static class ProbeConsumer
+            {
+                public static BB.Types.unit SpawnAndStore(int slot, string name, int hp, int tag0)
+                {
+                    var u = BB.Types.unit.New();
+                    u.@name = name;
+                    u.@hp = hp;
+                    u.@tags.Element(0, "C#") = tag0;
+                    BB.Arrays.@roster[slot] = u;
+                    return u;
+                }
+                public static int ReadAndDelete(BB.Types.unit u)
+                {
+                    int h = BB.Types.unit.Handle(u);
+                    var resolved = BB.Types.unit.Object(h);
+                    int count = 0;
+                    foreach (var item in BB.Types.unit.Each())
+                    {
+                        _ = BB.Arrays.@scores[count, 0];
+                        count++;
+                    }
+                    int matches = object.ReferenceEquals(u, resolved) ? 1 : 0;
+                    int tag0 = u.@tags.Element(0, "C#");
+                    BB.Arrays.@scores[0, 1] = u.@hp + tag0;
+                    _ = BB.Types.unit.First();
+                    _ = BB.Types.unit.Last();
+                    return matches * 1000 + count * 100 + tag0;
+                }
+                public static __BlitzArray<int> GetScores() => BB.Arrays.@scores;
+                public static int SumArray(__BlitzArray<int> arr)
+                {
+                    int sum = 0;
+                    for (int i = 0; i < arr.Length(0); i++)
+                        for (int j = 0; j < arr.Length(1); j++)
+                            sum += arr[i, j];
+                    return sum;
+                }
+                public static void ClearAll() => BB.Types.unit.DeleteEach();
+            }
+            ?>
+            scores(0, 0) = 10
+            scores(1, 0) = 20
+            Local a.Unit = CS::ProbeConsumer.SpawnAndStore(0, "Alpha", 40, 7)
+            Local b.Unit = CS::ProbeConsumer.SpawnAndStore(1, "Beta", 50, 8)
+            Local packed% = CS::ProbeConsumer.ReadAndDelete(a)
+            outHandleMatch = packed / 1000
+            outEachCount = (packed Mod 1000) / 100
+            outTag = packed Mod 100
+            outHp = roster(0)\hp
+            outName = roster(0)\name
+            outGrid = scores(0, 1)
+            Local s.CS::__BlitzArray<int> = CS::ProbeConsumer.GetScores()
+            outSum = CS::ProbeConsumer.SumArray(s)
+            outRank = CS::(s).Rank
+            outLen = CS::BB.Arrays.scores.Length(0)
+            CS::ProbeConsumer.ClearAll()
+            """, assembly =>
+        {
+            Assert.Equal(1, Global(assembly, "outHandleMatch"));
+            Assert.Equal(2, Global(assembly, "outEachCount"));
+            Assert.Equal(7, Global(assembly, "outTag"));
+            Assert.Equal(40, Global(assembly, "outHp"));
+            Assert.Equal("Alpha", Global(assembly, "outName"));
+            Assert.Equal(47, Global(assembly, "outGrid"));
+            Assert.Equal(77, Global(assembly, "outSum"));
+            Assert.Equal(2, Global(assembly, "outRank"));
+            Assert.Equal(3, Global(assembly, "outLen"));
+        }, "probe-shapes.bb");
+    }
+
+    [Fact]
+    public void Csharp_type_syntax_supports_closed_generics_and_rejects_unsupported_types_with_bcs1001()
+    {
+        ArrayCompilerTests.WithAssembly("""
+            Global tupItem1%, tupItem2$, nestedCount%, arrLen%
+            <?cs module
+            public static class GenApi
+            {
+                public static System.Tuple<int, string> MakeTuple(int a, string b) => System.Tuple.Create(a, b);
+                public static System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<int>> MakeNested()
+                {
+                    var d = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<int>>();
+                    d["a"] = new System.Collections.Generic.List<int> { 1, 2, 3 };
+                    return d;
+                }
+                public static int[] MakeInts() => new[] { 10, 20, 30 };
+            }
+            ?>
+            Local t.CS::System.Tuple<int, string> = CS::GenApi.MakeTuple(7, "ok")
+            tupItem1 = CS::(t).Item1
+            tupItem2 = CS::(t).Item2
+            Local nested.CS::System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<int>> = CS::GenApi.MakeNested()
+            nestedCount = CS::(nested).Count
+            Local nums.CS::int[] = CS::GenApi.MakeInts()
+            arrLen = CS::(nums).Length
+            """, assembly =>
+        {
+            Assert.Equal(7, Global(assembly, "tupItem1"));
+            Assert.Equal("ok", Global(assembly, "tupItem2"));
+            Assert.Equal(1, Global(assembly, "nestedCount"));
+            Assert.Equal(3, Global(assembly, "arrLen"));
+        }, "gen-types.bb");
+
+        void ExpectBcs1001(string source, string snippet, int expectedLine)
+        {
+            var ex = Assert.Throws<BasicDiagnosticException>(() => BasicCompiler.Compile(source, "bad-type.bb"));
+            Assert.Equal("BCS1001", ex.Code);
+            Assert.Equal(expectedLine, ex.Line);
+            Assert.Contains(snippet, ex.Message);
+        }
+
+        ExpectBcs1001("Local x.CS::int?", "Nullable type", 1);
+        ExpectBcs1001("Local x.CS::System.String?", "Nullable type", 1);
+        ExpectBcs1001("Local x.CS::System.Collections.Generic.List<int?>", "Nullable type", 1);
+        ExpectBcs1001("Local x.CS::(int, string)", "tuple", 1);
+        ExpectBcs1001("Local x.CS::System.ValueTuple<int, string>", "ValueTuple", 1);
+        ExpectBcs1001("Local x.CS::System.Nullable<int>", "Nullable<T>", 1);
+        ExpectBcs1001("Local x.CS::System.Collections.Generic.List<>", "Open generic", 1);
+        ExpectBcs1001("Local x.CS::System.Object", "System.Object", 1);
+        ExpectBcs1001("Local x.CS::bool", "bool", 1);
+        ExpectBcs1001("Local x.CS::double", "double", 1);
+        ExpectBcs1001("Local x.CS::long", "long", 1);
+        ExpectBcs1001("Local y.CS::System.String\nLocal x.CS::System.String = CS::Cast((int, string), y)", "tuple", 2);
+        ExpectBcs1001("Local x.CS::System.String = CS::New (int, string)(1, \"a\")", "tuple", 1);
+        ExpectBcs1001("Local y.CS::System.String\nLocal x.CS::System.String = CS::Cast(int?, y)", "Nullable type", 2);
+    }
+
+    [Fact]
+    public void Equality_compares_basic_type_instances_and_compatible_csharp_references_by_identity()
+    {
+        ArrayCompilerTests.WithAssembly("""
+            Type Player
+              Field name$
+            End Type
+            Global sameCs%, diffCs%, sameObjLR%, sameObjRL%, neqObjLR%, neqObjRL%, diffObj%, afterDelObj%, afterDelNull%, afterDelBasicNull%, refNull%, baseChildLR%, baseChildRL%
+            <?cs module
+            public interface IUnit { }
+            public class BaseUnit : IUnit { }
+            public sealed class ChildUnit : BaseUnit { }
+            public sealed class Unrelated { }
+            public static class RefApi
+            {
+                public static BB.Types.player Echo(BB.Types.player p) => p;
+                public static BB.Types.player Other() => BB.Types.player.New();
+                public static __BlitzObject AsBase(BB.Types.player p) => p;
+            }
+            ?>
+            Local p1.Player = New Player
+            Local p2.Player = CS::RefApi.Other()
+            sameCs = p1 = CS::RefApi.Echo(p1)
+            diffCs = p1 <> p2
+            Local o.CS::__BlitzObject = CS::RefApi.AsBase(p1)
+            Local oNull.CS::__BlitzObject = Null
+            sameObjLR = p1 = o
+            sameObjRL = o = p1
+            neqObjLR = p1 <> o
+            neqObjRL = o <> p1
+            diffObj = p2 = o
+            refNull = oNull = Null
+            Delete p1
+            afterDelObj = p1 = o
+            afterDelNull = o = Null
+            afterDelBasicNull = p1 = Null
+            Local child.CS::ChildUnit = CS::New ChildUnit()
+            Local b.CS::BaseUnit = child
+            baseChildLR = child = b
+            baseChildRL = b = child
+            """, assembly =>
+        {
+            Assert.Equal(1, Global(assembly, "sameCs"));
+            Assert.Equal(1, Global(assembly, "diffCs"));
+            Assert.Equal(1, Global(assembly, "sameObjLR"));
+            Assert.Equal(1, Global(assembly, "sameObjRL"));
+            Assert.Equal(0, Global(assembly, "neqObjLR"));
+            Assert.Equal(0, Global(assembly, "neqObjRL"));
+            Assert.Equal(0, Global(assembly, "diffObj"));
+            Assert.Equal(1, Global(assembly, "refNull"));
+            Assert.Equal(1, Global(assembly, "afterDelObj"));
+            Assert.Equal(0, Global(assembly, "afterDelNull"));
+            Assert.Equal(1, Global(assembly, "afterDelBasicNull"));
+            Assert.Equal(1, Global(assembly, "baseChildLR"));
+            Assert.Equal(1, Global(assembly, "baseChildRL"));
+        }, "type-cs-equality.bb");
+
+        var unrelated = Assert.Throws<BasicDiagnosticException>(() => BasicCompiler.Compile("""
+            Type Player
+              Field name$
+            End Type
+            <?cs module
+            public sealed class Unrelated { }
+            ?>
+            Local p.Player = New Player
+            Local u.CS::Unrelated = CS::New Unrelated()
+            x = p = u
+            """, "bad-eq.bb"));
+        Assert.Contains("equality only with the same Type or Null", unrelated.Message);
+    }
 }

@@ -4,7 +4,8 @@ namespace BlitzCS.Compiler;
 internal static class ArrayRuntime
 {
     internal const string Source = """
-internal sealed class __BlitzArray<T>
+// Public so BB.Arrays types can appear in public C# signatures; every member stays internal.
+public sealed class __BlitzArray<T>
 {
     private readonly string name;
     private T[] data;
