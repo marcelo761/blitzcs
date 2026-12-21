@@ -1,3 +1,4 @@
+using BlitzCS.Compiler;
 using Xunit;
 
 namespace BlitzCS.CLI.Tests;
@@ -11,17 +12,24 @@ public sealed class PackagedRunTests
         var sourceDir = Path.Combine(fixture.WorkingDirectory, "dir with 'quote");
         Directory.CreateDirectory(sourceDir);
         await File.WriteAllTextAsync(Path.Combine(sourceDir, "data.txt"), "ok");
-        var source = Path.Combine(sourceDir, "probe.bb");
+        var source = Path.Combine(sourceDir, "Dave's probe.bb");
         await File.WriteAllTextAsync(source,
             "<?cs Console.WriteLine(IntPtr.Size); Console.WriteLine(System.IO.File.ReadAllText(\"data.txt\")); ?>\nEnd\n");
 
-        var first = await fixture.RunCli("run", source, "--target", "Win32");
-        Assert.True(first.ExitCode == 0, $"First run failed ({first.ExitCode}): {first.StandardError}");
-        Assert.Equal("4\nok\n", NormalizeLineEndings(first.StandardOutput));
+        try
+        {
+            var first = await fixture.RunCli("run", source, "--target", "Win32");
+            Assert.True(first.ExitCode == 0, $"First run failed ({first.ExitCode}): {first.StandardError}");
+            Assert.Equal("4\nok\n", NormalizeLineEndings(first.StandardOutput));
 
-        var second = await fixture.RunCli("run", source, "--target", "Win32");
-        Assert.True(second.ExitCode == 0, $"Second run failed ({second.ExitCode}): {second.StandardError}");
-        Assert.Equal("4\nok\n", NormalizeLineEndings(second.StandardOutput));
+            var second = await fixture.RunCli("run", source, "--target", "Win32");
+            Assert.True(second.ExitCode == 0, $"Second run failed ({second.ExitCode}): {second.StandardError}");
+            Assert.Equal("4\nok\n", NormalizeLineEndings(second.StandardOutput));
+        }
+        finally
+        {
+            DeleteCache(source, CompilationTarget.Win32);
+        }
     }
 
     [PublishFact]
@@ -45,8 +53,22 @@ public sealed class PackagedRunTests
         var source = Path.Combine(fixture.WorkingDirectory, "exitcode.bb");
         await File.WriteAllTextAsync(source, "<?cs Environment.Exit(7); ?>\n");
 
-        var result = await fixture.RunCli("run", source, "--target", "Win32");
-        Assert.Equal(7, result.ExitCode);
+        try
+        {
+            var result = await fixture.RunCli("run", source, "--target", "Win32");
+            Assert.Equal(7, result.ExitCode);
+        }
+        finally
+        {
+            DeleteCache(source, CompilationTarget.Win32);
+        }
+    }
+
+    private static void DeleteCache(string source, CompilationTarget target)
+    {
+        var hashDirectory = Path.GetDirectoryName(Path.GetDirectoryName(PackagedProgramRunner.GetCacheDirectory(source, target)))!;
+        if (Directory.Exists(hashDirectory))
+            Directory.Delete(hashDirectory, recursive: true);
     }
 
     private static string NormalizeLineEndings(string value) => value.Replace("\r\n", "\n", StringComparison.Ordinal);
