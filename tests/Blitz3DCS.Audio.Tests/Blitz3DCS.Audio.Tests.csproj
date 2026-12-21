@@ -2,6 +2,7 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
@@ -13,10 +14,15 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Blitz3DCS.Audio/Blitz3DCS.Audio.csproj" />
+    <ProjectReference Include="../../src/Blitz3DCS.Engine.Windows/Blitz3DCS.Engine.Windows.csproj" />
     <ProjectReference Include="../../src/BlitzCS.Compiler/BlitzCS.Compiler.csproj" />
     <ProjectReference Include="../../src/BlitzCS.CLI/BlitzCS.CLI.csproj" />
+    <ProjectReference Include="../../tools/GenerateWindowsRuntimeCatalog/GenerateWindowsRuntimeCatalog.csproj"
+                      ReferenceOutputAssembly="false"
+                      Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../tools/audio_parity/GxAudioParityTests.cs" Link="GxAudioParityTests.cs" />
     <None Update="Fixtures/generated-tone.ogg" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fmod375/*.fmod;Fmod375/*.expected;Fmod375/fixtures/*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../native/fmod/win-x64/fmodcore.dll"
