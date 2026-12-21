@@ -691,7 +691,19 @@ internal sealed class CSharpEmitter(bool hosted)
     private static string EmitComparison(string left, ValueType type, TokenKind op, string right) => type.IsManaged
         ? $"{(op == TokenKind.NotEqual ? "!" : "")}global::System.Object.ReferenceEquals({left}, {right})" : type.IsObject
         ? $"{(op == TokenKind.NotEqual ? "!" : "")}global::__BlitzObject.Equal({left}, {right})" : type == ValueType.String
-        ? $"System.String.CompareOrdinal({left}, {right}) {Operator(op)} 0" : $"{left} {Operator(op)} {right}";
+        ? op is TokenKind.Equal or TokenKind.NotEqual
+            ? $"System.String.CompareOrdinal({left}, {right}) {Operator(op)} 0"
+            : $"global::BB.__BlitzCompareString({left}, {right}) {Operator(op)} 0"
+        : type == ValueType.Float
+            ? op switch
+            {
+                TokenKind.Equal => $"global::BB.__BlitzFloatEq({left}, {right})",
+                TokenKind.NotEqual => $"global::BB.__BlitzFloatNe({left}, {right})",
+                TokenKind.Greater => $"global::BB.__BlitzFloatGt({left}, {right})",
+                TokenKind.GreaterEqual => $"global::BB.__BlitzFloatGe({left}, {right})",
+                _ => $"{left} {Operator(op)} {right}"
+            }
+            : $"{left} {Operator(op)} {right}";
 
     private static string Operator(TokenKind kind) => kind switch
     {

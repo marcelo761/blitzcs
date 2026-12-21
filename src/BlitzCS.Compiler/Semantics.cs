@@ -831,9 +831,14 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                     if (!match.Success) return 0;
                     var digits = match.Value.TrimStart();
                     var negative = digits[0] == '-';
-                    var result = 0;
-                    for (var i = digits[0] is '+' or '-' ? 1 : 0; i < digits.Length; i++) result = unchecked(result * 10 + digits[i] - '0');
-                    return negative ? unchecked(-result) : result;
+                    long result = 0;
+                    for (var i = digits[0] is '+' or '-' ? 1 : 0; i < digits.Length; i++)
+                    {
+                        result = result * 10 + (digits[i] - '0');
+                        if (!negative && result >= int.MaxValue) return int.MaxValue;
+                        if (negative && result >= 2147483648L) return int.MinValue;
+                    }
+                    return negative ? (int)-result : (int)result;
                 }
                 if (conversion.Target == ValueType.Float)
                 {
@@ -863,11 +868,11 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
         if (expression is not IrBinary binary) return null;
         if (Operators.IsRelation(binary.Operator) && ConstantText(binary.Left) is string leftText && ConstantText(binary.Right) is string rightText)
         {
-            var comparison = string.CompareOrdinal(leftText, rightText);
+            var comparison = CompareCp1252Strings(leftText, rightText);
             return CompareConstant(binary.Operator, comparison, 0);
         }
         if (Constant(binary.Left) is not double left || Constant(binary.Right) is not double right) return null;
-        if (Operators.IsRelation(binary.Operator)) return CompareConstant(binary.Operator, left, right);
+        if (Operators.IsRelation(binary.Operator)) return CompareConstant(binary.Operator, left, right, binary.Left.Type == ValueType.Float);
         if (binary.Type == ValueType.Integer)
             return binary.Operator switch
             {
@@ -887,12 +892,47 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
         };
     }
 
-    private static double CompareConstant(TokenKind op, double left, double right) => op switch
+    private static int Cp1252Byte(char ch) => ch <= 0xFF ? ch : ch switch
     {
-        TokenKind.Equal => left == right ? 1 : 0, TokenKind.NotEqual => left != right ? 1 : 0,
-        TokenKind.Less => left < right ? 1 : 0, TokenKind.Greater => left > right ? 1 : 0,
-        TokenKind.LessEqual => left <= right ? 1 : 0, _ => left >= right ? 1 : 0
+        '\u20AC' => 0x80, '\u201A' => 0x82, '\u0192' => 0x83, '\u201E' => 0x84,
+        '\u2026' => 0x85, '\u2020' => 0x86, '\u2021' => 0x87, '\u02C6' => 0x88,
+        '\u2030' => 0x89, '\u0160' => 0x8A, '\u2039' => 0x8B, '\u0152' => 0x8C,
+        '\u017D' => 0x8E, '\u2018' => 0x91, '\u2019' => 0x92, '\u201C' => 0x93,
+        '\u201D' => 0x94, '\u2022' => 0x95, '\u2013' => 0x96, '\u2014' => 0x97,
+        '\u02DC' => 0x98, '\u2122' => 0x99, '\u0161' => 0x9A, '\u203A' => 0x9B,
+        '\u0153' => 0x9C, '\u017E' => 0x9E, '\u0178' => 0x9F,
+        _ => ch
     };
+
+    private static int CompareCp1252Strings(string left, string right)
+    {
+        var count = Math.Min(left.Length, right.Length);
+        for (var i = 0; i < count; i++)
+        {
+            if (left[i] != right[i]) return Cp1252Byte(left[i]) - Cp1252Byte(right[i]);
+        }
+        return left.Length - right.Length;
+    }
+
+    private static double CompareConstant(TokenKind op, double left, double right, bool isFloat = false)
+    {
+        if (isFloat)
+            return op switch
+            {
+                TokenKind.Equal => !(left < right || left > right) ? 1 : 0,
+                TokenKind.NotEqual => (left < right || left > right) ? 1 : 0,
+                TokenKind.Less => left < right ? 1 : 0,
+                TokenKind.Greater => !(left <= right) ? 1 : 0,
+                TokenKind.LessEqual => left <= right ? 1 : 0,
+                _ => !(left < right) ? 1 : 0
+            };
+        return op switch
+        {
+            TokenKind.Equal => left == right ? 1 : 0, TokenKind.NotEqual => left != right ? 1 : 0,
+            TokenKind.Less => left < right ? 1 : 0, TokenKind.Greater => left > right ? 1 : 0,
+            TokenKind.LessEqual => left <= right ? 1 : 0, _ => left >= right ? 1 : 0
+        };
+    }
 
     private static string? ConstantText(IrExpression expression)
     {

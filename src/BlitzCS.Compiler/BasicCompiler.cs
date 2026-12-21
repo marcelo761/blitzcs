@@ -3,6 +3,36 @@ namespace BlitzCS.Compiler;
 /// <summary>Compiles the documented console subset of BlitzBasic into standalone C# source.</summary>
 public static class BasicCompiler
 {
+    private static readonly System.Text.UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    private static readonly char[] Cp1252High =
+    [
+        '\u20AC', '\u0081', '\u201A', '\u0192', '\u201E', '\u2026', '\u2020', '\u2021',
+        '\u02C6', '\u2030', '\u0160', '\u2039', '\u0152', '\u008D', '\u017D', '\u008F',
+        '\u0090', '\u2018', '\u2019', '\u201C', '\u201D', '\u2022', '\u2013', '\u2014',
+        '\u02DC', '\u2122', '\u0161', '\u203A', '\u0153', '\u009D', '\u017E', '\u0178'
+    ];
+
+    /// <summary>Reads a BASIC source file as strict UTF-8, falling back to lossless Windows-1252 for legacy files.</summary>
+    public static string ReadSourceFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var bytes = File.ReadAllBytes(path);
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            return StrictUtf8.GetString(bytes, 3, bytes.Length - 3);
+        try { return StrictUtf8.GetString(bytes); }
+        catch (System.Text.DecoderFallbackException)
+        {
+            return string.Create(bytes.Length, bytes, static (output, input) =>
+            {
+                for (var i = 0; i < input.Length; i++)
+                {
+                    var b = input[i];
+                    output[i] = b is >= 0x80 and <= 0x9F ? Cp1252High[b - 0x80] : (char)b;
+                }
+            });
+        }
+    }
+
     public static string Compile(string source, string sourcePath) => Compile(source, sourcePath, null);
 
     /// <summary>Checks lexical and parser syntax only; successful validation does not imply semantic validity.</summary>

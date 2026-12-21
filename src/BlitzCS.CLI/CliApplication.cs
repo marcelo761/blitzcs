@@ -81,7 +81,7 @@ public static class CliApplication
                 throw new ArgumentException($"{(folderRequested ? "--folder" : "--single-file")} requires an application package build.");
             if (syntaxOnly)
             {
-                BasicCompiler.ValidateSyntax(File.ReadAllText(sourcePath), sourcePath);
+                BasicCompiler.ValidateSyntax(BasicCompiler.ReadSourceFile(sourcePath), sourcePath);
                 output.WriteLine("Syntax validated; semantics, external binding and assembly emission were not checked.");
                 return 0;
             }
@@ -101,10 +101,10 @@ public static class CliApplication
                     : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
                 if (dependencyAudit || tracePath is not null)
                 {
-                    var report = DependencyResolutionReport.Create(File.ReadAllText(sourcePath),sourcePath,semanticCatalog,tracePath,assets);
+                    var report = DependencyResolutionReport.Create(BasicCompiler.ReadSourceFile(sourcePath),sourcePath,semanticCatalog,tracePath,assets);
                     if (dependencyAudit) { output.WriteLine(report.Json); return report.Unresolved == 0 ? 0 : 1; }
                 }
-                var unbound = BasicCompiler.CheckSemantics(File.ReadAllText(sourcePath), sourcePath, semanticCatalog.Functions);
+                var unbound = BasicCompiler.CheckSemantics(BasicCompiler.ReadSourceFile(sourcePath), sourcePath, semanticCatalog.Functions);
                 foreach (var call in unbound)
                     output.WriteLine($"{call.SourcePath}({call.Line},{call.Column}): {call.MissingImplementationMessage}");
                 output.WriteLine($"Semantic validation succeeded; {unbound.Count} external call(s) lack implementations.");
@@ -119,8 +119,8 @@ public static class CliApplication
                 using var packageCatalog = externalPaths.Count > 0 || autoDecls.Count > 0
                     ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: true, autoUserLibDecls: autoDecls, programDirectory: programDirectory)
                     : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
-                if (tracePath is not null) _ = DependencyResolutionReport.Create(File.ReadAllText(sourcePath),sourcePath,packageCatalog,tracePath,assets);
-                var code = BasicCompiler.Compile(File.ReadAllText(sourcePath), sourcePath, packageCatalog.Functions, out var inputs);
+                if (tracePath is not null) _ = DependencyResolutionReport.Create(BasicCompiler.ReadSourceFile(sourcePath),sourcePath,packageCatalog,tracePath,assets);
+                var code = BasicCompiler.Compile(BasicCompiler.ReadSourceFile(sourcePath), sourcePath, packageCatalog.Functions, out var inputs);
                 var name = Path.GetFileNameWithoutExtension(sourcePath);
                 var destination = packageOutput ?? Path.Combine("dist", name);
                 if (destination.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
@@ -138,7 +138,7 @@ public static class CliApplication
             using var catalog = externalPaths.Count > 0 || autoDecls.Count > 0
                 ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: false, autoUserLibDecls: autoDecls, programDirectory: programDirectory)
                 : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
-            if (tracePath is not null) _ = DependencyResolutionReport.Create(File.ReadAllText(sourcePath),sourcePath,catalog,tracePath);
+            if (tracePath is not null) _ = DependencyResolutionReport.Create(BasicCompiler.ReadSourceFile(sourcePath),sourcePath,catalog,tracePath);
             if (target is not null)
             {
                 var explicitTarget = TargetCapabilities.ParseTarget(target);
@@ -148,7 +148,7 @@ public static class CliApplication
             // Binary binding diagnostics precede BASIC semantic diagnostics; output paths are validated once
             // the compiler has reported its source inputs and before anything is written.
             var binaries = BinaryTranslationStep.Prepare(catalog, outputPath, error, target);
-            var generated = BasicCompiler.Compile(File.ReadAllText(sourcePath), sourcePath, catalog.Functions, out var sourceInputs);
+            var generated = BasicCompiler.Compile(BasicCompiler.ReadSourceFile(sourcePath), sourcePath, catalog.Functions, out var sourceInputs);
             binaries.ValidateInputs(sourceInputs.Concat(catalog.InputPaths ?? [])
                 .Concat(catalog.Functions.ReferencePaths).Concat(catalog.NativeLibraries));
             DotNetEmitter.Emit(generated, outputPath, entryPointTypeName: "BlitzProgram",
