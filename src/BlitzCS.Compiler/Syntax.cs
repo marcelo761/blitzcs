@@ -349,8 +349,10 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
                         statements.Add(new ReadData(targets, first.Position)); break;
                     case "restore":
                         string? label = null;
-                        if (Current.Kind == TokenKind.Identifier && Keyword is not ("else" or "elseif" or "endif"))
+                        if (Current.Kind == TokenKind.Dot ||
+                            (Current.Kind == TokenKind.Identifier && Keyword is not ("else" or "elseif" or "endif")))
                         {
+                            if (Current.Kind == TokenKind.Dot) Take();
                             var labelToken = ParseName();
                             if (Primitive.Tagged(labelToken.Text)) throw Error(labelToken, "Restore label cannot have a suffix.");
                             label = labelToken.Text;
