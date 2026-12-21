@@ -1,0 +1,245 @@
+{
+  "description": "Differential corpus (conversions_overflow); expectations captured from native Blitz3D V1.118.",
+  "fixtures": [
+    {
+      "name": "co-int-str-prefix",
+      "source": "fixtures/corpus/conversions_overflow/co-int-str-prefix.bb",
+      "expected_phase": "run",
+      "expected_stdout": "12\n0\n-12\n12\n"
+    },
+    {
+      "name": "co-int-str-ws",
+      "source": "fixtures/corpus/conversions_overflow/co-int-str-ws.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n-7\n9\n0\n"
+    },
+    {
+      "name": "co-int-str-empty",
+      "source": "fixtures/corpus/conversions_overflow/co-int-str-empty.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n0\n0\n0\n"
+    },
+    {
+      "name": "co-int-str-float",
+      "source": "fixtures/corpus/conversions_overflow/co-int-str-float.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3\n-3\n1\n7\n"
+    },
+    {
+      "name": "co-int-str-sign-only",
+      "source": "fixtures/corpus/conversions_overflow/co-int-str-sign-only.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n0\n0\n0\n"
+    },
+    {
+      "name": "co-int-str-bounds",
+      "source": "fixtures/corpus/conversions_overflow/co-int-str-bounds.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2147483647\n-2147483648\n2147483647\n-2147483648\n"
+    },
+    {
+      "name": "co-int-str-big",
+      "source": "fixtures/corpus/conversions_overflow/co-int-str-big.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2147483647\n2147483647\n2147483647\n"
+    },
+    {
+      "name": "co-int-str-hex",
+      "source": "fixtures/corpus/conversions_overflow/co-int-str-hex.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n0\n0\n"
+    },
+    {
+      "name": "co-float-str-basic",
+      "source": "fixtures/corpus/conversions_overflow/co-float-str-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.0\n42.0\n-42.0\n3.5\n"
+    },
+    {
+      "name": "co-float-str-sci",
+      "source": "fixtures/corpus/conversions_overflow/co-float-str-sci.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1000.0\n1.e-004\n-250.0\n1.5e-005\n"
+    },
+    {
+      "name": "co-float-str-dots",
+      "source": "fixtures/corpus/conversions_overflow/co-float-str-dots.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.5\n-0.5\n5.0\n5.0\n"
+    },
+    {
+      "name": "co-float-str-ws",
+      "source": "fixtures/corpus/conversions_overflow/co-float-str-ws.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3.25\n0.0\n0.0\n0.0\n"
+    },
+    {
+      "name": "co-float-str-bad",
+      "source": "fixtures/corpus/conversions_overflow/co-float-str-bad.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.0\n0.0\n0.0\n0.0\n0.0\n"
+    },
+    {
+      "name": "co-float-str-partial-exp",
+      "source": "fixtures/corpus/conversions_overflow/co-float-str-partial-exp.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.0\n1.0\n1.0\n100.0\n"
+    },
+    {
+      "name": "co-float-str-leading-zero",
+      "source": "fixtures/corpus/conversions_overflow/co-float-str-leading-zero.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3.5\n-0.0\n0.0\n"
+    },
+    {
+      "name": "co-float-to-int-pos",
+      "source": "fixtures/corpus/conversions_overflow/co-float-to-int-pos.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n0\n0\n1\n1\n2\n2\n"
+    },
+    {
+      "name": "co-float-to-int-even",
+      "source": "fixtures/corpus/conversions_overflow/co-float-to-int-even.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n4\n4\n6\n6\n"
+    },
+    {
+      "name": "co-float-to-int-neg",
+      "source": "fixtures/corpus/conversions_overflow/co-float-to-int-neg.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n0\n-1\n-2\n-2\n-4\n-4\n"
+    },
+    {
+      "name": "co-float-to-int-assign",
+      "source": "fixtures/corpus/conversions_overflow/co-float-to-int-assign.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n2\n-2\n-2\n"
+    },
+    {
+      "name": "co-float-to-int-const",
+      "source": "fixtures/corpus/conversions_overflow/co-float-to-int-const.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2147483520\n-2147483648\n-2147483648\n-2147483648\n"
+    },
+    {
+      "name": "co-float-to-int-rt-oor",
+      "source": "fixtures/corpus/conversions_overflow/co-float-to-int-rt-oor.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-2147483648\n-2147483648\n"
+    },
+    {
+      "name": "co-float-to-int-nan-inf",
+      "source": "fixtures/corpus/conversions_overflow/co-float-to-int-nan-inf.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-2147483648\n-2147483648\n-2147483648\n"
+    },
+    {
+      "name": "co-int-lit-max",
+      "source": "fixtures/corpus/conversions_overflow/co-int-lit-max.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2147483647\n-2147483647\n-2147483647\n"
+    },
+    {
+      "name": "co-int-lit-overflow",
+      "source": "fixtures/corpus/conversions_overflow/co-int-lit-overflow.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2147483647\n2147483647\n2147483647\n2147483647\n"
+    },
+    {
+      "name": "co-hex-literals",
+      "source": "fixtures/corpus/conversions_overflow/co-hex-literals.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n15\n255\n2147483647\n-2147483648\n-1\n"
+    },
+    {
+      "name": "co-bin-literals",
+      "source": "fixtures/corpus/conversions_overflow/co-bin-literals.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n1\n10\n2147483647\n-2147483648\n-1\n"
+    },
+    {
+      "name": "co-int-add-wrap",
+      "source": "fixtures/corpus/conversions_overflow/co-int-add-wrap.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-2147483648\n-2147483639\n-2147483648\n"
+    },
+    {
+      "name": "co-int-mul-wrap",
+      "source": "fixtures/corpus/conversions_overflow/co-int-mul-wrap.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1410065408\n2\n2147483647\n"
+    },
+    {
+      "name": "co-int-neg-min",
+      "source": "fixtures/corpus/conversions_overflow/co-int-neg-min.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2147483647\n2147483647\n-1\n"
+    },
+    {
+      "name": "co-int-const-wrap",
+      "source": "fixtures/corpus/conversions_overflow/co-int-const-wrap.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-2147483648\n-2\n"
+    },
+    {
+      "name": "co-int-div-round-zero",
+      "source": "fixtures/corpus/conversions_overflow/co-int-div-round-zero.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3\n-3\n-3\n3\n"
+    },
+    {
+      "name": "co-str-to-int-assign",
+      "source": "fixtures/corpus/conversions_overflow/co-str-to-int-assign.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n-7\n0\n"
+    },
+    {
+      "name": "co-str-to-float-assign",
+      "source": "fixtures/corpus/conversions_overflow/co-str-to-float-assign.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3.5\n100.0\n0.0\n"
+    },
+    {
+      "name": "co-int-to-str-assign",
+      "source": "fixtures/corpus/conversions_overflow/co-int-to-str-assign.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n-7\n"
+    },
+    {
+      "name": "co-float-to-str-assign",
+      "source": "fixtures/corpus/conversions_overflow/co-float-to-str-assign.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.5\n1.e-004\n"
+    },
+    {
+      "name": "co-int-func-tag",
+      "source": "fixtures/corpus/conversions_overflow/co-int-func-tag.bb",
+      "expected_phase": "run",
+      "expected_stdout": "4\n2.5\n42\n"
+    },
+    {
+      "name": "co-sgn-values",
+      "source": "fixtures/corpus/conversions_overflow/co-sgn-values.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n1\n-1\n0.0\n1.0\n-1.0\n"
+    },
+    {
+      "name": "co-abs-values",
+      "source": "fixtures/corpus/conversions_overflow/co-abs-values.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n5\n5\n0.0\n1.5\n1.5\n"
+    },
+    {
+      "name": "co-int-div-neg-one",
+      "source": "fixtures/corpus/conversions_overflow/co-int-div-neg-one.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-5\n5\n"
+    },
+    {
+      "name": "co-mixed-int-float",
+      "source": "fixtures/corpus/conversions_overflow/co-mixed-int-float.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2.5\n0.4\n7.0\n3.0\n10.0\n"
+    }
+  ]
+}

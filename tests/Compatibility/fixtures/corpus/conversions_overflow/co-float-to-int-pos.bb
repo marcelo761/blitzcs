@@ -1,0 +1,7 @@
+Print Int(0.0)
+Print Int(0.4)
+Print Int(0.5)
+Print Int(0.6)
+Print Int(1.4)
+Print Int(1.5)
+Print Int(1.6)

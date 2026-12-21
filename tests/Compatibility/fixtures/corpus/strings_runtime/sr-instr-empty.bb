@@ -1,0 +1,5 @@
+Print Instr("abc","")
+Print Instr("abc","",2)
+Print Instr("abc","",4)
+Print Instr("","")
+Print Instr("","a")

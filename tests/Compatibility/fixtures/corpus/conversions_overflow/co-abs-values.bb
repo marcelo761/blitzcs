@@ -1,0 +1,6 @@
+Print Abs(0)
+Print Abs(5)
+Print Abs(-5)
+Print Abs(0.0)
+Print Abs(1.5)
+Print Abs(-1.5)

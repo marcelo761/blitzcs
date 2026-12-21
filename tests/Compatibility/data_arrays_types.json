@@ -1,0 +1,273 @@
+{
+  "description": "Differential corpus (data_arrays_types); expectations captured from native Blitz3D V1.118.",
+  "fixtures": [
+    {
+      "name": "dt-data-basic",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2.5\nhi\n"
+    },
+    {
+      "name": "dt-data-float-to-int",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-float-to-int.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n3\n-1\n-2\n2\n2\n"
+    },
+    {
+      "name": "dt-data-int-to-float",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-int-to-float.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.0\n-2.0\n0.0\n"
+    },
+    {
+      "name": "dt-data-to-string",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-to-string.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n1.5\n1.e-004\n"
+    },
+    {
+      "name": "dt-data-str-to-num",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-str-to-num.bb",
+      "expected_phase": "run",
+      "expected_stdout": "12\n100.0\n-3.5\n"
+    },
+    {
+      "name": "dt-data-restore",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-restore.bb",
+      "expected_phase": "run",
+      "expected_stdout": "121\n"
+    },
+    {
+      "name": "dt-data-restore-label",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-restore-label.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "dt-data-inside-if",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-inside-if.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "dt-data-after-end",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-after-end.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42\n"
+    },
+    {
+      "name": "dt-data-const-expr",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-const-expr.bb",
+      "expected_phase": "run",
+      "expected_stdout": "6\n10\n-5\n"
+    },
+    {
+      "name": "dt-data-read-into-array",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-read-into-array.bb",
+      "expected_phase": "run",
+      "expected_stdout": "15\n"
+    },
+    {
+      "name": "dt-data-read-into-field",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-read-into-field.bb",
+      "expected_phase": "run",
+      "expected_stdout": "37\n"
+    },
+    {
+      "name": "dt-data-out-of-data",
+      "source": "fixtures/corpus/data_arrays_types/dt-data-out-of-data.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    },
+    {
+      "name": "dt-dim-1d",
+      "source": "fixtures/corpus/data_arrays_types/dt-dim-1d.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n99\n"
+    },
+    {
+      "name": "dt-dim-2d",
+      "source": "fixtures/corpus/data_arrays_types/dt-dim-2d.bb",
+      "expected_phase": "run",
+      "expected_stdout": "23\n0\n"
+    },
+    {
+      "name": "dt-dim-3d",
+      "source": "fixtures/corpus/data_arrays_types/dt-dim-3d.bb",
+      "expected_phase": "run",
+      "expected_stdout": "77\n0\n"
+    },
+    {
+      "name": "dt-dim-float-bound",
+      "source": "fixtures/corpus/data_arrays_types/dt-dim-float-bound.bb",
+      "expected_phase": "run",
+      "expected_stdout": "11\n"
+    },
+    {
+      "name": "dt-dim-redim-clears",
+      "source": "fixtures/corpus/data_arrays_types/dt-dim-redim-clears.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n"
+    },
+    {
+      "name": "dt-dim-type",
+      "source": "fixtures/corpus/data_arrays_types/dt-dim-type.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n42\n"
+    },
+    {
+      "name": "dt-dim-string",
+      "source": "fixtures/corpus/data_arrays_types/dt-dim-string.bb",
+      "expected_phase": "run",
+      "expected_stdout": "[]\nok\n"
+    },
+    {
+      "name": "dt-dim-float",
+      "source": "fixtures/corpus/data_arrays_types/dt-dim-float.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.0\n2.5\n"
+    },
+    {
+      "name": "dt-dim-neg-bound",
+      "source": "fixtures/corpus/data_arrays_types/dt-dim-neg-bound.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    },
+    {
+      "name": "dt-dim-oob-2d",
+      "source": "fixtures/corpus/data_arrays_types/dt-dim-oob-2d.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    },
+    {
+      "name": "dt-vec-local",
+      "source": "fixtures/corpus/data_arrays_types/dt-vec-local.bb",
+      "expected_phase": "run",
+      "expected_stdout": "10\n"
+    },
+    {
+      "name": "dt-vec-global",
+      "source": "fixtures/corpus/data_arrays_types/dt-vec-global.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3.5\n"
+    },
+    {
+      "name": "dt-vec-field",
+      "source": "fixtures/corpus/data_arrays_types/dt-vec-field.bb",
+      "expected_phase": "run",
+      "expected_stdout": "88\n"
+    },
+    {
+      "name": "dt-vec-type-elem",
+      "source": "fixtures/corpus/data_arrays_types/dt-vec-type-elem.bb",
+      "expected_phase": "run",
+      "expected_stdout": "5\n1\n"
+    },
+    {
+      "name": "dt-vec-string",
+      "source": "fixtures/corpus/data_arrays_types/dt-vec-string.bb",
+      "expected_phase": "run",
+      "expected_stdout": "[][hi]\n"
+    },
+    {
+      "name": "dt-vec-const-bound",
+      "source": "fixtures/corpus/data_arrays_types/dt-vec-const-bound.bb",
+      "expected_phase": "run",
+      "expected_stdout": "12\n"
+    },
+    {
+      "name": "dt-vec-oob-rt",
+      "source": "fixtures/corpus/data_arrays_types/dt-vec-oob-rt.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    },
+    {
+      "name": "dt-type-new-first-last",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-new-first-last.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n2\n"
+    },
+    {
+      "name": "dt-type-before-after",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-before-after.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n2\n1\n1\n"
+    },
+    {
+      "name": "dt-type-insert-before",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-insert-before.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3\n1\n2\n"
+    },
+    {
+      "name": "dt-type-insert-after",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-insert-after.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n3\n1\n"
+    },
+    {
+      "name": "dt-type-insert-self",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-insert-self.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n"
+    },
+    {
+      "name": "dt-type-delete-each",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-delete-each.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n"
+    },
+    {
+      "name": "dt-type-delete-in-each",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-delete-in-each.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n3\n5\n"
+    },
+    {
+      "name": "dt-type-delete-null",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-delete-null.bb",
+      "expected_phase": "run",
+      "expected_stdout": "ok\n"
+    },
+    {
+      "name": "dt-type-delete-twice",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-delete-twice.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n"
+    },
+    {
+      "name": "dt-type-after-deleted-alias",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-after-deleted-alias.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n3\n"
+    },
+    {
+      "name": "dt-type-handle-roundtrip",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-handle-roundtrip.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n42\n"
+    },
+    {
+      "name": "dt-type-handle-deleted-zero",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-handle-deleted-zero.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n1\n1\n"
+    },
+    {
+      "name": "dt-type-handle-wrong-type",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-handle-wrong-type.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n"
+    },
+    {
+      "name": "dt-type-self-ref",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-self-ref.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n1\n"
+    },
+    {
+      "name": "dt-type-null-eq",
+      "source": "fixtures/corpus/data_arrays_types/dt-type-null-eq.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n1\n0\n"
+    }
+  ]
+}

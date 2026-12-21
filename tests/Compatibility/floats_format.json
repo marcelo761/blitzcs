@@ -1,0 +1,275 @@
+{
+  "description": "Differential corpus (floats_format); expectations captured from native Blitz3D V1.118.",
+  "fixtures": [
+    {
+      "name": "ff-zero",
+      "source": "fixtures/corpus/floats_format/ff-zero.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.0\n0.0\n"
+    },
+    {
+      "name": "ff-neg-zero",
+      "source": "fixtures/corpus/floats_format/ff-neg-zero.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-0.0\n-0.0\n"
+    },
+    {
+      "name": "ff-neg-zero-mul",
+      "source": "fixtures/corpus/floats_format/ff-neg-zero-mul.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-0.0\n"
+    },
+    {
+      "name": "ff-neg-zero-div",
+      "source": "fixtures/corpus/floats_format/ff-neg-zero-div.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-0.0\n"
+    },
+    {
+      "name": "ff-neg-zero-add",
+      "source": "fixtures/corpus/floats_format/ff-neg-zero-add.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.0\n"
+    },
+    {
+      "name": "ff-neg-zero-sub",
+      "source": "fixtures/corpus/floats_format/ff-neg-zero-sub.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-0.0\n"
+    },
+    {
+      "name": "ff-neg-zero-neg",
+      "source": "fixtures/corpus/floats_format/ff-neg-zero-neg.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-0.0\n"
+    },
+    {
+      "name": "ff-neg-zero-abs",
+      "source": "fixtures/corpus/floats_format/ff-neg-zero-abs.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.0\n"
+    },
+    {
+      "name": "ff-one",
+      "source": "fixtures/corpus/floats_format/ff-one.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.0\n-1.0\n1.0\n-1.0\n"
+    },
+    {
+      "name": "ff-half",
+      "source": "fixtures/corpus/floats_format/ff-half.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.5\n-0.5\n0.25\n0.125\n"
+    },
+    {
+      "name": "ff-small-1e-1",
+      "source": "fixtures/corpus/floats_format/ff-small-1e-1.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.1\n0.01\n0.001\n"
+    },
+    {
+      "name": "ff-small-1e-4",
+      "source": "fixtures/corpus/floats_format/ff-small-1e-4.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.e-004\n1.e-005\n1.e-006\n"
+    },
+    {
+      "name": "ff-small-1e-7",
+      "source": "fixtures/corpus/floats_format/ff-small-1e-7.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.e-007\n1.e-010\n1.e-016\n1.e-020\n"
+    },
+    {
+      "name": "ff-small-boundary",
+      "source": "fixtures/corpus/floats_format/ff-small-boundary.bb",
+      "expected_phase": "run",
+      "expected_stdout": "9.99e-004\n9.999e-004\n9.9999e-004\n0.0010001\n"
+    },
+    {
+      "name": "ff-small-neg",
+      "source": "fixtures/corpus/floats_format/ff-small-neg.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-0.001\n-1.e-004\n-1.e-005\n-1.23e-005\n"
+    },
+    {
+      "name": "ff-large-1e1",
+      "source": "fixtures/corpus/floats_format/ff-large-1e1.bb",
+      "expected_phase": "run",
+      "expected_stdout": "10.0\n100.0\n1000.0\n10000.0\n100000.0\n"
+    },
+    {
+      "name": "ff-large-1e6",
+      "source": "fixtures/corpus/floats_format/ff-large-1e6.bb",
+      "expected_phase": "run",
+      "expected_stdout": "999999.0\n1000000.0\n10000000.0\n10000000.0\n"
+    },
+    {
+      "name": "ff-large-1e8",
+      "source": "fixtures/corpus/floats_format/ff-large-1e8.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.e+008\n1.e+008\n1.e+009\n"
+    },
+    {
+      "name": "ff-large-1e12",
+      "source": "fixtures/corpus/floats_format/ff-large-1e12.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.e+012\n1.e+015\n1.e+020\n1.e+030\n"
+    },
+    {
+      "name": "ff-large-neg",
+      "source": "fixtures/corpus/floats_format/ff-large-neg.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-100000.0\n-1000000.0\n-10000000.0\n-1.e+008\n"
+    },
+    {
+      "name": "ff-round-6-1",
+      "source": "fixtures/corpus/floats_format/ff-round-6-1.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.23456\n1.23456\n1.23457\n1.23457\n"
+    },
+    {
+      "name": "ff-round-6-2",
+      "source": "fixtures/corpus/floats_format/ff-round-6-2.bb",
+      "expected_phase": "run",
+      "expected_stdout": "12.3456\n12.3456\n12.3456\n12.3457\n"
+    },
+    {
+      "name": "ff-round-6-3",
+      "source": "fixtures/corpus/floats_format/ff-round-6-3.bb",
+      "expected_phase": "run",
+      "expected_stdout": "123.456\n123.456\n123.456\n123.457\n"
+    },
+    {
+      "name": "ff-round-6-4",
+      "source": "fixtures/corpus/floats_format/ff-round-6-4.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1234.56\n1234.56\n1234.56\n1234.57\n"
+    },
+    {
+      "name": "ff-round-6-5",
+      "source": "fixtures/corpus/floats_format/ff-round-6-5.bb",
+      "expected_phase": "run",
+      "expected_stdout": "12345.6\n12345.6\n12345.7\n12345.7\n"
+    },
+    {
+      "name": "ff-round-6-carry",
+      "source": "fixtures/corpus/floats_format/ff-round-6-carry.bb",
+      "expected_phase": "run",
+      "expected_stdout": "9.99999\n10.0\n100.0\n1000.0\n"
+    },
+    {
+      "name": "ff-round-6-carry2",
+      "source": "fixtures/corpus/floats_format/ff-round-6-carry2.bb",
+      "expected_phase": "run",
+      "expected_stdout": "100000.0\n1000000.0\n10000000.0\n1.e+008\n"
+    },
+    {
+      "name": "ff-round-6-tie-even",
+      "source": "fixtures/corpus/floats_format/ff-round-6-tie-even.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.23457\n1.23458\n1.23459\n1.23459\n"
+    },
+    {
+      "name": "ff-round-sci",
+      "source": "fixtures/corpus/floats_format/ff-round-sci.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.23457e-005\n1.23457e+010\n1.e-004\n1.e+011\n"
+    },
+    {
+      "name": "ff-sci-trail-zero",
+      "source": "fixtures/corpus/floats_format/ff-sci-trail-zero.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2.e-005\n2.5e-005\n2.5e-005\n2.e+010\n2.5e+010\n"
+    },
+    {
+      "name": "ff-sci-exp-pad",
+      "source": "fixtures/corpus/floats_format/ff-sci-exp-pad.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.e-004\n1.e-010\n1.e+009\n1.e+010\n1.e+035\n"
+    },
+    {
+      "name": "ff-leading-dot",
+      "source": "fixtures/corpus/floats_format/ff-leading-dot.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.5\n0.25\n1.e-004\n-0.5\n0.5\n"
+    },
+    {
+      "name": "ff-trailing-dot",
+      "source": "fixtures/corpus/floats_format/ff-trailing-dot.bb",
+      "expected_phase": "run",
+      "expected_stdout": "5.0\n0.0\n123456.0\n-5.0\n"
+    },
+    {
+      "name": "ff-pi",
+      "source": "fixtures/corpus/floats_format/ff-pi.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3.14159\n3.14159\n-3.14159\n"
+    },
+    {
+      "name": "ff-inf-runtime",
+      "source": "fixtures/corpus/floats_format/ff-inf-runtime.bb",
+      "expected_phase": "run",
+      "expected_stdout": "Infinity\nInfinity\n"
+    },
+    {
+      "name": "ff-neginf-runtime",
+      "source": "fixtures/corpus/floats_format/ff-neginf-runtime.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-Infinity\n-Infinity\n"
+    },
+    {
+      "name": "ff-nan-runtime",
+      "source": "fixtures/corpus/floats_format/ff-nan-runtime.bb",
+      "expected_phase": "run",
+      "expected_stdout": "NaN\nNaN\n"
+    },
+    {
+      "name": "ff-inf-overflow",
+      "source": "fixtures/corpus/floats_format/ff-inf-overflow.bb",
+      "expected_phase": "run",
+      "expected_stdout": "Infinity\n-Infinity\n"
+    },
+    {
+      "name": "ff-nan-arith",
+      "source": "fixtures/corpus/floats_format/ff-nan-arith.bb",
+      "expected_phase": "run",
+      "expected_stdout": "NaN\nNaN\n0.0\n"
+    },
+    {
+      "name": "ff-subnormal",
+      "source": "fixtures/corpus/floats_format/ff-subnormal.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.e-038\n1.e-039\n9.99967e-042\n"
+    },
+    {
+      "name": "ff-str-int",
+      "source": "fixtures/corpus/floats_format/ff-str-int.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n42\n-42\n2147483647\n-2147483647\n"
+    },
+    {
+      "name": "ff-print-concat-float",
+      "source": "fixtures/corpus/floats_format/ff-print-concat-float.bb",
+      "expected_phase": "run",
+      "expected_stdout": "x=1.5\n1.5!\n1.e-004\n"
+    },
+    {
+      "name": "ff-float-var-assign-int",
+      "source": "fixtures/corpus/floats_format/ff-float-var-assign-int.bb",
+      "expected_phase": "run",
+      "expected_stdout": "42.0\n0.0\n-7.0\n"
+    },
+    {
+      "name": "ff-float-literal-upper-e",
+      "source": "fixtures/corpus/floats_format/ff-float-literal-upper-e.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1000.0\n1.e-004\n250.0\n2.5e-005\n"
+    },
+    {
+      "name": "ff-float-exact-boundary-8",
+      "source": "fixtures/corpus/floats_format/ff-float-exact-boundary-8.bb",
+      "expected_phase": "run",
+      "expected_stdout": "12345700.0\n12345700.0\n1.23457e+008\n"
+    }
+  ]
+}

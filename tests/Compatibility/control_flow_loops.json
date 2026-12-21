@@ -1,0 +1,273 @@
+{
+  "description": "Differential corpus (control_flow_loops); expectations captured from native Blitz3D V1.118.",
+  "fixtures": [
+    {
+      "name": "cf-select-int",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-int.bb",
+      "expected_phase": "run",
+      "expected_stdout": "20\n"
+    },
+    {
+      "name": "cf-select-multi",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-multi.bb",
+      "expected_phase": "run",
+      "expected_stdout": "zero\nodd\neven\nodd\neven\nodd\n"
+    },
+    {
+      "name": "cf-select-first-match",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-first-match.bb",
+      "expected_phase": "run",
+      "expected_stdout": "first\n"
+    },
+    {
+      "name": "cf-select-string",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-string.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n3\n4\n"
+    },
+    {
+      "name": "cf-select-string-case",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-string-case.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n"
+    },
+    {
+      "name": "cf-select-float",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-float.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n"
+    },
+    {
+      "name": "cf-select-default-first",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-default-first.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "cf-select-selector-once",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-selector-once.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n1\n"
+    },
+    {
+      "name": "cf-select-case-expr",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-case-expr.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n2\n"
+    },
+    {
+      "name": "cf-select-empty-case",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-empty-case.bb",
+      "expected_phase": "run",
+      "expected_stdout": "ok\n"
+    },
+    {
+      "name": "cf-select-nested",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-nested.bb",
+      "expected_phase": "run",
+      "expected_stdout": "11\n12\n21\n22\n"
+    },
+    {
+      "name": "cf-select-exit-loop",
+      "source": "fixtures/corpus/control_flow_loops/cf-select-exit-loop.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n"
+    },
+    {
+      "name": "cf-for-basic",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n3\n4\n5\n"
+    },
+    {
+      "name": "cf-for-neg-step",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-neg-step.bb",
+      "expected_phase": "run",
+      "expected_stdout": "5\n4\n3\n2\n1\n"
+    },
+    {
+      "name": "cf-for-neg-step2",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-neg-step2.bb",
+      "expected_phase": "run",
+      "expected_stdout": "10\n7\n4\n1\n"
+    },
+    {
+      "name": "cf-for-empty-pos",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-empty-pos.bb",
+      "expected_phase": "run",
+      "expected_stdout": "after\n"
+    },
+    {
+      "name": "cf-for-empty-neg",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-empty-neg.bb",
+      "expected_phase": "run",
+      "expected_stdout": "after\n"
+    },
+    {
+      "name": "cf-for-float-step",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-float-step.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0.0\n0.25\n0.5\n0.75\n1.0\n"
+    },
+    {
+      "name": "cf-for-float-neg-step",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-float-neg-step.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1.0\n0.75\n0.5\n0.25\n0.0\n"
+    },
+    {
+      "name": "cf-for-float-step-frac",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-float-step-frac.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3\n"
+    },
+    {
+      "name": "cf-for-step-zero-exit",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-step-zero-exit.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n"
+    },
+    {
+      "name": "cf-for-step-const-expr",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-step-const-expr.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n2\n4\n6\n"
+    },
+    {
+      "name": "cf-for-modify-var",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-modify-var.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n4\n7\n10\n"
+    },
+    {
+      "name": "cf-for-value-after",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-value-after.bb",
+      "expected_phase": "run",
+      "expected_stdout": "4\n0\n"
+    },
+    {
+      "name": "cf-for-next-var",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-next-var.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "cf-for-nested-exit",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-nested-exit.bb",
+      "expected_phase": "run",
+      "expected_stdout": "11\n21\n31\n"
+    },
+    {
+      "name": "cf-for-dynamic-to",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-dynamic-to.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n3\n4\n5\n"
+    },
+    {
+      "name": "cf-for-field-var",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-field-var.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n3\n4\n"
+    },
+    {
+      "name": "cf-for-array-var",
+      "source": "fixtures/corpus/control_flow_loops/cf-for-array-var.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n3\n4\n"
+    },
+    {
+      "name": "cf-repeat-until",
+      "source": "fixtures/corpus/control_flow_loops/cf-repeat-until.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n3\n"
+    },
+    {
+      "name": "cf-repeat-until-true-first",
+      "source": "fixtures/corpus/control_flow_loops/cf-repeat-until-true-first.bb",
+      "expected_phase": "run",
+      "expected_stdout": "10\n"
+    },
+    {
+      "name": "cf-repeat-forever-exit",
+      "source": "fixtures/corpus/control_flow_loops/cf-repeat-forever-exit.bb",
+      "expected_phase": "run",
+      "expected_stdout": "4\n"
+    },
+    {
+      "name": "cf-repeat-nested",
+      "source": "fixtures/corpus/control_flow_loops/cf-repeat-nested.bb",
+      "expected_phase": "run",
+      "expected_stdout": "6\n"
+    },
+    {
+      "name": "cf-while-basic",
+      "source": "fixtures/corpus/control_flow_loops/cf-while-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n3\n"
+    },
+    {
+      "name": "cf-while-false",
+      "source": "fixtures/corpus/control_flow_loops/cf-while-false.bb",
+      "expected_phase": "run",
+      "expected_stdout": "ok\n"
+    },
+    {
+      "name": "cf-while-exit",
+      "source": "fixtures/corpus/control_flow_loops/cf-while-exit.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3\n"
+    },
+    {
+      "name": "cf-if-single-line",
+      "source": "fixtures/corpus/control_flow_loops/cf-if-single-line.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n3\n4\n"
+    },
+    {
+      "name": "cf-if-elseif-chain",
+      "source": "fixtures/corpus/control_flow_loops/cf-if-elseif-chain.bb",
+      "expected_phase": "run",
+      "expected_stdout": "a\nb\nc\nd\n"
+    },
+    {
+      "name": "cf-if-else-if-space",
+      "source": "fixtures/corpus/control_flow_loops/cf-if-else-if-space.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n"
+    },
+    {
+      "name": "cf-goto-forward-back",
+      "source": "fixtures/corpus/control_flow_loops/cf-goto-forward-back.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3\n"
+    },
+    {
+      "name": "cf-goto-out-of-loop",
+      "source": "fixtures/corpus/control_flow_loops/cf-goto-out-of-loop.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\ndone=3\n"
+    },
+    {
+      "name": "cf-gosub-nested",
+      "source": "fixtures/corpus/control_flow_loops/cf-gosub-nested.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1(2)\n"
+    },
+    {
+      "name": "cf-gosub-multi-call",
+      "source": "fixtures/corpus/control_flow_loops/cf-gosub-multi-call.bb",
+      "expected_phase": "run",
+      "expected_stdout": "30\n"
+    },
+    {
+      "name": "cf-colon-separators",
+      "source": "fixtures/corpus/control_flow_loops/cf-colon-separators.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3\n30\n"
+    },
+    {
+      "name": "cf-end-in-function",
+      "source": "fixtures/corpus/control_flow_loops/cf-end-in-function.bb",
+      "expected_phase": "run",
+      "expected_stdout": "before\n"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+Print Float(".")
+Print Float("+")
+Print Float("-")
+Print Float("e5")
+Print Float("--1")

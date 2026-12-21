@@ -1,0 +1,5 @@
+Print Int(2.5)
+Print Int(3.5)
+Print Int(4.5)
+Print Int(5.5)
+Print Int(6.5)

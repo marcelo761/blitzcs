@@ -1,0 +1,6 @@
+Local s$=Chr(128)+Chr(160)+Chr(200)+Chr(255)
+Print Asc(Mid(s,1,1))
+Print Asc(Mid(s,2,1))
+Print Asc(Mid(s,3,1))
+Print Asc(Mid(s,4,1))
+Print Len(Mid(s,2,2))

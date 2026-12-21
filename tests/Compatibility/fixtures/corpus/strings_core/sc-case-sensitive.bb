@@ -1,0 +1,5 @@
+Print "a"="A"
+Print "A"<"a"
+Print "Z"<"a"
+Print "z">"A"
+Print "abc"="ABC"

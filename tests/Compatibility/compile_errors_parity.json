@@ -1,0 +1,307 @@
+{
+  "description": "Differential corpus (compile_errors_parity); expectations captured from native Blitz3D V1.118.",
+  "fixtures": [
+    {
+      "name": "ce-exit-outside",
+      "source": "fixtures/corpus/compile_errors_parity/ce-exit-outside.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-const-assign",
+      "source": "fixtures/corpus/compile_errors_parity/ce-const-assign.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-const-dup",
+      "source": "fixtures/corpus/compile_errors_parity/ce-const-dup.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-const-in-func",
+      "source": "fixtures/corpus/compile_errors_parity/ce-const-in-func.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-const-in-if",
+      "source": "fixtures/corpus/compile_errors_parity/ce-const-in-if.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-const-nonconst",
+      "source": "fixtures/corpus/compile_errors_parity/ce-const-nonconst.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-const-forward",
+      "source": "fixtures/corpus/compile_errors_parity/ce-const-forward.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-const-type",
+      "source": "fixtures/corpus/compile_errors_parity/ce-const-type.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-const-wrong-tag",
+      "source": "fixtures/corpus/compile_errors_parity/ce-const-wrong-tag.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-const-func-call",
+      "source": "fixtures/corpus/compile_errors_parity/ce-const-func-call.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dim-empty",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dim-empty.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dim-in-func",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dim-in-func.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dim-wrong-rank",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dim-wrong-rank.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dim-redim-rank",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dim-redim-rank.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dim-redim-type",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dim-redim-type.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dim-no-index",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dim-no-index.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dim-before-decl",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dim-before-decl.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dim-shadow-scalar",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dim-shadow-scalar.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dup-func",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dup-func.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dup-type",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dup-type.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dup-field",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dup-field.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dup-global",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dup-global.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dup-local",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dup-local.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-dup-param",
+      "source": "fixtures/corpus/compile_errors_parity/ce-dup-param.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-unknown-type",
+      "source": "fixtures/corpus/compile_errors_parity/ce-unknown-type.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-unknown-field",
+      "source": "fixtures/corpus/compile_errors_parity/ce-unknown-field.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-unknown-label-goto",
+      "source": "fixtures/corpus/compile_errors_parity/ce-unknown-label-goto.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-unknown-label-gosub",
+      "source": "fixtures/corpus/compile_errors_parity/ce-unknown-label-gosub.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-unknown-label-restore",
+      "source": "fixtures/corpus/compile_errors_parity/ce-unknown-label-restore.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-unknown-func",
+      "source": "fixtures/corpus/compile_errors_parity/ce-unknown-func.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-too-many-args",
+      "source": "fixtures/corpus/compile_errors_parity/ce-too-many-args.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-too-few-args",
+      "source": "fixtures/corpus/compile_errors_parity/ce-too-few-args.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-for-step-nonconst",
+      "source": "fixtures/corpus/compile_errors_parity/ce-for-step-nonconst.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-for-string-index",
+      "source": "fixtures/corpus/compile_errors_parity/ce-for-string-index.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-for-const-index",
+      "source": "fixtures/corpus/compile_errors_parity/ce-for-const-index.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-for-missing-next",
+      "source": "fixtures/corpus/compile_errors_parity/ce-for-missing-next.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-if-missing-endif",
+      "source": "fixtures/corpus/compile_errors_parity/ce-if-missing-endif.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-while-missing-wend",
+      "source": "fixtures/corpus/compile_errors_parity/ce-while-missing-wend.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-repeat-missing-until",
+      "source": "fixtures/corpus/compile_errors_parity/ce-repeat-missing-until.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-select-missing-end",
+      "source": "fixtures/corpus/compile_errors_parity/ce-select-missing-end.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-func-missing-end",
+      "source": "fixtures/corpus/compile_errors_parity/ce-func-missing-end.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-type-missing-end",
+      "source": "fixtures/corpus/compile_errors_parity/ce-type-missing-end.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-str-minus",
+      "source": "fixtures/corpus/compile_errors_parity/ce-str-minus.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-str-star",
+      "source": "fixtures/corpus/compile_errors_parity/ce-str-star.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-str-slash",
+      "source": "fixtures/corpus/compile_errors_parity/ce-str-slash.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-str-unary-minus",
+      "source": "fixtures/corpus/compile_errors_parity/ce-str-unary-minus.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-obj-arith",
+      "source": "fixtures/corpus/compile_errors_parity/ce-obj-arith.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-obj-print",
+      "source": "fixtures/corpus/compile_errors_parity/ce-obj-print.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-obj-diff-eq",
+      "source": "fixtures/corpus/compile_errors_parity/ce-obj-diff-eq.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-vec-nonconst-bound",
+      "source": "fixtures/corpus/compile_errors_parity/ce-vec-nonconst-bound.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-vec-neg-bound",
+      "source": "fixtures/corpus/compile_errors_parity/ce-vec-neg-bound.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-vec-copy",
+      "source": "fixtures/corpus/compile_errors_parity/ce-vec-copy.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-data-nonconst",
+      "source": "fixtures/corpus/compile_errors_parity/ce-data-nonconst.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-return-value-main",
+      "source": "fixtures/corpus/compile_errors_parity/ce-return-value-main.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-gosub-in-func",
+      "source": "fixtures/corpus/compile_errors_parity/ce-gosub-in-func.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-default-nonconst",
+      "source": "fixtures/corpus/compile_errors_parity/ce-default-nonconst.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-wrong-var-suffix",
+      "source": "fixtures/corpus/compile_errors_parity/ce-wrong-var-suffix.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-wrong-str-suffix",
+      "source": "fixtures/corpus/compile_errors_parity/ce-wrong-str-suffix.bb",
+      "expected_phase": "compile_error"
+    },
+    {
+      "name": "ce-unclosed-string",
+      "source": "fixtures/corpus/compile_errors_parity/ce-unclosed-string.bb",
+      "expected_phase": "run",
+      "expected_stdout": "hell\n"
+    },
+    {
+      "name": "ce-int-div-min-neg1",
+      "source": "fixtures/corpus/compile_errors_parity/ce-int-div-min-neg1.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2147483647\n"
+    }
+  ]
+}

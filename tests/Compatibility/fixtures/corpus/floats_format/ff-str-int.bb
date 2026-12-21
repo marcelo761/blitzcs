@@ -1,0 +1,5 @@
+Print Str(0)
+Print Str(42)
+Print Str(-42)
+Print Str(2147483647)
+Print Str(-2147483648)

@@ -1,0 +1,6 @@
+Print "["+LSet("ab",5)+"]"
+Print "["+LSet("abcdef",4)+"]"
+Print "["+LSet("ab",0)+"]"
+Print "["+RSet("ab",5)+"]"
+Print "["+RSet("abcdef",4)+"]"
+Print "["+RSet("ab",0)+"]"

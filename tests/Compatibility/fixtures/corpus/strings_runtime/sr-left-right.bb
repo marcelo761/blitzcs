@@ -1,0 +1,6 @@
+Print Left("abcdef",0)
+Print Left("abcdef",3)
+Print Left("abcdef",99)
+Print Right("abcdef",0)
+Print Right("abcdef",3)
+Print Right("abcdef",99)

@@ -1,0 +1,221 @@
+{
+  "description": "Differential corpus (strings_runtime); expectations captured from native Blitz3D V1.118.",
+  "fixtures": [
+    {
+      "name": "sr-chr-asc-high",
+      "source": "fixtures/corpus/strings_runtime/sr-chr-asc-high.bb",
+      "expected_phase": "run",
+      "expected_stdout": "128=128\n145=145\n162=162\n179=179\n196=196\n213=213\n230=230\n247=247\n255\n"
+    },
+    {
+      "name": "sr-chr-wrap",
+      "source": "fixtures/corpus/strings_runtime/sr-chr-wrap.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n1\n255\n255\n"
+    },
+    {
+      "name": "sr-asc-empty-and-multi",
+      "source": "fixtures/corpus/strings_runtime/sr-asc-empty-and-multi.bb",
+      "expected_phase": "run",
+      "expected_stdout": "-1\n65\n0\n"
+    },
+    {
+      "name": "sr-len-basic-and-high",
+      "source": "fixtures/corpus/strings_runtime/sr-len-basic-and-high.bb",
+      "expected_phase": "run",
+      "expected_stdout": "0\n3\n3\n"
+    },
+    {
+      "name": "sr-upper-lower-ascii",
+      "source": "fixtures/corpus/strings_runtime/sr-upper-lower-ascii.bb",
+      "expected_phase": "run",
+      "expected_stdout": "ABCDEF09!?\nabcdef09!?\n"
+    },
+    {
+      "name": "sr-upper-lower-high",
+      "source": "fixtures/corpus/strings_runtime/sr-upper-lower-high.bb",
+      "expected_phase": "run",
+      "expected_stdout": "224\n252\n192\n214\n154\n"
+    },
+    {
+      "name": "sr-mid-2arg",
+      "source": "fixtures/corpus/strings_runtime/sr-mid-2arg.bb",
+      "expected_phase": "run",
+      "expected_stdout": "abcdef\ncdef\nf\n\n\n"
+    },
+    {
+      "name": "sr-mid-3arg",
+      "source": "fixtures/corpus/strings_runtime/sr-mid-3arg.bb",
+      "expected_phase": "run",
+      "expected_stdout": "bcd\n\nbcdef\n\nbcdef\n"
+    },
+    {
+      "name": "sr-mid-cp1252",
+      "source": "fixtures/corpus/strings_runtime/sr-mid-cp1252.bb",
+      "expected_phase": "run",
+      "expected_stdout": "128\n160\n200\n255\n2\n"
+    },
+    {
+      "name": "sr-left-right",
+      "source": "fixtures/corpus/strings_runtime/sr-left-right.bb",
+      "expected_phase": "run",
+      "expected_stdout": "\nabc\nabcdef\n\ndef\nabcdef\n"
+    },
+    {
+      "name": "sr-instr-basic",
+      "source": "fixtures/corpus/strings_runtime/sr-instr-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n4\n0\n0\n0\n"
+    },
+    {
+      "name": "sr-instr-empty",
+      "source": "fixtures/corpus/strings_runtime/sr-instr-empty.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n2\n4\n1\n0\n"
+    },
+    {
+      "name": "sr-instr-cp1252",
+      "source": "fixtures/corpus/strings_runtime/sr-instr-cp1252.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n5\n3\n0\n"
+    },
+    {
+      "name": "sr-replace-basic",
+      "source": "fixtures/corpus/strings_runtime/sr-replace-basic.bb",
+      "expected_phase": "run",
+      "expected_stdout": "XabX\nabc\nac\n\n"
+    },
+    {
+      "name": "sr-replace-cp1252",
+      "source": "fixtures/corpus/strings_runtime/sr-replace-cp1252.bb",
+      "expected_phase": "run",
+      "expected_stdout": "5\n233\n233\n255\n"
+    },
+    {
+      "name": "sr-hex-values",
+      "source": "fixtures/corpus/strings_runtime/sr-hex-values.bb",
+      "expected_phase": "run",
+      "expected_stdout": "00000000\n00000001\n000000FF\nFFFFFFFF\n7FFFFFFF\n80000001\n1234ABCD\n"
+    },
+    {
+      "name": "sr-bin-values",
+      "source": "fixtures/corpus/strings_runtime/sr-bin-values.bb",
+      "expected_phase": "run",
+      "expected_stdout": "00000000000000000000000000000000\n00000000000000000000000000000001\n00000000000000000000000000001010\n11111111111111111111111111111111\n01111111111111111111111111111111\n10000000000000000000000000000001\n"
+    },
+    {
+      "name": "sr-lset-rset",
+      "source": "fixtures/corpus/strings_runtime/sr-lset-rset.bb",
+      "expected_phase": "run",
+      "expected_stdout": "[ab   ]\n[abcd]\n[]\n[   ab]\n[cdef]\n[]\n"
+    },
+    {
+      "name": "sr-lset-rset-cp1252",
+      "source": "fixtures/corpus/strings_runtime/sr-lset-rset-cp1252.bb",
+      "expected_phase": "run",
+      "expected_stdout": "5\n128\n32\n32\n255\n"
+    },
+    {
+      "name": "sr-trim-ascii",
+      "source": "fixtures/corpus/strings_runtime/sr-trim-ascii.bb",
+      "expected_phase": "run",
+      "expected_stdout": "[abc]\n[abc]\n[]\n[]\n"
+    },
+    {
+      "name": "sr-trim-high-and-ctrl",
+      "source": "fixtures/corpus/strings_runtime/sr-trim-high-and-ctrl.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n0\n1\n"
+    },
+    {
+      "name": "sr-string-repeat",
+      "source": "fixtures/corpus/strings_runtime/sr-string-repeat.bb",
+      "expected_phase": "run",
+      "expected_stdout": "[ababab]\n[xxxxx]\n[]\n[]\n[]\n"
+    },
+    {
+      "name": "sr-string-repeat-cp1252",
+      "source": "fixtures/corpus/strings_runtime/sr-string-repeat-cp1252.bb",
+      "expected_phase": "run",
+      "expected_stdout": "4\n128\n128\n"
+    },
+    {
+      "name": "sr-cmp-chr-128-255",
+      "source": "fixtures/corpus/strings_runtime/sr-cmp-chr-128-255.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n0\n1\n0\n1\n1\n"
+    },
+    {
+      "name": "sr-cmp-chr-all-pairs",
+      "source": "fixtures/corpus/strings_runtime/sr-cmp-chr-all-pairs.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n"
+    },
+    {
+      "name": "sr-cmp-chr-eq-self",
+      "source": "fixtures/corpus/strings_runtime/sr-cmp-chr-eq-self.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n"
+    },
+    {
+      "name": "sr-cmp-chr-nul",
+      "source": "fixtures/corpus/strings_runtime/sr-cmp-chr-nul.bb",
+      "expected_phase": "run",
+      "expected_stdout": "1\n1\n0\n2\n"
+    },
+    {
+      "name": "sr-select-chr-high",
+      "source": "fixtures/corpus/strings_runtime/sr-select-chr-high.bb",
+      "expected_phase": "run",
+      "expected_stdout": "2\n"
+    },
+    {
+      "name": "sr-mid-nul",
+      "source": "fixtures/corpus/strings_runtime/sr-mid-nul.bb",
+      "expected_phase": "run",
+      "expected_stdout": "5\n0\nb\n0\nc\n"
+    },
+    {
+      "name": "sr-replace-nul",
+      "source": "fixtures/corpus/strings_runtime/sr-replace-nul.bb",
+      "expected_phase": "run",
+      "expected_stdout": "3\naZb\n"
+    },
+    {
+      "name": "sr-left-neg",
+      "source": "fixtures/corpus/strings_runtime/sr-left-neg.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    },
+    {
+      "name": "sr-right-neg",
+      "source": "fixtures/corpus/strings_runtime/sr-right-neg.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    },
+    {
+      "name": "sr-lset-neg",
+      "source": "fixtures/corpus/strings_runtime/sr-lset-neg.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    },
+    {
+      "name": "sr-rset-neg",
+      "source": "fixtures/corpus/strings_runtime/sr-rset-neg.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    },
+    {
+      "name": "sr-mid-zero",
+      "source": "fixtures/corpus/strings_runtime/sr-mid-zero.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    },
+    {
+      "name": "sr-instr-zero",
+      "source": "fixtures/corpus/strings_runtime/sr-instr-zero.bb",
+      "expected_phase": "runtime_error",
+      "expected_stdout": ""
+    }
+  ]
+}
