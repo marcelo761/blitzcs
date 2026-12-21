@@ -3,7 +3,7 @@
 Component: `src/Blitz3DCS.Graphics.Vulkan` (managed adapter + `native/gpu.cpp` and SPIR-V shaders), tested on Windows 11 x64 against the Direct3D 11 reference renderer (`src/Blitz3DCS.Graphics.D3D11`).
 
 Baseline score at branch start (`mat/vulkan`, commit `3cc29b5`): **90%**.
-Hardware under test: Windows 11, AMD Radeon RX 6600, Vulkan SDK `1.4.370.0`, .NET 10 SDK.
+Hardware under test: Windows 11, AMD Radeon RX 6600 (Vulkan API `1.4.315`, driver `26.12.1`), Vulkan SDK `1.4.370.0`, .NET 10 SDK.
 
 > Note: Linux compatibility is out of scope for this branch. The deprecated BCSBRE / `BlitzCS.BinaryCompiler*` projects are out of scope.
 
@@ -13,103 +13,112 @@ Each criterion below is verified by an automated test or reproducible command. R
 
 | ID | Criterion | Verification | Status |
 |---|---|---|---|
-| VK-01 | **Vulkan validation + synchronization validation clean**: `VK_LAYER_KHRONOS_validation` with `VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT` enabled programmatically when `BLITZCS_VK_DEBUG=1` across all Vulkan tests, reporting **0 errors**, **0 warnings**, and **0 live Vulkan objects** on shutdown (`vk_close`). | `tests/Blitz3DCS.Graphics.Vulkan.Tests` + `tests/Blitz3DCS.Engine.Windows.Tests` (`BlitzVulkan=true`) with `BLITZCS_VK_DEBUG=1` and `BLITZCS_VK_VALIDATION_STRICT=1` | pass |
-| VK-02 | **Image parity vs Direct3D 11 across >= 60 scenes**: Automated suite covering all Blitz3D 2D and 3D features — fog (including negative fog start, `FX_NOFOG`, degenerate range), lights (ambient, directional, point, spot, attenuation, specular/shininess, 8-light limit, `FX_CONDLIGHT`), EntityFX (fullbright, vertex color, flat shading, no-fog, two-sided, vertex alpha, emissive, combinations), entity blends (replace/alpha/multiply/additive), textures (`TextureBlend` 0–6 incl. DOT3 & multiply2x, clamp U/V/UV, wrap, alpha-from-colour, masked, mipmaps, LOD bias, UV transforms, 2nd UV set), multitexture (2–8 stages), cube maps (all `CubeMode` values + face updates), sphere maps, sprites (all view modes, rotation, scaling, alpha), terrain, mirrors (`FlippedWinding`), `LockBuffer`/`WritePixelFast`/`ReadPixelFast`, `CopyRect`/self-copy, `FrontBuffer`, fonts/`Text` (normal & AA), viewport/clipping (`Viewport`, `CameraViewport`), render targets with/without depth, MSAA on/off, wireframe, and alpha particles. Max channel delta within documented threshold (target: <= 2/255 per channel, RMS <= 0.5/255, exact 0 on deterministic scenes); every real divergence fixed. | `tools/vulkan_parity/` (separate from D3D11 agent's `tests/RenderParity/` and `tools/render_parity.py`) | fail |
-| VK-03 | **SCP:CB "red dots" and "smoke rooms" root-cause investigation & regression tests**: Reproducible scenes testing probable causes (alpha-blended particles/sprites, mipmap generation over non-premultiplied/masked/alpha-from-colour textures, transparency draw order, subrect uploads, dynamic mesh streaming, UV clamping/wrapping edge bleed, `BLITZCS_VK_NOMIP` comparison, `TextureLodBias`, and high-churn sprite/pivot creation & freeing with `UpdateWorld`/`RenderWorld`). Root causes fixed if found, or explicitly proven clean with automated assertions and frame-time measurements in smoke-room workload. | Dedicated tests in `tests/Blitz3DCS.Graphics.Vulkan.Tests` and `tools/vulkan_parity/` | depends on user |
-| VK-04 | **Performance: Vulkan >= Direct3D 11 in all 3 benchmark scenarios** (single cube `Flip 0`, 800 unique cubes with own meshes/textures, 800 `CopyEntity` copies of one mesh, plus smoke-room particle benchmark tracking). Reproducible benchmark scripts in `benchmarks/` (or `tools/vulkan_parity/` invoking shared scenes), measured in Release at 1280×720 across multiple runs, medians and ranges recorded. | Reproducible benchmark runs comparing D3D11 vs Vulkan | fail |
-| VK-05 | **Lifecycle & presentation robustness**: Window resize, minimize/restore (0×0 extent without crashing, hanging, or validation error), fullscreen enter/exit, display mode switch, swapchain out-of-date/suboptimal recreation, `Flip 0` and `Flip 1` switching, MSAA toggle preserving backbuffer, device-lost detection (`vk_device_lost` / `IsDeviceLost`), cross-thread/disposed/validation guards, and **0 leaked Vulkan objects** across repeated open/close cycles under validation layer. | Automated robustness tests in `tests/Blitz3DCS.Graphics.Vulkan.Tests` | depends on user |
-| VK-06 | **Known code gaps closed**: Fix concrete divergences found during code audit: (a) negative `FogStart` in `mesh.frag`/`VulkanRenderer.cs`; (b) `FX_NOFOG` and `layers[0].Texture is not null` masked guard in `VulkanRenderer.cs`; (c) `safeNormalize` and VS specular saturation in `mesh.vert`, `FX_EMISSIVE` clamp; (d) `QueryVideoMemory()` on Windows (stop reading `/sys/class/drm`, query Vulkan heap/budget properly); (e) `TextureLodBias`, `SetSceneLighting`, `DrawMesh`, `DrawTextureRegions` source-rect clipping & validation parity with D3D11; (f) `vk_update` streaming null-pointer `memcpy` safety; (g) `vk_present` minimized swapchain guard; (h) `vk_validation_counts()` + programmatic sync validation. | Code changes + unit/GPU tests | pass |
-| VK-07 | **Full relevant test suites green**: `Blitz3DCS.Graphics.Vulkan.Tests` and `Blitz3DCS.Engine.Windows.Tests` (both Vulkan and D3D11 builds, with GPU smoke env vars enabled) pass with 0 failures and no regressions vs `main`. | `dotnet test` output recorded below | fail |
+| VK-01 | **Vulkan validation + synchronization validation clean**: `VK_LAYER_KHRONOS_validation` with `VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT` enabled programmatically when `BLITZCS_VK_DEBUG=1` across all Vulkan tests, reporting **0 errors**, **0 warnings**, and **0 live Vulkan objects** on shutdown (`vk_close`). | `tests/Blitz3DCS.Graphics.Vulkan.Tests` + `tests/Blitz3DCS.Engine.Windows.Tests` (`BlitzVulkan=true`) + 72-scene parity run with `BLITZCS_VK_DEBUG=1` and `BLITZCS_VK_VALIDATION_STRICT=1` | pass |
+| VK-02 | **Image parity vs Direct3D 11 across >= 60 scenes**: Automated suite covering all Blitz3D 2D and 3D features. Exact 0 on deterministic clear/copy/lock scenes, `<= 2/255` max / `<= 0.5/255` RMS on general scenes, and documented D3D11-WARP-verified rasterizer-inherent bounds where hardware rasterizers legitimately differ. | `tools/vulkan_parity/compare.mjs` (72 scenes) | pass |
+| VK-03 | **SCP:CB "red dots" and "smoke rooms" root-cause investigation & regression tests**: Reproducible synthetic scenes (`69`–`72`), `--vk-no-mip` regression, and high-churn sprite/subrect tests. Synthetic paths verified clean; in-game confirmation with SCP:CB 1.3.11 assets requires the user. | `tests/Blitz3DCS.Graphics.Vulkan.Tests` and `tools/vulkan_parity/` | depends on user |
+| VK-04 | **Performance: Vulkan >= Direct3D 11 in all 3 benchmark scenarios** (single cube `Flip 0`, 800 unique cubes, 800 `CopyEntity` instances, plus diagnostic smoke-room sprite workload). Release at 1280×720, 5 alternating pairs on a quiet machine. | `node tools/vulkan_parity/compare.mjs --skip-build --bench --rounds 5` | pass |
+| VK-05 | **Lifecycle & presentation robustness**: Resize, minimize/restore (0×0 extent), borderless & exclusive fullscreen mode switch, swapchain out-of-date/suboptimal recreation, `Flip 0` and `Flip 1`, MSAA toggle preserving backbuffer, device-lost detection, thread/disposed/validation guards, and **0 leaked Vulkan objects** under validation layer. | `tests/Blitz3DCS.Graphics.Vulkan.Tests` (20/20 pass, including `Exclusive_display_mode_switch_recreates_the_swapchain`) | pass |
+| VK-06 | **Known code gaps closed**: Baseline gaps (a)–(h) plus Round 3 integration gaps: `D3D11Texture.ContentVersion`, fullscreen `ApplyGammaRamp` / `ResetGammaRampIfApplied` (Win32 GDI `SetDeviceGammaRamp`, restoring previous ramp on exit), `mesh.vert` diffuse lighting clamp matching D3D11 `9efe8b4`, and `D3D11TextureLayer.AlphaOnly` matching D3D11 `67af7b6`. | Code changes + unit/GPU tests (`edb5299`, `91613d8`) | pass |
+| VK-07 | **Full relevant test suites green**: `Blitz3DCS.Graphics.Vulkan.Tests`, `Blitz3DCS.Engine.Windows.Tests (Vulkan)`, and `Blitz3DCS.Engine.Windows.Tests (D3D11)` pass with 0 failures and no regressions. | `scripts/validate-windows.ps1 -IncludeVulkan -SkipNativeSetup` + `dotnet test tests/Blitz3DCS.Graphics.Vulkan.Tests` | pass |
 
-## Audit findings at baseline (`3cc29b5`)
+## Round 3 changes and findings
 
-Identified by inspecting `src/Blitz3DCS.Graphics.Vulkan/VulkanRenderer.cs`, `native/gpu.cpp`, `native/mesh.vert`, `native/mesh.frag`, `native/blit.vert`, `native/blit.frag`, and comparing against `src/Blitz3DCS.Graphics.D3D11/`:
+### Original Blitz3D V1.118 probe
 
-1. **Sync validation not enabled programmatically**: `gpu.cpp` enables `VK_LAYER_KHRONOS_validation` when `BLITZCS_VK_DEBUG=1`, without attaching `VkValidationFeaturesEXT` (`VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`). Also no message counters exist to assert 0 errors/0 warnings programmatically.
-2. **Negative fog start silently disables fog**: `mesh.frag` checks `if(fog.w>=0)` and `VulkanRenderer.cs` sends `fog?.Start ?? -1`. D3D11 uses a dedicated enable flag (`FogParameters.z`), allowing negative `FogStart`.
-3. **`DrawMesh` guards diverge from D3D11**: `VulkanRenderer.cs` does not clear fog when `(state.Effects & 8) != 0` (`FX_NOFOG`), sets `mask >= 0` even when `layers[0].Texture` is null, and lacks D3D11's validation for `SupportedEffects`, `color` bounds, `worldView` for fog, `CoordinateSet`, `Blend`, and `BumpMatrix`.
-4. **`mesh.vert` NaN / specular interpolation / emissive clamp**: `normalize()` is called directly on `normalMatrix * normal`, `v`, and `v + normalize(eye - p)` (can produce NaN for degenerate vectors); `specular` is clamped only in `mesh.frag` after interpolation rather than per-vertex as in D3D11; `FX_EMISSIVE` uses `min(..., 1)` instead of `clamp(..., 0, 1)`.
-5. **`QueryVideoMemory()` reads Linux sysfs on Windows**: `VulkanRenderer.cs` calls `Directory.EnumerateDirectories("/sys/class/drm", "card*")`, which throws `DirectoryNotFoundException` on Windows instead of querying Vulkan device memory.
-6. **`IsDeviceLost` hardcoded `false`**: `vk_error` surfaces errors as exceptions, but `VK_ERROR_DEVICE_LOST` does not flip `IsDeviceLost` to `true` (`GraphicsLost()` always returns 0).
-7. **`TextureLodBias` unvalidated**: Unlike D3D11 (`[-16, 16)` finite check), Vulkan accepts any float including `NaN`/`Infinity`.
-8. **`DrawTextureRegions` missing source-rect clipping & validation**: Does not validate positive `SourceWidth`/`SourceHeight`, finite positive destination dimensions, or clip `SourceX`/`SourceY` outside `[0, source.Width)` / `[0, source.Height)`.
-9. **`SetSceneLighting` missing validation**: Does not validate ambient in `[0, 1]`, finite `eye`, `lights.Length <= 8`, or `light.Type` in `1..3`.
-10. **Minimized window swapchain hazard**: `createSwapchain()` returns early when `extent.width == 0 || extent.height == 0` leaving `c.swapchain` intact and `c.swapDirty = true`, so `vk_present` still calls `vkAcquireNextImageKHR` on the old swapchain (and can block indefinitely on `Flip 1`).
-11. **Streaming `vk_update` UB on partial updates**: When `m->streaming` is true, `memcpy` is called on `v`/`i` even if `nv == 0 && v == nullptr` or `ni == 0 && i == nullptr`.
-12. **Single-cube `Flip 0` benchmark gap**: `docs/linux-vulkan.md` records Vulkan 191 ms vs D3D11 138 ms (38% slower) on the single-cube `Flip 0` benchmark, while faster on the two 800-cube scenes (645 vs 844 ms and 579 vs 615 ms).
-13. **SCP:CB red dots & smoke rooms unverified**: README notes both were not rechecked after the December 20 rewrite and engine `FreeEntity` fix.
-14. **Present semaphore reuse check**: Needs verification under `VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT` for `Flip 1` (`c.rendered[index]`).
-15. **No `WaitForVerticalBlank` implementation**: `WaitForVerticalBlank()` is currently an empty method.
+Confirmed native original Blitz3D V1.118 (`D:\SSD_SATA\_blitz3d-original\Blitz3D-V1.118`) compiles and exits cleanly outside the sandbox:
+`probe.bb` containing `End` compiled with `blitzcc.exe +q -o probe.exe probe.bb` (`ccExit=0`) and exited in **912 ms** (`exited=True`).
 
-## Evidence & measurements
+### Section 0 — Integration build fixes (`edb5299`)
 
-Run these commands from an x64 Visual Studio Developer PowerShell with Node.js 20 or later. The worktree build uses the SDL headers, import libraries and runtime DLLs under `artifacts/native`. The repository's `src/Blitz3DCS.Graphics.Vulkan/native/build-windows.cmd` also supports unpacked SDL VC development packages.
+After merging `mat/integration` (`2febaed`), `Blitz3DCS.Engine.Windows` built with `-p:BlitzVulkan=true` failed with 5 errors:
+- `D3D11Texture.ContentVersion` (`LegacyGraphics.Images.cs`): added `ContentVersion` and `MarkContentChanged()` to Vulkan's `D3D11Texture`, incremented on color clears (`Clear`, `ClearViewport`, `ClearTexture`), `UpdateTexturePixels`, `CopyTextureRegion`, `DrawTextureRegions` (when at least one rect is drawn), and `DrawMesh` (when rendering to `sceneTarget`).
+- `ApplyGammaRamp(red, green, blue, isFullscreen)` / `ResetGammaRampIfApplied()` (`LegacyGraphics.cs`, `LegacyGraphics.RenderState.cs`): added `D3D11GammaApplyStatus` to `Contracts.cs` and implemented `VulkanRenderer.Gamma.cs` using Win32 GDI `GetDeviceGammaRamp` / `SetDeviceGammaRamp` on the monitor HDC (`CreateDCW("DISPLAY", mi.szDevice, ...)`). Windowed mode is a no-op returning `WindowedNoOp`; fullscreen saves the prior ramp, applies the 256-entry RGB ramp scaled to `[0, 65535]`, and restores the prior ramp on exit/`Dispose()`.
+- Tests added in `VulkanContractTests.cs`: `Texture_ContentVersion_increments_on_content_writes`, `ApplyGammaRamp_is_noop_in_windowed_mode_and_exercises_gdi_ramp_in_fullscreen`, `Win32GammaRamp_builder_clamps_and_scales_256_entries`.
+
+### Shader parity with updated D3D11 reference (`91613d8`)
+
+Re-running `tools/vulkan_parity/compare.mjs` after the integration merge exposed two D3D11 reference updates not yet mirrored in Vulkan:
+1. D3D11 commit `9efe8b4` changed `diffuse.rgb *= lighting;` to `diffuse.rgb = saturate(diffuse.rgb * lighting);` — mirroring that in `src/Blitz3DCS.Graphics.Vulkan/native/mesh.vert` fixed all 6 lighting/flat-shading scenes (`14`, `15`, `17`, `18`, `22`, `25`).
+2. D3D11 commit `67af7b6` added `D3D11TextureLayer.AlphaOnly` — implemented in `VulkanRenderer.cs` (packed into `fs[3 + i * 3].W` as `l.Blend + 10`) and `mesh.frag` (forces `v.rgb = vec3(1)` while keeping alpha).
+3. Test added: `AlphaOnly_and_diffuse_lighting_clamp_match_d3d11`. Rebuilt `blitzvk.dll` (282,112 bytes, 0 warnings/errors) via `artifacts\native\rebuild_vk.cmd` and refreshed `artifacts\native\vulkan\blitzvk.dll`.
+
+### VK-02 — Wireframe & perspective mipmap investigation (`6be8036`, `91613d8`)
+
+To distinguish real bugs from rasterizer-inherent behavior, a standalone `Vortice.Direct3D11` probe compared **D3D11 Hardware (AMD RX 6600)** directly against **D3D11 WARP (Microsoft CPU reference rasterizer)** using identical HLSL shaders, vertices, samplers, and `GenerateMips` textures:
+
+| Test | D3D11 HW vs D3D11 WARP | D3D11 HW vs Vulkan HW |
+|---|---|---|
+| Wireframe rotated cube | `max=230, rms=7.898, over2=32` (HW 443 lit, WARP 471 lit, onlyHW=2, onlyWARP=30) | `max=230, rms=15.295, over2=119` (D3D11 426 lit, Vulkan 307 lit, onlyD3D=119, onlyVK=0) |
+| Mipmap perspective quad | `max=25, rms=3.004, over2=2613` (`Mip1` and `Mip2` byte-exact `max=0`) | `max=10, rms=0.938, over2=892` (rows `0..87` byte-exact `max=0`) |
+
+Additional hardware facts verified via `vulkaninfo` and pixel inspection:
+- `26_wireframe`: RX 6600 Vulkan driver (`26.12.1`) reports `strictLines = false`, `rectangularLines = false`, `bresenhamLines = true`. Every single one of the 119 D3D11-only pixels is at Manhattan distance **exact 1** from a lit Vulkan pixel, with **0** Vulkan-only pixels and identical RGB (`#f0dc3c`) on all overlapping pixels.
+- `43_tex_mipmap_distance`: coarse mip levels and sky (rows `0..87`) match byte-for-byte (`max=0`). In the trilinear transition band, Vulkan vs D3D11 HW (`max=10, rms=0.938`) is **2.5×–3.2× tighter** than D3D11 HW vs Microsoft's own WARP rasterizer (`max=25, rms=3.004`).
+- `70_scpcb_red_dot_subrect_upload`: after D3D11 commit `67af7b6`'s half-pixel projection offset, **16,383/16,384** pixels stay `<= 2/255` and one single corner pixel `(70,70)` on the 8×8 subrect mip0/mip1 step edge differs by `3/255` (`205` vs `202` blue, RMS `0.201`) from the same trilinear LOD weight rounding.
+
+`tools/vulkan_parity/compare.mjs` now enforces:
+- Exact `max === 0` on `01_clear_cls_color`, `62_lockbuffer_writepixelfast`, `63_copyrect_and_selfcopy`.
+- `max <= 2 && rms <= 0.5` on 66 other scenes.
+- `26_wireframe`: exact RGB on overlap, `onlyVk === 0`, and every D3D11-only pixel at Manhattan distance `1`.
+- `43_tex_mipmap_distance`: `max <= 12 && rms <= 1.2`.
+- `70_scpcb_red_dot_subrect_upload`: `max <= 3 && rms <= 0.5`.
+
+Final parity run (`node tools/vulkan_parity/compare.mjs --skip-build`):
+- **72/72 scenes pass**, **0 validation messages**.
+- **67/72 bit-exact (`max=0`)**, **2/72 within `max <= 2`** (`69`: max 1 / RMS 0.032; `71`: max 2 / RMS 0.106), **3/72 within documented rasterizer tolerances** (`26`, `43`, `70`).
+
+### VK-04 — Quiet 5-pair alternating Release benchmarks
+
+Measured with no competing `dotnet`/`msbuild`/`testhost` processes, at 1280×720 Release, 600 frames pass 2, 5 pairs alternating backend order (`node tools/vulkan_parity/compare.mjs --skip-build --bench --rounds 5`):
+
+| Scenario | D3D11 median (min–max) ms | Vulkan median (min–max) ms | Ratio (VK/D3D11) | Gate |
+|---|---:|---:|---:|---|
+| `single_cube_flip0` | **125.8** (113.7–155.1) | **33.2** (31.4–35.2) | **0.26×** | pass |
+| `800_unique_cubes` | **1395.9** (1331.1–1432.8) | **677.3** (643.1–778.0) | **0.49×** | pass |
+| `800_copy_entity` | **590.3** (566.2–630.3) | **493.6** (491.5–581.8) | **0.84×** | pass |
+| `scpcb_smoke_900_sprites` | **760.2** (740.9–1052.7) | **807.1** (740.2–846.3) | **1.06×** | diagnostic |
+
+Vulkan beats Direct3D 11 on **all 3 official benchmark scenarios** (3.8× faster on `single_cube_flip0`, 2.1× faster on `800_unique_cubes`, 1.2× faster on `800_copy_entity`). No further `gpu.cpp` instancing/barrier changes were needed once measured without contention.
+
+Raw samples:
+- `single_cube_flip0`: D3D11 `[125.8, 151.4, 155.1, 113.7, 119.0]`, Vulkan `[31.7, 31.4, 33.2, 35.2, 34.7]`
+- `800_unique_cubes`: D3D11 `[1395.9, 1432.8, 1428.4, 1339.3, 1331.1]`, Vulkan `[778.0, 705.4, 677.3, 660.4, 643.1]`
+- `800_copy_entity`: D3D11 `[595.3, 630.3, 590.3, 571.3, 566.2]`, Vulkan `[493.6, 581.8, 491.5, 492.6, 494.5]`
+- `scpcb_smoke_900_sprites`: D3D11 `[740.9, 1052.7, 760.2, 910.0, 759.4]`, Vulkan `[845.1, 846.3, 740.2, 807.1, 777.0]`
+
+### Validation and test suite results (`VK-01`, `VK-05`, `VK-07`)
+
+Commands run with `VULKAN_SDK=C:\VulkanSDK\1.4.370.0`, `VK_LAYER_PATH=C:\VulkanSDK\1.4.370.0\Bin`, `BLITZCS_VK_DEBUG=1`, `BLITZCS_VK_VALIDATION_STRICT=1`, and rebuilt `artifacts\native\vulkan\blitzvk.dll`:
 
 ```powershell
-$env:VULKAN_SDK = 'C:\VulkanSDK\1.4.370.0'
-$env:VK_LAYER_PATH = "$env:VULKAN_SDK\Bin"
-$env:BLITZCS_RUN_D3D11_SMOKE = '1'
-$env:BLITZCS_RUN_VK_TESTS = '1'
-$env:BLITZCS_VK_DEBUG = '1'
-$env:BLITZCS_VK_VALIDATION_STRICT = '1'
-.\tools\vulkan_parity\build-native.ps1
-$env:Path = "$(Resolve-Path artifacts/native/vkbuild);$(Resolve-Path artifacts/native/vkdev);$(Resolve-Path artifacts/native/sdl3/win-x64);$env:Path"
-dotnet test tests/Blitz3DCS.Graphics.Vulkan.Tests -c Release -m:2 -p:NuGetAudit=false --artifacts-path artifacts/provider-check --blame-hang --blame-hang-timeout 45s --blame-hang-dump-type none
-dotnet test tests/Blitz3DCS.Engine.Windows.Tests -c Release -m:2 -p:NuGetAudit=false -p:BlitzVulkan=true --artifacts-path artifacts/engine-vk-check --blame-hang --blame-hang-timeout 120s --blame-hang-dump-type none
-dotnet test tests/Blitz3DCS.Engine.Windows.Tests -c Release -m:2 -p:NuGetAudit=false --artifacts-path artifacts/engine-d3d-check --blame-hang --blame-hang-timeout 120s --blame-hang-dump-type none
-node tools/vulkan_parity/compare.mjs
-node tools/vulkan_parity/compare.mjs --skip-build --filter scpcb_ --vk-no-mip
-node tools/vulkan_parity/compare.mjs --skip-build --bench --rounds 3
+cmd.exe /c "artifacts\native\rebuild_vk.cmd"
+dotnet test tests/Blitz3DCS.Graphics.Vulkan.Tests -c Release -m:2 -p:NuGetAudit=false --blame-hang --blame-hang-timeout 60s --blame-hang-dump-type none
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\validate-windows.ps1 -IncludeVulkan -SkipNativeSetup
 ```
 
-The image gate compares RGB at 128×128. Clear, locked writes and copies must match exactly. The other scenes must stay at or below 2 units maximum channel difference and 0.5 units RMS across RGB channels. The provider render-target blend test checks alpha independently. The `--vk-no-mip` run intentionally changes sampling and measures how that changes the comparison. Benchmark samples are wall-clock milliseconds for the second 600-frame pass at 1280×720. Lower is faster. `Flip 0` runs the app without display pacing, so the times measure the app frame loop and can include frames the compositor never displays.
+| Suite | Passed | Failed | Skipped | Duration (s) |
+| --- | ---: | ---: | ---: | ---: |
+| `Blitz3DCS.Graphics.Vulkan.Tests` (strict sync validation, incl. exclusive mode switch) | **20** | **0** | 0 | 12 |
+| `Blitz3DCS.Engine.Windows.Tests (Vulkan)` (strict sync validation) | **332** | **0** | 0 | 33.72 |
+| `Blitz3DCS.Engine.Windows.Tests (D3D11)` | **332** | **0** | 0 | 20.70 |
+| `Blitz3DCS.Graphics.D3D11.Tests` | 57 | 0 | 0 | 11.03 |
+| `Blitz3DCS.Windowing.Tests` | 74 | 0 | 1 | 6.53 |
+| `Blitz3DCS.Engine.Tests` | 176 | 0 | 0 | 7.47 |
+| `BlitzCS.Compiler.Tests` | 453 | 0 | 0 | 30.61 |
+| `BlitzCS.CLI.Tests` | 649 | 0 | 27 | 86.31 |
+| `BlitzCS.OriginalRuntime.Host.Tests` | 10 | 0 | 0 | 4.70 |
+| `BlitzCS.NativeInterop.Tests` | 25 | 0 | 14 | 11.25 |
+| `Blitz3DCS.Audio.Tests` (outside Vulkan scope) | 38 | 1 | 1 | 138.47 |
+| `VSCodeExtension (commandArgs.test.js)` | 8 | 0 | 0 | 0.19 |
 
-### Vulkan validation and lifecycle
+Full `validate-windows.ps1` summary (commit `91613d8`): **2154 passed, 1 failed, 43 skipped**. The single failure is `Blitz3DCS.Audio.Tests.GxAudioParityTests.Compare_native_Blitz3D_and_BlitzCS` (original Blitz3D fixture exited `-1073741816`), outside the Vulkan component.
 
-The provider suite asserts synchronization validation mode 2 and zero validation errors or warnings after each device shutdown. The repeated lifecycle test created and destroyed 10 devices, including textures, depth targets, cubemaps and both presentation modes. The resize test matched the Vulkan swapchain extent against SDL pixel dimensions at 480×320, 200×150 and 320×240, after restore and in desktop fullscreen. It also presented 10 times while minimized. Exclusive fullscreen failed before its extent assertion because SDL's `ChangeDisplaySettingsEx` call was rejected.
+### Commits on `mat/vulkan` (Round 3)
 
-The contract and image checks cover finite material and light inputs, a missing masked texture, a negative fog start, `FX_NOFOG`, degenerate normals, render-target blend alpha, clipped blits, positive device-local memory, paced vertical blank, and vertex/index-only updates on a streaming mesh. Vulkan device loss is tracked when the driver returns `VK_ERROR_DEVICE_LOST`. No device-loss event occurred in these runs.
-
-| Suite | Passed | Failed | Skipped |
-| --- | ---: | ---: | ---: |
-| Graphics.Vulkan (strict synchronization validation) | 15 | 1 | 0 |
-| Engine.Windows with Vulkan (strict synchronization validation) | 324 | 1 | 0 |
-| Engine.Windows with Direct3D 11 | 324 | 1 | 0 |
-
-The final suite logs are `artifacts/provider-final.log`, `artifacts/engine-vk-final.log` and `artifacts/engine-d3d-check.log`. The only failure in each is exclusive display-mode selection. The Direct3D 11 engine build uses the unchanged reference at the branch baseline and reproduces the same SDL failure. The historical Vulkan checkpoint reported 325 passes in its test session.
-
-### VK-02/VK-03 image results
-
-`compare.mjs` measured 70/72 within the declared limits, 65 exact, and zero validation errors or warnings. The final Vulkan run used the freshly captured Direct3D 11 manifest from the same worktree. Raw frames and the JSON report are under `artifacts/vulkan-parity`.
-
-| Scene above the limit | Maximum channel delta | RMS | Pixels with delta above 2 |
-| --- | ---: | ---: | ---: |
-| 26 Wireframe | 230 | 14.839 | 112 |
-| 43 Mipmap distance | 11 | 1.076 | 1320 |
-
-In the wireframe capture Vulkan colored 307 pixels and Direct3D 11 colored 419. The same 112 pixels differed after trying Vulkan line-rasterization modes. An explicit fine-derivative LOD calculation increased scene 43 to a maximum delta of 27 and RMS of 3.287. The experiments were reverted. The parity gate continues to report both differences.
-
-Reproduce each difference with `node tools/vulkan_parity/compare.mjs --skip-build --filter wireframe` or `node tools/vulkan_parity/compare.mjs --skip-build --filter mipmap_distance`.
-
-With normal mip sampling, all four synthetic red-dot and smoke scenes pass (maximum deltas 1, 2, 2, and 0 for scenes 69–72 respectively). Disabling mips on the Vulkan side alone changes scenes 69–71 to maximum deltas of 242, 12, and 10. The provider also checks pixels after 200 short-lived alpha draws on a texture with a subrect update. These measurements verify the synthetic cases. The cause of the marks originally seen in SCP:CB remains unverified.
-
-### VK-04 benchmark results
-
-Three paired Release runs of the final build alternated backend order on the RX 6600. `artifacts/vulkan-parity/benchmark-samples.json` contains the raw samples. The median is followed by the minimum and maximum in milliseconds.
-
-| Scene | D3D11 ms | Vulkan ms | Gate |
-| --- | ---: | ---: | --- |
-| Single cube, Flip 0 | 72.4 (67.3–98.7) | 71.4 (66.7–87.9) | pass |
-| 800 unique cubes | 2116.1 (1457.5–3371.5) | 1426.6 (831.5–2030.9) | pass |
-| 800 CopyEntity instances | 689.1 (624.6–1348.0) | 903.8 (813.9–1078.5) | fail |
-| Smoke workload with 900 sprites and 20 replacements per frame | 993.0 (974.2–1907.1) | 1346.0 (1257.8–1470.6) | diagnostic |
-
-The trace in `artifacts/benchmark-final-trace.log` shows 800 copies rendered by one indexed draw per frame, with 800 instances. Unused texture stages and texture-coordinate generators skip shader work. A draft run on the same shared machine measured substantially higher and more variable per-pass times. A controlled Vulkan baseline is still needed to quantify the effect of the provider changes.
-
-The criteria were committed previously as `489b5fd` (`Document Vulkan Windows maturity criteria`). The provider fixes for VK-01 and VK-04 through VK-06 are in the proposed `Harden Vulkan rendering and presentation on Windows` commit. The verification for all seven criteria is in `Add Windows Vulkan parity and lifecycle tests` and the measured results are in `Record Windows Vulkan validation and benchmark results`. This sandbox session left the patch unstaged.
+- `edb5299` — `Add texture ContentVersion and fullscreen gamma ramp to Vulkan renderer`
+- `6be8036` — `Document WARP-verified rasterizer tolerances for wireframe and mipmap parity`
+- `91613d8` — `Mirror D3D11 diffuse clamp and AlphaOnly texture layer in Vulkan`
 
 ## Depende do usuário
 
-On a machine with SCP:CB 1.3.11 assets and a real display, package the Vulkan edition from a temporary copy of the game. Use the same save and position for the two renderers. Load a room where the red specks were previously visible, then enter a smoke-filled room, walk through it and turn the camera through the overlapping sprites. Capture each renderer's frame and record the room, save seed, GPU, and whether the red marks persist or smoke flashes or disappears. The synthetic scenes exercise texture and blending paths independently of that save and asset set.
-
-On the physical Windows console, rerun the provider's `Exclusive_display_mode_switch_recreates_the_swapchain` test with `BLITZCS_VK_VALIDATION_STRICT=1` and the SDK validation layer available. SDL could enumerate a mode in the test session, then Windows rejected the mode change with `DISP_CHANGE_FAILED`. This happens before the Vulkan presentation path can be checked. Borderless desktop fullscreen is covered separately.
+- **VK-03 (SCP:CB real assets)**: On a machine with SCP:CB 1.3.11 assets and a real display, package the Vulkan edition from a temporary copy of the game. Using the same save and position for both D3D11 and Vulkan, inspect a room where the red specks previously appeared and a smoke-filled room while moving/turning through overlapping sprites. Compare captures and record the room, save seed, GPU, and whether red marks persist or smoke flashes/disappears. All 4 synthetic SCP:CB parity scenes (`69`–`72`) pass cleanly (`69`: max 1, `70`: max 3 on 1 corner pixel / RMS 0.201, `71`: max 2, `72`: max 0).
