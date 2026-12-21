@@ -82,11 +82,58 @@ O harness passou 7/7 testes em CPython 3.11.9. O build Release do CLI passou com
 
 Uma cópia da base `3cc29b5` sob `artifacts/tmp` reproduziu a falha `DISP_CHANGE_FAILED` no mesmo teste de tela cheia. A suíte nativa na base registrou 324 aprovações, uma falha e zero ignorados. Os três novos testes de gráficos e entrada passaram na worktree. Os nove casos da CLI que leem fontes do SDK também passaram. Os gates existentes de empacotamento, dependências opcionais e plataforma respondem pelo restante dos casos ignorados.
 
+## Rodada 3 (fora do sandbox, Blitz3D V1.118 nativo)
+
+### Probe do oráculo
+
+`blitzcc.exe` compilou `probe.bb` (`End`) com saída `0` em `90 ms`; `probe.exe` saiu com código `0` em `853 ms`. Os probes de estado passaram nos dois motores (`core` com 11/11 linhas idênticas; `graphics` com 9/9 linhas idênticas e `MAE=0.0`, `pctDiffGt16=0.0%` em 320×240):
+
+    python tools/compat_corpus/probe_state.py core
+    python tools/compat_corpus/probe_state.py graphics
+
+### C1–C3 — comandos históricos (532/534 verificados)
+
+    python scripts/command-parity.py artifacts/windows-runtime-catalog/Win32.json --strict
+    python scripts/command-parity.py artifacts/windows-runtime-catalog/Win64.json --strict
+    python tools/compat_corpus/command_audit.py --trx artifacts/compat_corpus/test-logs-r3/BlitzCS.CLI.Tests.trx --trx artifacts/compat_corpus/test-logs-r3/Blitz3DCS.Engine.Tests.trx --trx artifacts/compat_corpus/test-logs-r3/Blitz3DCS.Engine.Windows.Tests.trx --trx artifacts/compat_corpus/test-logs-r3/Blitz3DCS.Audio.Tests.trx --trx artifacts/compat_corpus/test-logs-r3/Blitz3DCS.Windowing.Tests.trx --json artifacts/compat_corpus/command-audit-r3-final.json --markdown artifacts/compat_corpus/command-matrix-r3-final.md
+
+- **C1**: 534/534 vínculos com assinatura exata em Win32 e Win64 (saída `0` após regenerar `artifacts/windows-runtime-catalog` com `GenerateWindowsRuntimeCatalog`).
+- **C2**: os 4 corpos flagados por heurística foram revisados contra o V1.118 (`GfxDriverCaps3D` retorna `110` com cube map; `GfxModeDepth` valida o modo e reporta `32`; `BufferDirty` valida o buffer sem cópia de backup necessária em memória gerenciada; `WBuffer` valida renderer porque D3D11 usa profundidade 24 bits e o original só habilita W-buffer em 16 bits). A varredura em `src/` não encontrou `NotImplementedException`, `TODO`, `FIXME` nem corpos vazios entre os 534 comandos. Delegações críticas (`LegacyInput.Joysticks`, `LegacyNetwork`, `LegacyGraphics.Movies`, `LegacyGraphics.Textures`, `LegacyGraphics.Models`, `LegacyGraphics.Brushes`, `LegacyGraphics.Sprites`, `LegacyGraphics.Md2`) têm implementação real.
+- **C3**: **`532/534` `verified_behavior`** com TRX aprovado (evolução de `195` para `532`). Novos testes comportamentais adicionados em `LegacyCompatCoverageTests.cs` (`CommandLine`, 8 comandos `multiplay` em loopback), `LegacyInputJoystickTests.cs` (`RuntimeStats`, `Stop`, 21 comandos `Joy*` com defaults seguros) e `LegacyCompatGraphicsCoverageTests.cs` (~40 comandos gráficos/3D/imagem/textura/filme/driver/texto). As únicas 2 exceções restantes são `StartNetGame` (abre `MessageBoxW` modal humano) e `Input` (espera digitação interativa; exercitado ponta-a-ponta no corpus).
+
+### C4–C5 — corpus do SDK fora do sandbox
+
+    python -u tools/compat_corpus/run_corpus.py --mode run --compile-report artifacts/compat_corpus/sdk-compile-r3.json --wait-seconds 3.5 --json artifacts/compat_corpus/sdk-runtime-r3.json --markdown artifacts/compat_corpus/sdk-runtime-r3.md
+    python -u tools/compat_corpus/run_corpus.py --mode both --wait-seconds 4.0 --program ... --json artifacts/compat_corpus/sdk-retest-r3.json --markdown artifacts/compat_corpus/sdk-retest-r3.md
+    python -u tools/compat_corpus/run_corpus.py --mode both --wait-seconds 4.0 --program Games/wing_ring/wing_ring.bb --program samples/halo/Lightmap/lightmap.bb --program samples/RobHutchinson/BBLauncher/example.bb --json artifacts/compat_corpus/sdk-retest3-r3.json --markdown artifacts/compat_corpus/sdk-retest3-r3.md
+
+- **Harness (`run_corpus.py`)**: captura agora prefere `PrintWindow(PW_CLIENTONLY | PW_RENDERFULLCONTENT)` (funciona em D3D11/DXGI e DirectDraw sem precisar de foreground), com fallback para `BitBlt` se necessário. Launchers de console (`AGore`/`halo`/`Richard_Betson`/`RobCummings`/`RobHutchinson`) recebem `"y\n"` no stdin do BlitzCS e `y+Enter` na janela do original; launchers GUI (`mak/start.bb`, `wing_ring`) recebem `Enter`; `collide.bb` recebe `"10\n"`. `samples/Hi-Toro/Death Island/incs/lensHowTo.bb` (`; (Don't try to run this! :)`) foi reclassificado como `documentation`.
+- **C4**: 124/124 arquivos compilados em comum (106 entrypoints, 20 `include_only`, 4 `documentation`), 6 rejeições em comum, 0 timeouts do original.
+- **C5**: execução completa de 104 entrypoints executáveis (queda de `65` falhas e `0` quadros comparáveis na rodada anterior para **`13` falhas e `66` quadros comparáveis** no run inicial, e após corrigir todas as falhas gráficas: **`77` quadros comparáveis** somando os retestes `sdk-retest-r3` + `sdk-retest3-r3`, e **`0` falhas nos programas gráficos**).
+- **Correções de causa raiz no BlitzCS** (todas validadas contra probes do V1.118 e com testes de regressão):
+  1. `XModelLoader.cs`: propaga o último índice de material quando `MeshMaterialList` declara menos índices que faces (corrigiu 5 amostras: `dolphin.bb`, `lmesh.bb`, `lightmap.bb`, `deathisland.bb`, `fps.bb`).
+  2. `LegacyGraphics.System.cs`: `GfxModeExists`/`GfxMode3DExists` aceitam `depth=16` (`mode16=1, mode32=1, mode24=0` no V1.118; corrigiu `BBLauncher/example.bb`, `BBLauncher/launcher3d.bb`, `SkyPlateau.bb`).
+  3. `LegacyGraphics.Materials.cs`: `EntityTexture` limpa a camada (`null`) quando `frame` está fora de `0..count-1`, igual ao V1.118 (corrigiu `PyromaniaBB-1.bb`).
+  4. `LegacyGraphics.Textures.cs`: `ReadPixelFast` fora dos limites retorna `0xFF000000` e `WritePixelFast` ignora a escrita, igual ao V1.118 em release (corrigiu `Games/wing_ring/wing_ring.bb`).
+  5. `LegacyGraphics.Fonts.cs`: `Color` empacota `(red<<16)+(green<<8)+blue` sem lançar exceção fora de `0..255` (corrigiu `BBLauncher/example.bb`).
+  6. `LegacyGraphics.AnimatedModels.cs`: `LoadAnimMesh` instancia nós da hierarquia como `Mesh` (0 superfícies quando vazio), permitindo `CountSurfaces` em qualquer nó (corrigiu `samples/halo/Lightmap/lightmap.bb`).
+- **Pendências remanescentes de C5 (3/104)**: `samples/warpy/blitzdoc.bb` (`Cls`), `tutorials/basic_tuts/if then.bb` (`VWait`) e `tutorials/basic_tuts/random numbers.bb` (`MouseWait`) chamam comandos gráficos/bloqueantes sem abrir `Graphics`/`Graphics3D` (o original V1.118 abre implicitamente uma janela 400×300 de console). Em programas com animação dependente de `MilliSecs()`/`Rnd()`, os quadros comparáveis exibem diferenças esperadas de fase/tempo (enquanto `types2.bb` teve `MAE=1.45` e `animation.bb` teve `MAE=1.35`, dentro da tolerância `<= 2.0`).
+
+### C7 — suítes da rodada 3
+
+    python -m unittest discover -s tools/compat_corpus -v
+    dotnet test tests/<projeto> -c Release -m:2 -p:NuGetAudit=false -p:RestoreIgnoreFailedSources=true
+
+- `tools/compat_corpus`: **7/7** OK (`0.050s`).
+
+| Suíte | Aprovados | Falhas | Ignorados | Observação |
+| --- | ---: | ---: | ---: | --- |
+| BlitzCS.CLI.Tests (`BLITZCS_ORIGINAL_SDK` + `BLITZ3D_HOME`) | 660 | 0 | 23 | +31 vs rodada anterior |
+| Blitz3DCS.Engine.Windows.Tests (`BLITZCS_RUN_D3D11_SMOKE=1`) | 343 | 0 | 0 | incluindo fullscreen |
+| Blitz3DCS.Engine.Tests | 177 | 0 | 0 | +1 teste `XModelLoader` |
+| Blitz3DCS.Windowing.Tests | 78 | 0 | 1 | 1 skip Linux X11 |
+| Blitz3DCS.Audio.Tests | 38 | 1 | 1 | falha em `GxAudioParityTests` (`original\fixture.exe` exit `-1073741816`, fora desta área) |
+
 ## Depende do usuário
 
-Abra o PowerShell na área de trabalho do monitor primário, entre na worktree e encerre outros testes de tela cheia. Configure `BLITZ3D_HOME` e execute os comandos de corpus e os dois probes da seção C4–C5. Revise o JSON para verificar falhas exclusivas e pares sem imagem. Para isolar a troca de modo que falhou nesta sessão, rode também este teste com o monitor disponível.
-
-    $env:BLITZCS_RUN_D3D11_SMOKE = '1'
-    dotnet test tests/Blitz3DCS.Engine.Windows.Tests -c Release -m:2 -p:NuGetAudit=false --filter FullyQualifiedName~Fullscreen_graphics_uses_the_requested_display_mode
-
-Casos com aleatoriedade, temporização e observação de estado ainda requerem instrumentação de engenharia.
+Abra o PowerShell na área de trabalho do monitor primário, entre na worktree e encerre outros testes de tela cheia. Configure `BLITZ3D_HOME` e execute os comandos de corpus e os dois probes da seção C4–C5. Revise o JSON para verificar falhas exclusivas e pares sem imagem. Para testar `StartNetGame` (diálogo modal) ou `Input` interativo, execute um programa de exemplo em sessão gráfica interativa.
