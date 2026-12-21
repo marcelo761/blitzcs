@@ -1,0 +1,120 @@
+name: Release
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional tag to validate against Directory.Build.props (e.g. v0.1.0)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Determine release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            '${{ inputs.tag }}'
+          } else {
+            '${{ github.ref_name }}'
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Validate product version
+        shell: pwsh
+        run: |
+          $checkArgs = @()
+          if ('${{ steps.meta.outputs.tag }}') {
+            $checkArgs += @('-Tag', '${{ steps.meta.outputs.tag }}')
+          }
+          & scripts/check-version.ps1 @checkArgs
+
+      - name: Install pinned SDL3 runtime (win-x64 and win-x86)
+        run: python tools/install_sdl3.py
+
+      - name: Run managed validation tests
+        shell: pwsh
+        run: |
+          dotnet test tests/BlitzCS.Compiler.Tests -c Release --nologo
+          dotnet test tests/BlitzCS.CLI.Tests -c Release --nologo
+          node --test tools/VSCodeExtension/test/commandArgs.test.js
+
+      - name: Build release artifacts
+        shell: pwsh
+        env:
+          BLITZCS_SIGN_PFX_BASE64: ${{ secrets.BLITZCS_SIGN_PFX_BASE64 }}
+          BLITZCS_SIGN_PFX_PASSWORD: ${{ secrets.BLITZCS_SIGN_PFX_PASSWORD }}
+          BLITZCS_SIGN_TIMESTAMP_URL: ${{ secrets.BLITZCS_SIGN_TIMESTAMP_URL }}
+        run: |
+          $releaseArgs = @('-SkipTests', '-OutDir', 'artifacts/release', '-NativeDir', 'artifacts/native')
+          if ('${{ steps.meta.outputs.tag }}') {
+            $releaseArgs += @('-Tag', '${{ steps.meta.outputs.tag }}')
+          }
+          & scripts/release.ps1 @releaseArgs
+
+      - name: Verify SHA-256 checksums
+        shell: pwsh
+        run: |
+          $lines = Get-Content -LiteralPath artifacts/release/SHA256SUMS.txt
+          foreach ($line in $lines) {
+            if (-not $line.Trim()) { continue }
+            $parts = $line -split '\s{2}', 2
+            $expected = $parts[0].ToLowerInvariant()
+            $file = Join-Path artifacts/release $parts[1]
+            $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) {
+              throw "Checksum mismatch for $($parts[1]): expected $expected, got $actual"
+            }
+          }
+          Write-Host "All $($lines.Count) checksums verified."
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: blitzcs-windows-release
+          path: |
+            artifacts/release/*
+            artifacts/release/winget/*
+          if-no-files-found: error
+
+      - name: Create draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: |
+            artifacts/release/*.zip
+            artifacts/release/*.vsix
+            artifacts/release/*.nupkg
+            artifacts/release/*-sbom.cdx.json
+            artifacts/release/SHA256SUMS.txt
+            artifacts/release/winget/*.yaml
