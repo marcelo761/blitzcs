@@ -240,6 +240,23 @@ Executed outside any sandbox on integrated code (`2febaed`, plus `e5698ac` for `
   - `BlitzCS.Compiler.Tests`: **453 passed, 0 failed, 0 skipped** (25 s).
   - `BlitzCS.CLI.Tests`: **650 passed, 0 failed, 27 skipped** (1 m 10 s).
 
+## Round 4 — Runtime error dialog, exit codes, `Dim(-1)`, and CP1252 console output
+
+Executed outside any sandbox against native **Blitz3D V1.118** (`BLITZ3D_HOME = D:\SSD_SATA\_blitz3d-original\Blitz3D-V1.118`). Note: the `blitz-research/blitz3d` C++ source tree is not present on disk in this environment; all runtime error behavior was confirmed empirically against the official V1.118 binary in both `-d` (debug) and release modes.
+
+- **Runtime error contract updated** (`src/BlitzCS.Compiler/CSharpEmitter.cs`, `src/Blitz3DCS.Engine.Windows/LegacyGraphics.cs`, `src/BlitzCS.CLI/InMemoryProgramRunner.cs`, `docs/runtime-errors.md`):
+  - Standalone `BlitzProgram.Main()` entries now catch uncaught runtime exceptions, flush `Console.Out`, invoke the decoupled `AppContext` callback `Blitz3DCS.CloseGraphics` (registered by `LegacyGraphics.Graphics3D` to call `EndGraphics()` + `LegacyInput.CloseWindow()`), and show a native Win32 `MessageBoxW(0, error.Message, "Error!", 0u)` dialog (`#32770`, title `Error!`, single `OK` button `id = 2`, no icon), exiting with status `0` (matching V1.118) or `0xC0000094` (`3221225620`, `STATUS_INTEGER_DIVIDE_BY_ZERO`) for `DivideByZeroException` — with no Windows Application Error (`0xE0434352`) crash dialog.
+  - Setting `BLITZCS_ERROR_DIALOG=0` (or running on non-Windows) skips the dialog and writes `Error!: <message>` plus the full exception and mapped `.bb` stack trace to `stderr` with the same exit code.
+  - Live graphics teardown verified: `Graphics3D 320,240,0,2` followed by an array bounds fault closed `SDL_app` before showing `#32770` `Error!` and exited with `0`.
+  - In-process reflection callers (`testhost`/xUnit) and `CompileHosted` continue to propagate exceptions directly via `__BlitzIsStandaloneEntry()`.
+- **Negative `Dim` bound (`-1`)**: `ArrayRuntime.cs` now allows upper bound `-1` (axis length `bound + 1 = 0`, matching V1.118), rejects `< -1` safely (V1.118 crashes with `0xC0000005` in release and hangs in debug on `Dim a(-2)`), and raises an out-of-bounds error when indexing an empty axis.
+- **Lossless CP1252 console output**: `CompatibilityRuntime.cs` adds `__BlitzCp1252Encoding` (mapping `0x00`–`0xFF` including `0x81`, `0x8D`, `0x8F`, `0x90`, `0x9D` and the 27 high CP1252 chars such as `€` -> `0x80`), installed on standalone `BlitzProgram.Main()` when `Console.Out.Encoding.CodePage != 1200`. Verified under both `chcp 850` and `chcp 65001` (`ConsoleOutputEncodingTests`).
+- **Round 4 verification** (Release, `-m:2`):
+  - All 27 differential manifests (`tools/differential.py --require-original`, `artifacts/diff-r4/`): **483/483 `local_pass`, 482/482 `comparison_match`, 0 `comparison_mismatch`, 0 `comparison_adapter_error`, 0 `comparison_pending`, 1 `comparison_skipped`** (`milestone20.json`, marked `blitzcs_only: true`).
+  - `BlitzCS.Compiler.Tests`: **453 passed, 1 transient JIT alloc fail** (`Hot_loop_cs_primitive_and_3d_array_calls_do_not_allocate`, passed **1/1** with `0 B` on isolated rerun).
+  - `BlitzCS.CLI.Tests`: **657 passed, 0 failed, 27 skipped**.
+  - `Blitz3DCS.Engine.Windows.Tests` (without `BLITZCS_RUN_D3D11_SMOKE`): **308 passed, 0 failed, 35 skipped**.
+
 ## Depende do usuário
 
 - **Physical audio / LAN multiplayer across two machines**: automated tests use FMOD `NOSOUND` and loopback sockets. Verifying audible output at physical speakers and multi-PC LAN discovery across a real router/firewall requires human testing.
