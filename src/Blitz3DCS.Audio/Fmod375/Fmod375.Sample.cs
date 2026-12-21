@@ -334,6 +334,16 @@ public static unsafe partial class Fmod375
         }
     }
 
+    internal static int LoopSample(int handle)
+    {
+        lock (Gate)
+        {
+            if (SampleArgument(handle) is not { } sample) return 0;
+            // FSOUND_Sample_SetMode replaces the dimension bit. gxAudio's LoopSound only changes looping.
+            return FSOUND_Sample_SetMode(handle, (int)(LoopNormal | (sample.Mode & Mode2D)));
+        }
+    }
+
     public static int FSOUND_Sample_SetLoopPoints(int sptr, int loopstart, int loopend)
     {
         lock (Gate)

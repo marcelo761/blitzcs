@@ -100,7 +100,7 @@ public static partial class NativeAudio
         return Fmod375.FSOUND_SetPaused(ChannelToken(channel), 0);
     }
 
-    public static int LoopSound(int handle) => Fmod375.FSOUND_Sample_SetMode(handle, (int)Fmod375.LoopNormal);
+    public static int LoopSound(int handle) => Fmod375.LoopSample(handle);
     public static int SoundVolume(int handle, float volume) => Fmod375.FSOUND_Sample_SetDefaults(handle, -1, ToByte(volume), -1, -1);
     public static int SoundPan(int handle, float pan) => Fmod375.FSOUND_Sample_SetDefaults(handle, -1, -1, ToPan(pan), -1);
     public static int SoundPitch(int handle, int frequency) => Fmod375.FSOUND_Sample_SetDefaults(handle, frequency, -1, -1, -1);
