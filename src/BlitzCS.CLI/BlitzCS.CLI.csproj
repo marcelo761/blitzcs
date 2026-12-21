@@ -4,6 +4,14 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>blitzcs</ToolCommandName>
     <PackageId>BlitzCS.Tool</PackageId>
+    <!-- The SDK's Microsoft.NET.HostModel.dll is ReadyToRun for the SDK's own architecture.
+         Skip it when cross-publishing win-x86 from a non-x86 SDK so the win-x86 CLI compiles cleanly
+         and falls back to the SDK publisher (or fails explicitly if BLITZCS_PUBLISHER=direct). -->
+    <_BlitzIncludeHostModel>true</_BlitzIncludeHostModel>
+    <_BlitzIncludeHostModel Condition="'$(RuntimeIdentifier)' == 'win-x86' and !$([System.String]::Copy('$(NETCoreSdkPortableRuntimeIdentifier)').EndsWith('-x86'))">false</_BlitzIncludeHostModel>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_BlitzIncludeHostModel)' == 'true'">
+    <DefineConstants>$(DefineConstants);BLITZCS_HAS_HOSTMODEL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../BlitzCS.Compiler/BlitzCS.Compiler.csproj" />
@@ -15,7 +23,7 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <!-- The SDK's own apphost writer and single-file bundler (MIT), taken from the SDK that builds this tool and
          shipped beside it, so packages can be produced on machines without the .NET SDK. -->
-    <Reference Include="Microsoft.NET.HostModel">
+    <Reference Include="Microsoft.NET.HostModel" Condition="'$(_BlitzIncludeHostModel)' == 'true'">
       <HintPath>$(MSBuildBinPath)/Microsoft.NET.HostModel.dll</HintPath>
       <Private>true</Private>
     </Reference>
