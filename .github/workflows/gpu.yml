@@ -41,11 +41,14 @@ jobs:
       - name: Run Windows validation matrix with GPU smokes
         shell: pwsh
         run: |
-          $valArgs = @('-Configuration', 'Release', '-ReportDir', 'artifacts/validation/windows')
-          if ('${{ inputs.include_vulkan }}' -eq 'true') {
-            $valArgs += '-IncludeVulkan'
+          $valParams = @{
+            Configuration = 'Release'
+            ReportDir = 'artifacts/validation/windows'
           }
-          & scripts/validate-windows.ps1 @valArgs
+          if ('${{ inputs.include_vulkan }}' -eq 'true') {
+            $valParams['IncludeVulkan'] = $true
+          }
+          & scripts/validate-windows.ps1 @valParams
 
       - name: Upload validation report
         if: always()

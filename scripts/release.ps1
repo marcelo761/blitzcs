@@ -117,11 +117,11 @@ function Copy-Notices([string]$DestDir) {
 }
 
 # 1. Validate product version consistency (and tag if supplied).
-$checkVersionArgs = @("-RepoRoot", $repoRoot)
+$checkVersionParams = @{ RepoRoot = $repoRoot }
 if ($Tag) {
-    $checkVersionArgs += @("-Tag", $Tag)
+    $checkVersionParams["Tag"] = $Tag
 }
-$checkVersionOutput = (& (Join-Path $PSScriptRoot "check-version.ps1") @checkVersionArgs | Out-String).Trim()
+$checkVersionOutput = (& (Join-Path $PSScriptRoot "check-version.ps1") @checkVersionParams | Out-String).Trim()
 Write-Host $checkVersionOutput
 if ($checkVersionOutput -notmatch 'prefix=([0-9]+\.[0-9]+\.[0-9]+)\s+effective=([0-9A-Za-z.-]+)') {
     throw "Unable to parse version from check-version.ps1 output: $checkVersionOutput"
