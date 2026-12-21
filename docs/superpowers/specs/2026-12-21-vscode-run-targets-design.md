@@ -37,19 +37,20 @@ O autor está avaliando a BlitzCS como ferramenta de desenvolvimento no Antigrav
 ## Desenho
 
 - **Run Win64 / Auto→Win64:** como hoje, `blitzcs run <arquivo> --target Win64` (na memória).
-- **Run Win32 / Auto→Win32:** `blitzcs build <arquivo> --target Win32 -o <temp>/<nome>` e executa `<temp>/<nome>/<nome>.exe` com diretório de trabalho na pasta do `.bb` (os assets ficam lá). Saída no terminal da extensão.
-- **Auto** no Run: a extensão pergunta à CLI qual alvo seria escolhido. Proposta: novo comando `blitzcs resolve-target <arquivo.bb>` que imprime `Win32` ou `Win64` usando a mesma regra; assim a regra não é duplicada em JavaScript.
+- **Run Win32 / Auto→Win32:** `blitzcs run <arquivo> --target Win32` gera um pacote x86 em pasta num cache temporário e executa o `.exe` com diretório de trabalho na pasta do `.bb` (variável `BLITZCS_WORKING_DIRECTORY`, que o pacote respeita). Saída e código de saída repassados ao terminal.
+- **Auto** no Run: a extensão não passa `--target`. A própria CLI aplica a regra e, se der Win32, gera o pacote x86 e o executa (`blitzcs run` cuida disso). A regra fica num lugar só, sem comando extra.
 - **Catálogos na extensão:** `cli/runtime/runtime.json` = `{Win32: Win32.json, Win64: Win64.json}`; nativos x86 em `cli/runtime/x86/` (nomes iguais aos x64). Vulkan continua só Win64.
 - **Toolchain na extensão:** acrescenta `runtime.win-x86` e `host.win-x86`. O `crossgen2.win-x64` gera ReadyToRun para x86 se a invocação passar a arquitetura alvo; se não passar, ajustar `DirectPublisher`.
 - **Script:** `tools/VSCodeExtension/package.ps1` monta a pasta e gera o `.vsix` (com `vsce` via `npx`, ou zip manual com `[Content_Types].xml` e `extension.vsixmanifest`).
 
 ## Verificação
 
-- Testes da CLI para `resolve-target` e para pacote `Win32` pelo publicador direto.
+- Testes da CLI para `run --target Win32` (processo x86, pasta de trabalho, código de saída) e para pacote `Win32` pelo publicador direto.
 - Script gera o `.vsix`; instalar no Antigravity; rodar um `.bb` de exemplo em Auto, Win32 e Win64 e conferir a arquitetura do processo (por exemplo imprimindo o tamanho de ponteiro via C# embutido).
 - Build nas combinações formato × tipo, abrindo o `.exe`.
 
 ## Decidido pelo builder (Claude)
 
-- Nomes das configurações e do comando `resolve-target`.
-- Pasta temporária do Run Win32: `%TEMP%/blitzcs-run/<hash do caminho>`, reaproveitada entre execuções.
+- Nomes das configurações.
+- Run Win32 resolvido dentro da CLI em vez de um comando `resolve-target`.
+- Pasta temporária do Run Win32: `%TEMP%/blitzcs-run/<hash do caminho>/Win32`, reaproveitada entre execuções.
