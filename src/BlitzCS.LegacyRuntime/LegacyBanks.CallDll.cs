@@ -16,7 +16,8 @@ public static partial class LegacyBanks
     /// <summary>
     /// Calls <c>int function(const void *in, int in_size, void *out, int out_size)</c> exported by a DLL of the
     /// process architecture. Libraries and functions are loaded once and cached; a missing library or export
-    /// returns 0. Bank handle 0 passes a null pointer and a size of 0.
+    /// returns 0. Bank handle 0 passes a null pointer and a size of 0. Using one bank as both input and
+    /// output passes the same pointer and size to both arguments.
     /// </summary>
     public static int CallDLL(string dllName, string functionName, int inBank = 0, int outBank = 0)
     {
@@ -37,6 +38,9 @@ public static partial class LegacyBanks
                 CallDllFunctions.Add((library, functionName), function);
             }
         }
+        if (inBank == outBank)
+            return WithBank(inBank, (pointer, size) => function(pointer, size, pointer, size));
+
         return WithBank(inBank, (input, inputSize) =>
             WithBank(outBank, (output, outputSize) => function(input, inputSize, output, outputSize)));
     }
