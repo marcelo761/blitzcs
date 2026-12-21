@@ -134,6 +134,56 @@ Uma cópia da base `3cc29b5` sob `artifacts/tmp` reproduziu a falha `DISP_CHANGE
 | Blitz3DCS.Windowing.Tests | 78 | 0 | 1 | 1 skip Linux X11 |
 | Blitz3DCS.Audio.Tests | 38 | 1 | 1 | falha em `GxAudioParityTests` (`original\fixture.exe` exit `-1073741816`, fora desta área) |
 
+## Rodada 4 (janela implícita 400×300 e 534/534 comandos)
+
+### Probe do oráculo e janela implícita no V1.118
+
+- `blitzcc.exe` compilou `probe.bb` (`End`) com saída `0` em `84 ms`; `probe.exe` saiu com código `0` em `1430 ms`.
+- Probes diretos contra o Blitz3D V1.118 confirmaram o comportamento da janela implícita:
+  - Na inicialização (mesmo apenas com `Delay 1500` ou antes de qualquer comando gráfico): janela visível de **400×300**, profundidade `32`, título `' '` até `AppTitle` ser chamado, e `GraphicsBuffer() == FrontBuffer()`.
+  - `EndGraphics` restaura o contexto implícito `400×300` em `FrontBuffer()`.
+  - `Print` desenha texto branco (`255,255,255`) com a fonte padrão `8×13` em `FrontBuffer()`.
+  - `Graphics 320, 240, 0, 2` redimensiona para `320×240` mantendo `FrontBuffer()`; `Graphics3D 640, 480, 0, 2` redimensiona para `640×480` e seleciona `BackBuffer()`.
+
+### Implementação da janela implícita no BlitzCS
+
+Para manter compatibilidade com os testes headless/CLI que esperam `GraphicsWidth() == 0` (e `Print`/`Input` via `Console`) ou contratos que exigem exceção de display em `RequireRenderer()`, a janela implícita **400×300** (windowed, `FrontBuffer` selecionado, título via `AppTitle`) foi acionada sob demanda nas operações que os programas reais chamam antes de `Graphics`/`Graphics3D`:
+
+- `src/Blitz3DCS.Windowing/WindowHost.cs` e `SdlWindowBackend.cs`: expõe `IsVisible` (`(SDL_GetWindowFlags & SDL_WINDOW_HIDDEN) == 0`).
+- `src/Blitz3DCS.Windowing/LegacyInput.cs`: `WaitKey`, `WaitMouse` e `MouseWait` usam `WaitHost`, que abre (ou redimensiona/exibe) a janela de aplicação compartilhada em `400×300` no Windows.
+- `src/Blitz3DCS.Engine.Windows/LegacyGraphics.cs`, `LegacyGraphics.Textures.cs`, `LegacyGraphics.FrontBuffer.cs`, `LegacyGraphics.DriverState.cs`, `LegacyGraphics.Drawing.cs`, `LegacyGraphics.Fonts.cs`: `Cls`, `Flip`, `VWait`, `BackBuffer`, `FrontBuffer` e primitivas 2D (`Rect`/`Plot`/`Line`/`Oval`/`Text`) chamam `EnsureImplicitGraphicsIfWindows()`/`EnsureImplicitGraphicsIfDefaultBuffer()`, abrindo `Graphics3D(400, 300, 0, 2)` com `FrontBuffer` selecionado e reutilizando o mesmo `WindowHost`/HWND quando `Graphics`/`Graphics3D` explícito é chamado depois. `RequireRenderer()` continua lançando `InvalidOperationException` para os contratos explícitos de API (`CreateTexture`, `AntiAlias`, `TextureLodBias`, `TotalVidMem`/`AvailVidMem`, `ReadPixel`/`WritePixel`/`CopyPixel*`, `CopyImage`/`GrabImage`/`TileImage`).
+- Novos testes nativos em `tests/Blitz3DCS.Engine.Windows.Tests/LegacyGraphicsSystemWindowsSmokeTests.cs`: `Implicit_window_opens_at_400x300_on_front_buffer_and_upgrades_to_explicit_graphics` e `VWait_and_MouseWait_open_implicit_400x300_window_before_graphics`.
+
+### C3 — 534/534 comandos históricos verificados
+
+    python tools/compat_corpus/command_audit.py --trx artifacts/compat_corpus/test-logs-r4/BlitzCS.CLI.Tests.trx --trx artifacts/compat_corpus/test-logs-r3/Blitz3DCS.Engine.Tests.trx --trx artifacts/compat_corpus/test-logs-r4/Blitz3DCS.Engine.Windows.Tests.trx --trx artifacts/compat_corpus/test-logs-r3/Blitz3DCS.Audio.Tests.trx --trx artifacts/compat_corpus/test-logs-r4/Blitz3DCS.Windowing.Tests.trx --json artifacts/compat_corpus/command-audit-r4.json --markdown artifacts/compat_corpus/command-matrix-r4.md
+
+- **`534/534` `verified_behavior` (`0` sem cobertura)**. Os 2 comandos restantes da rodada 3 foram fechados com testes automatizados determinísticos:
+  - `Input`: `Blitz3DCS.Engine.Windows.Tests.LegacyCompatGraphicsCoverageTests.Input_prompts_and_reads_line_or_eof_without_graphics_window` (verifica prompt, leitura de linha via `Console.In` e EOF no modo console).
+  - `StartNetGame`: `BlitzCS.CLI.Tests.LegacyCompatCoverageTests.StartNetGame_rejects_active_session_and_cancels_modal_dialog_cleanly` (verifica guarda de sessão ativa e fecha o diálogo modal `#32770` criado por `MessageBoxW` apenas na thread do teste via `EnumThreadWindows` + `WM_COMMAND`/`IDCANCEL`, confirmando retorno `0` sem deixar sessão ativa).
+- Nota: `command_audit.py` mantém código de saída `1` apenas pelos 4 corpos heurísticos já revisados (`BufferDirty`, `GfxDriverCaps3D`, `GfxModeDepth`, `WBuffer`).
+
+### C4–C5 — corpus do SDK
+
+    python -u tools/compat_corpus/run_corpus.py --mode run --compile-report artifacts/compat_corpus/sdk-compile-r3.json --wait-seconds 3.5 --json artifacts/compat_corpus/sdk-runtime-r4.json --markdown artifacts/compat_corpus/sdk-runtime-r4.md
+    python -u tools/compat_corpus/run_corpus.py --mode both --wait-seconds 3.5 --program ... (14 programas) --json artifacts/compat_corpus/sdk-retest14-r4.json --markdown artifacts/compat_corpus/sdk-retest14-r4.md
+    python -u tools/compat_corpus/run_corpus.py --mode both --wait-seconds 3.5 --program "samples/Skully/flares/flares.bb" --program "samples/warpy/blitzdoc.bb" --program "tutorials/basic_tuts/if then.bb" --program "tutorials/basic_tuts/random numbers.bb" --json artifacts/compat_corpus/sdk-implicit-final-r4.json --markdown artifacts/compat_corpus/sdk-implicit-final-r4.md
+
+- Observação sobre `sdk-runtime-r4.json`: `--compile-report sdk-compile-r3.json` reaproveitou os `prog.dll` antigos em `artifacts/tmp/corpus-dwgz2ofn` (compilados antes das correções da rodada 3/4), passando `90/104` e reproduzindo as `14` falhas antigas (as 10 corrigidas em `d5c7243`, as 3 de janela implícita e `samples/Skully/flares/flares.bb`, que chama `SetBuffer BackBuffer()` antes de `Graphics3D`).
+- Ao recompilar e executar os **14** programas com o runtime da rodada 4 (`sdk-retest14-r4.json`): **14/14 compilados e executados com 0 falhas de runtime** (`originalRuntimeFailures=0`, `blitzcsRuntimeFailures=0`, `blitzcsOnlyRuntimeFailures=0`, `8` pares com screenshot).
+- Após restringir o disparo da janela implícita para fora de `RequireRenderer()`, a verificação final dos **4** programas (`sdk-implicit-final-r4.json`: `flares.bb`, `blitzdoc.bb`, `if then.bb`, `random numbers.bb`) obteve **4/4 compilados e executados com 0 falhas de runtime** (`blitzdoc.bb` comparou com `MAE=0.21`, `pct16=0.08%`).
+- Combinando os `90` programas aprovados em `sdk-runtime-r4.json` com os `14` recompilados e aprovados em `sdk-retest14-r4.json` (e os `4` revalidados em `sdk-implicit-final-r4.json`): **104/104 pontos de entrada executados com 0 falhas exclusivas do BlitzCS**.
+
+### C7 — suítes da rodada 4
+
+    dotnet test tests/<projeto> -c Release -m:2 -p:NuGetAudit=false -p:RestoreIgnoreFailedSources=true --logger "trx;LogFileName=<projeto>.trx" --results-directory artifacts/compat_corpus/test-logs-r4
+
+| Suíte | Aprovados | Falhas | Ignorados | Observação |
+| --- | ---: | ---: | ---: | --- |
+| BlitzCS.CLI.Tests (`BLITZCS_ORIGINAL_SDK` + `BLITZ3D_HOME`) | 662 | 0 | 23 | +2 vs rodada 3 (inclui teste `StartNetGame`) |
+| Blitz3DCS.Engine.Windows.Tests (`BLITZCS_RUN_D3D11_SMOKE=1`) | 346 | 0 | 0 | +3 vs rodada 3 (2 testes de janela implícita + `Input`) |
+| Blitz3DCS.Windowing.Tests | 78 | 0 | 1 | 1 skip Linux X11 |
+
 ## Depende do usuário
 
-Abra o PowerShell na área de trabalho do monitor primário, entre na worktree e encerre outros testes de tela cheia. Configure `BLITZ3D_HOME` e execute os comandos de corpus e os dois probes da seção C4–C5. Revise o JSON para verificar falhas exclusivas e pares sem imagem. Para testar `StartNetGame` (diálogo modal) ou `Input` interativo, execute um programa de exemplo em sessão gráfica interativa.
+Abra o PowerShell na área de trabalho do monitor primário, entre na worktree e encerre outros testes de tela cheia. Configure `BLITZ3D_HOME` e execute os comandos de corpus e os dois probes da seção C4–C5. Revise o JSON para verificar falhas exclusivas e pares sem imagem. Para validar manualmente o fluxo interativo completo de `StartNetGame` (botões Yes/No em LAN real) e `Input` em janela gráfica com digitação humana, execute um programa de exemplo em sessão gráfica interativa.
