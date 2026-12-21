@@ -6,5 +6,6 @@
     <Using Include="Blitz3DCS.Graphics.Vulkan" />
     <InternalsVisibleTo Include="Blitz3DCS.Engine.Windows" />
     <InternalsVisibleTo Include="Blitz3DCS.Engine.Windows.Tests" />
+    <InternalsVisibleTo Include="Blitz3DCS.Graphics.Vulkan.Tests" />
   </ItemGroup>
 </Project>

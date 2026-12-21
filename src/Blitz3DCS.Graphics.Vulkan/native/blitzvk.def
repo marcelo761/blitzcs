@@ -9,6 +9,7 @@ EXPORTS
     vk_draw
     vk_end_scene
     vk_error
+    vk_swapchain_extent
     vk_font
     vk_free_mesh
     vk_free_texture
@@ -24,3 +25,9 @@ EXPORTS
     vk_view
     vk_cube
     vk_cube_face
+    vk_device_lost
+    vk_validation_active
+    vk_validation_counts
+    vk_validation_reset
+    vk_vram
+    vk_wait_vblank

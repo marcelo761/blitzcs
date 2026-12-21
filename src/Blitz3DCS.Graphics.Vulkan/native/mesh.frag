@@ -14,30 +14,43 @@ layout(location=8) in vec3 worldNormal;
 layout(location=9) in vec3 worldFromEye;
 layout(location=10) in vec3 viewReflection;
 layout(location=11) in vec3 worldReflection;
+layout(location=12) flat in uint record;
 layout(location=0) out vec4 result;
 struct Stage {vec4 x,y,bump;};
 struct Material {vec4 fog,params; Stage stage[8];};
 layout(set=0,binding=1,std430) readonly buffer Materials {Material materials[];};
 // textures[i] packs stage i's 2D image index (low 16 bits) and cube map index (high 16 bits);
 // samplers packs each stage's clamp mode in 2 bits.
-layout(push_constant) uniform Draw {uint record,samplers; uvec4 textures[2];} draw;
+layout(push_constant) uniform Draw {uint record,samplers,stageCount,vertexFlags; uvec4 textures[2];} draw;
 layout(set=1,binding=0) uniform texture2D images[IMAGES];
 layout(set=1,binding=1) uniform textureCube cubes[CUBES];
 layout(set=1,binding=2) uniform sampler samplers[4];
-#define M materials[draw.record]
+#define M materials[record]
 // The clamp mode picks one of four immutable samplers. Each branch names its sampler with a constant: indexing
 // the sampler array with a variable reads the wrong sampler on some drivers (AMD on Windows samples point-filtered).
 vec4 sample2D(uint image,uint mode,vec2 uv,float bias) {
-    if(mode==0u) return texture(sampler2D(images[image],samplers[0]),uv,bias);
-    if(mode==1u) return texture(sampler2D(images[image],samplers[1]),uv,bias);
-    if(mode==2u) return texture(sampler2D(images[image],samplers[2]),uv,bias);
-    return texture(sampler2D(images[image],samplers[3]),uv,bias);
+    if(bias!=0.0) {
+        if(mode==0u) return texture(sampler2D(images[image],samplers[0]),uv,bias);
+        if(mode==1u) return texture(sampler2D(images[image],samplers[1]),uv,bias);
+        if(mode==2u) return texture(sampler2D(images[image],samplers[2]),uv,bias);
+        return texture(sampler2D(images[image],samplers[3]),uv,bias);
+    }
+    if(mode==0u) return texture(sampler2D(images[image],samplers[0]),uv);
+    if(mode==1u) return texture(sampler2D(images[image],samplers[1]),uv);
+    if(mode==2u) return texture(sampler2D(images[image],samplers[2]),uv);
+    return texture(sampler2D(images[image],samplers[3]),uv);
 }
 vec4 sampleCube(uint cube,uint mode,vec3 direction,float bias) {
-    if(mode==0u) return texture(samplerCube(cubes[cube],samplers[0]),direction,bias);
-    if(mode==1u) return texture(samplerCube(cubes[cube],samplers[1]),direction,bias);
-    if(mode==2u) return texture(samplerCube(cubes[cube],samplers[2]),direction,bias);
-    return texture(samplerCube(cubes[cube],samplers[3]),direction,bias);
+    if(bias!=0.0) {
+        if(mode==0u) return texture(samplerCube(cubes[cube],samplers[0]),direction,bias);
+        if(mode==1u) return texture(samplerCube(cubes[cube],samplers[1]),direction,bias);
+        if(mode==2u) return texture(samplerCube(cubes[cube],samplers[2]),direction,bias);
+        return texture(samplerCube(cubes[cube],samplers[3]),direction,bias);
+    }
+    if(mode==0u) return texture(samplerCube(cubes[cube],samplers[0]),direction);
+    if(mode==1u) return texture(samplerCube(cubes[cube],samplers[1]),direction);
+    if(mode==2u) return texture(samplerCube(cubes[cube],samplers[2]),direction);
+    return texture(samplerCube(cubes[cube],samplers[3]),direction);
 }
 vec2 offset=vec2(0);
 vec3 safeNormalize(vec3 v) { float l=length(v); return l>1e-20?v/l:vec3(0); }
@@ -78,14 +91,16 @@ void applyLayer(int i,float bias) {
 }
 void main() {
     vec4 fog=M.fog,params=M.params;
-    bool flatShading=(int(params.z)&4)!=0;
+    int fx=int(params.z);
+    bool flatShading=(fx&4)!=0;
     result=flatShading?flatColor:diffuse;
-    for(int i=0;i<8;i++) applyLayer(i,params.w);
+    for(int i=0;i<int(draw.stageCount);i++) applyLayer(i,params.w);
     if(result.a<=params.y) discard;
     result.rgb=clamp(result.rgb+(flatShading?flatSpec:specular),0,1);
-    if(fog.w>=0) {
+    // Bit 16 (0x10000) flags active fog so negative FogStart values work identically to D3D11.
+    if((fx&0x10000)!=0) {
         float d=params.x-fog.w;
-        float visibility=abs(d)>1e-10?clamp((params.x-depth)/d,0,1):float(depth<params.x);
+        float visibility=abs(d)>1e-20?clamp((params.x-depth)/d,0,1):float(depth<params.x);
         result.rgb=mix(fog.rgb,result.rgb,visibility);
     }
 }
