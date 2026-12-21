@@ -24,7 +24,8 @@ param(
     [string]$ReportDir = "artifacts/validation/windows",
     [switch]$DisableGpu,
     [switch]$IncludeVulkan,
-    [switch]$IncludePublishTests
+    [switch]$IncludePublishTests,
+    [int]$MaxCpuCount = 2
 )
 
 Set-StrictMode -Version Latest
@@ -133,6 +134,7 @@ try {
             $dotnetArgs = @(
                 "test", $suite.Project,
                 "-c", $Configuration,
+                "-m:$MaxCpuCount",
                 "--nologo",
                 "--results-directory", $trxDir,
                 "--logger", "trx;LogFileName=$trxName"

@@ -151,8 +151,8 @@ New-Item -ItemType Directory -Path $outFull -Force | Out-Null
 # 2. Optional managed validation gates.
 if (-not $SkipTests) {
     Write-Host "Running managed validation tests..."
-    Invoke-Checked "dotnet" @("test", "tests/BlitzCS.Compiler.Tests", "-c", "Release", "--nologo") "BlitzCS.Compiler.Tests"
-    Invoke-Checked "dotnet" @("test", "tests/BlitzCS.CLI.Tests", "-c", "Release", "--nologo") "BlitzCS.CLI.Tests"
+    Invoke-Checked "dotnet" @("test", "tests/BlitzCS.Compiler.Tests", "-c", "Release", "-m:2", "--nologo") "BlitzCS.Compiler.Tests"
+    Invoke-Checked "dotnet" @("test", "tests/BlitzCS.CLI.Tests", "-c", "Release", "-m:2", "--nologo") "BlitzCS.CLI.Tests"
     if (Get-Command node -ErrorAction SilentlyContinue) {
         Invoke-Checked "node" @("--test", "tools/VSCodeExtension/test/commandArgs.test.js") "VS Code extension tests"
     }
@@ -213,6 +213,7 @@ try {
     $packArgs = @(
         "pack", "src/BlitzCS.CLI",
         "-c", "Release",
+        "-m:2", "-nodeReuse:false",
         "--nologo",
         "-o", $outFull
     )
