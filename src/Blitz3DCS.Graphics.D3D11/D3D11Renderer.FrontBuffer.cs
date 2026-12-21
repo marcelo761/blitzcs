@@ -58,7 +58,7 @@ public sealed partial class D3D11Renderer
             }
             _context!.CopyResource(backBuffer, _frontBuffer.Resource);
         }
-        _swapChain.Present(0, Vortice.DXGI.PresentFlags.None).CheckError();
+        HandlePresentResult(_swapChain.Present(0, Vortice.DXGI.PresentFlags.None));
         if (_antialiasSampleCount == 1)
         {
             using var backBuffer = _swapChain.GetBuffer<ID3D11Texture2D>(0);

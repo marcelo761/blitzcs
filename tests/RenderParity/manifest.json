@@ -1,0 +1,320 @@
+{
+  "defaults": {
+    "pixel_tolerance": 16,
+    "psnr_min": 30.0,
+    "bad_ratio_max": 0.03,
+    "mae_max": 4.0
+  },
+  "profiles": {
+    "exact2d": {
+      "pixel_tolerance": 4,
+      "psnr_min": 38.0,
+      "bad_ratio_max": 0.01,
+      "mae_max": 1.0
+    },
+    "text2d": {
+      "pixel_tolerance": 24,
+      "psnr_min": 24.0,
+      "bad_ratio_max": 0.08,
+      "mae_max": 6.0
+    },
+    "filtered2d": {
+      "pixel_tolerance": 16,
+      "psnr_min": 28.0,
+      "bad_ratio_max": 0.04,
+      "mae_max": 4.0
+    },
+    "lit3d": {
+      "pixel_tolerance": 16,
+      "psnr_min": 30.0,
+      "bad_ratio_max": 0.03,
+      "mae_max": 4.0
+    },
+    "filtered3d": {
+      "pixel_tolerance": 20,
+      "psnr_min": 26.0,
+      "bad_ratio_max": 0.06,
+      "mae_max": 5.0
+    },
+    "wireframe3d": {
+      "pixel_tolerance": 24,
+      "psnr_min": 22.0,
+      "bad_ratio_max": 0.06,
+      "mae_max": 6.0
+    }
+  },
+  "scenes": {
+    "01_2d_cls_plot": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "02_2d_line": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "03_2d_rect": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "04_2d_oval": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "05_2d_text_default": {
+      "category": "2d",
+      "profile": "text2d"
+    },
+    "06_2d_fonts_styled": {
+      "category": "2d",
+      "profile": "text2d"
+    },
+    "07_2d_origin_viewport": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "08_2d_create_draw_image": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "09_2d_mask_image": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "10_2d_handles_midhandle": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "11_2d_rotate_image": {
+      "category": "2d",
+      "profile": "filtered2d"
+    },
+    "12_2d_scale_resize_image": {
+      "category": "2d",
+      "profile": "filtered2d"
+    },
+    "13_2d_draw_image_rect_tile": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "14_2d_grab_copy_image": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "15_2d_copy_rect": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "16_2d_lock_write_read_pixel": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "17_2d_line_locked_buffer": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "18_2d_getcolor_color_queries": {
+      "category": "2d",
+      "profile": "exact2d"
+    },
+    "19_3d_camera_clear_color": {
+      "category": "3d_camera",
+      "profile": "lit3d"
+    },
+    "20_3d_camera_perspective_zoom": {
+      "category": "3d_camera",
+      "profile": "lit3d"
+    },
+    "21_3d_camera_ortho": {
+      "category": "3d_camera",
+      "profile": "lit3d"
+    },
+    "22_3d_camera_range_clip": {
+      "category": "3d_camera",
+      "profile": "lit3d"
+    },
+    "23_3d_camera_viewport_multi": {
+      "category": "3d_camera",
+      "profile": "lit3d"
+    },
+    "24_3d_fog_linear_mid": {
+      "category": "3d_fog",
+      "profile": "lit3d"
+    },
+    "25_3d_fog_linear_extreme": {
+      "category": "3d_fog",
+      "profile": "lit3d"
+    },
+    "26_3d_fog_mode_zero": {
+      "category": "3d_fog",
+      "profile": "lit3d"
+    },
+    "27_3d_fog_colored_unlit_lit": {
+      "category": "3d_fog",
+      "profile": "lit3d"
+    },
+    "28_3d_ambient_light": {
+      "category": "3d_light",
+      "profile": "lit3d"
+    },
+    "29_3d_light_directional": {
+      "category": "3d_light",
+      "profile": "lit3d"
+    },
+    "30_3d_light_point_range": {
+      "category": "3d_light",
+      "profile": "lit3d"
+    },
+    "31_3d_light_spot_cone": {
+      "category": "3d_light",
+      "profile": "lit3d"
+    },
+    "32_3d_multi_lights_8": {
+      "category": "3d_light",
+      "profile": "lit3d"
+    },
+    "33_3d_entity_fx_fullbright": {
+      "category": "3d_fx",
+      "profile": "lit3d"
+    },
+    "34_3d_entity_fx_vertex_color": {
+      "category": "3d_fx",
+      "profile": "lit3d"
+    },
+    "35_3d_entity_fx_flat_shaded": {
+      "category": "3d_fx",
+      "profile": "lit3d"
+    },
+    "36_3d_entity_fx_double_sided": {
+      "category": "3d_fx",
+      "profile": "lit3d"
+    },
+    "37_3d_entity_fx_vertex_alpha": {
+      "category": "3d_fx",
+      "profile": "lit3d"
+    },
+    "38_3d_entity_shininess_specular": {
+      "category": "3d_fx",
+      "profile": "lit3d"
+    },
+    "39_3d_entity_color_alpha": {
+      "category": "3d_material",
+      "profile": "lit3d"
+    },
+    "40_3d_entity_blend_1_alpha": {
+      "category": "3d_material",
+      "profile": "lit3d"
+    },
+    "41_3d_entity_blend_2_multiply": {
+      "category": "3d_material",
+      "profile": "lit3d"
+    },
+    "42_3d_entity_blend_3_additive": {
+      "category": "3d_material",
+      "profile": "lit3d"
+    },
+    "43_3d_brush_basic_fx": {
+      "category": "3d_material",
+      "profile": "lit3d"
+    },
+    "44_3d_brush_texture_copy": {
+      "category": "3d_material",
+      "profile": "lit3d"
+    },
+    "45_3d_transparency_sorting": {
+      "category": "3d_material",
+      "profile": "lit3d"
+    },
+    "46_3d_autofade": {
+      "category": "3d_material",
+      "profile": "lit3d"
+    },
+    "47_3d_tex_basic_uv_transform": {
+      "category": "3d_texture",
+      "profile": "lit3d"
+    },
+    "48_3d_tex_blend_0_none": {
+      "category": "3d_texture",
+      "profile": "lit3d"
+    },
+    "49_3d_tex_blend_1_alpha": {
+      "category": "3d_texture",
+      "profile": "lit3d"
+    },
+    "50_3d_tex_blend_2_multiply": {
+      "category": "3d_texture",
+      "profile": "lit3d"
+    },
+    "51_3d_tex_blend_3_add": {
+      "category": "3d_texture",
+      "profile": "lit3d"
+    },
+    "52_3d_tex_blend_4_dot3": {
+      "category": "3d_texture",
+      "profile": "lit3d"
+    },
+    "53_3d_tex_blend_5_multiply2": {
+      "category": "3d_texture",
+      "profile": "lit3d"
+    },
+    "54_3d_tex_flag_alpha": {
+      "category": "3d_texture",
+      "profile": "lit3d"
+    },
+    "55_3d_tex_flag_mask": {
+      "category": "3d_texture",
+      "profile": "lit3d"
+    },
+    "56_3d_tex_flag_clamp_uv": {
+      "category": "3d_texture",
+      "profile": "lit3d"
+    },
+    "57_3d_tex_flag_mipmap": {
+      "category": "3d_texture",
+      "profile": "filtered3d"
+    },
+    "58_3d_tex_multitex_uv2": {
+      "category": "3d_texture",
+      "profile": "lit3d"
+    },
+    "59_3d_tex_flag_sphere_map": {
+      "category": "3d_texture",
+      "profile": "filtered3d"
+    },
+    "60_3d_tex_flag_cube_map": {
+      "category": "3d_texture",
+      "profile": "filtered3d"
+    },
+    "61_3d_primitives_cube_sphere_cyl_cone": {
+      "category": "3d_scene",
+      "profile": "lit3d"
+    },
+    "62_3d_sprites_view_modes": {
+      "category": "3d_scene",
+      "profile": "lit3d"
+    },
+    "63_3d_terrain_heightmap": {
+      "category": "3d_scene",
+      "profile": "filtered3d"
+    },
+    "64_3d_plane_infinite": {
+      "category": "3d_scene",
+      "profile": "filtered3d"
+    },
+    "65_3d_mirror_reflection": {
+      "category": "3d_scene",
+      "profile": "lit3d"
+    },
+    "66_3d_copy_entity_hierarchy": {
+      "category": "3d_scene",
+      "profile": "lit3d"
+    },
+    "67_3d_wireframe_mode": {
+      "category": "3d_scene",
+      "profile": "wireframe3d"
+    },
+    "68_3d_antialias_gamma": {
+      "category": "3d_scene",
+      "profile": "filtered3d"
+    }
+  }
+}

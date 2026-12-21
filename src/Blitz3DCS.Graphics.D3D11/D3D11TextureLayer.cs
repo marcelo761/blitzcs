@@ -15,4 +15,5 @@ public readonly record struct D3D11TextureLayer(
     Vector4? BumpMatrix = null,
     float BumpScale = 0,
     float BumpOffset = 0,
-    int TexGen = 0);
+    int TexGen = 0,
+    bool AlphaOnly = false);

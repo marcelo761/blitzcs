@@ -91,14 +91,17 @@ public sealed class LegacyGraphicsInstancingSmokeTests
     }
 
     /// <summary>Counts non-black pixels whose horizontal mirror differs by more than the tolerance in any RGB channel.</summary>
-    internal static (int Lit, int Mismatched) MirrorMismatch(byte[] rgba, int width, int height, int tolerance)
+    internal static (int Lit, int Mismatched) MirrorMismatch(byte[] rgba, int width, int height, int tolerance,
+        bool integerCenter = false)
     {
         int lit = 0, bad = 0;
+        var startX = integerCenter ? 1 : 0;
         for (var y = 0; y < height; y++)
-            for (var x = 0; x < width; x++)
+            for (var x = startX; x < width; x++)
             {
+                var mirrorX = integerCenter ? width - x : width - 1 - x;
                 var a = (y * width + x) * 4;
-                var b = (y * width + (width - 1 - x)) * 4;
+                var b = (y * width + mirrorX) * 4;
                 if (rgba[a] != 0 || rgba[a + 1] != 0 || rgba[a + 2] != 0) lit++;
                 if (Math.Abs(rgba[a] - rgba[b]) > tolerance || Math.Abs(rgba[a + 1] - rgba[b + 1]) > tolerance ||
                     Math.Abs(rgba[a + 2] - rgba[b + 2]) > tolerance) bad++;
@@ -341,7 +344,8 @@ public sealed class LegacyGraphicsInstancingSmokeTests
             NewSprite(entities, texture, -2.07f, .31f, 0, 1, .8f, rotation, 200, 90, 40, 1);
             NewSprite(entities, texture, 2.07f, .31f, 0, 1, .8f, -rotation, 200, 90, 40, 1);
             var pixels = Render("mirror" + rotation, null, null);
-            var (lit, bad) = MirrorMismatch(pixels, Width, Height, 2);
+            // Blitz3D V1.118 (D3D7) places pixel centers at integer (x, y), so symmetry around x = W/2 pairs x with W - x.
+            var (lit, bad) = MirrorMismatch(pixels, Width, Height, 2, integerCenter: true);
             Assert.True(lit > 200, "Mirrored sprite pair must cover pixels.");
             Assert.True(bad * 100 <= lit, $"Mirrored sprite pair (rotation {rotation}) must produce mirrored pixels; {bad} of {lit} differ.");
         }

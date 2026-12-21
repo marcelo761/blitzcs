@@ -91,7 +91,7 @@ public static partial class LegacyGraphics
             Layers[index] = texture is null ? default : new D3D11TextureLayer(
                 texture.Resource, texture.Blend, texture.ClampU, texture.ClampV, texture.UseAlpha,
                 texture.UvTransform, texture.CoordinateSet, texture.Masked,
-                texture.BumpMatrix, texture.BumpScale, texture.BumpOffset, texture.TexGen);
+                texture.BumpMatrix, texture.BumpScale, texture.BumpOffset, texture.TexGen, texture.AlphaOnly);
         }
 
         internal EntityMaterial Copy()

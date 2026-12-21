@@ -223,6 +223,15 @@ public static partial class LegacyGraphics
         var scan = start - centerY;
         var previousLeft = (int)centerX;
         var previousRight = previousLeft;
+        // When clipped vertically, seed previous edge spans from the row just outside the clip boundary
+        // so the first visible row does not draw a spurious horizontal stroke back to centerX.
+        if (topHalf ? start > y : start < y + height - 1)
+        {
+            var prevScan = scan - step;
+            var prevHalfWidth = MathF.Sqrt(Math.Max(0, radiusSquared - prevScan * prevScan)) * aspect;
+            previousLeft = (int)MathF.Floor(centerX - prevHalfWidth);
+            previousRight = (int)MathF.Floor(centerX + prevHalfWidth);
+        }
         for (var row = start; topHalf ? row <= finish : row >= finish; row += step, scan += step)
         {
             var halfWidth = MathF.Sqrt(Math.Max(0, radiusSquared - scan * scan)) * aspect;

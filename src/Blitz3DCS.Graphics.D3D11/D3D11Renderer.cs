@@ -195,6 +195,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         float4 PSColor(PixelInput input) : SV_TARGET { float4 result = ResolveColor(input); result.rgb = saturate(result.rgb + ResolveSpecular(input)); return ApplyFog(result, input.ViewDepth); }
         float4 BlendTexture(float4 current, float4 texel, int mode, float useAlpha)
         {
+            if (useAlpha > 1.5) texel.rgb = float3(1, 1, 1);
             if (mode == 1) current.rgb = lerp(current.rgb, texel.rgb, texel.a);
             else if (mode == 2) current.rgb *= texel.rgb;
             else if (mode == 3) current.rgb = saturate(current.rgb + texel.rgb);
@@ -1350,7 +1351,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         ResolveBackBuffer();
         CopyPresentedFrameToFrontBuffer();
         CountSkips();
-        _swapChain!.Present(vsync ? 1u : 0u, PresentFlags.None).CheckError();
+        HandlePresentResult(_swapChain!.Present(vsync ? 1u : 0u, PresentFlags.None));
         if (D3D11FrameCounters.Enabled) D3D11FrameCounters.AddSince(D3D11FrameCounters.PresentTicks, profileStart);
     }
 
@@ -1388,7 +1389,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         get
         {
             CheckAccess();
-            return _device is null || _device.DeviceRemovedReason.Failure;
+            return _deviceLost || _device is null || _device.DeviceRemovedReason.Failure;
         }
     }
 
@@ -1570,8 +1571,15 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             Flags = SwapChainFlags.None
         };
         var levels = new[] { FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 };
-        D3D11CreateDeviceAndSwapChain(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport,
+        var flags = DeviceCreationFlags.BgraSupport;
+        if (IsDebugLayerRequested() && D3D11Capabilities.IsDebugLayerAvailable)
+        {
+            flags |= DeviceCreationFlags.Debug;
+            _debugLayerEnabled = true;
+        }
+        D3D11CreateDeviceAndSwapChain(null, DriverType.Hardware, flags,
             levels, description, out _swapChain, out _device, out _, out _context).CheckError();
+        AttachDebugLayerIfEnabled();
     }
 
     private void CreateWindowResources(int width, int height)
@@ -1618,24 +1626,33 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         BindRenderTargets();
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> ShaderBytecodeCache = new(StringComparer.Ordinal);
+
+    private static byte[] CompileShaderCached(string source, string entryPoint, string fileName, string profile)
+    {
+        var key = $"{fileName}:{entryPoint}:{profile}";
+        return ShaderBytecodeCache.GetOrAdd(key, _ =>
+            Compiler.Compile(source, entryPoint, fileName, profile, ShaderFlags.EnableStrictness).ToArray());
+    }
+
     private void CreateTrianglePipeline()
     {
-        var vertexBytecode = Compiler.Compile(TriangleShader, "VSMain", "triangle.hlsl", "vs_4_0", ShaderFlags.EnableStrictness);
-        var blitVertexBytecode = Compiler.Compile(TriangleShader, "VSBlit", "triangle.hlsl", "vs_4_0", ShaderFlags.EnableStrictness);
-        var colorPixelBytecode = Compiler.Compile(TriangleShader, "PSColor", "triangle.hlsl", "ps_4_0", ShaderFlags.EnableStrictness);
-        var texturedPixelBytecode = Compiler.Compile(TriangleShader, "PSTextured", "triangle.hlsl", "ps_4_0", ShaderFlags.EnableStrictness);
-        _vertexShader = _device!.CreateVertexShader(vertexBytecode.Span);
-        _blitVertexShader = _device.CreateVertexShader(blitVertexBytecode.Span);
-        _colorPixelShader = _device.CreatePixelShader(colorPixelBytecode.Span);
-        var clearVertexBytecode = Compiler.Compile(TriangleShader, "VSClear", "triangle.hlsl", "vs_4_0", ShaderFlags.EnableStrictness);
-        _clearVertexShader = _device.CreateVertexShader(clearVertexBytecode.Span);
-        var clearPixelBytecode = Compiler.Compile(TriangleShader, "PSClear", "triangle.hlsl", "ps_4_0", ShaderFlags.EnableStrictness);
-        _clearPixelShader = _device.CreatePixelShader(clearPixelBytecode.Span);
+        var vertexBytecode = CompileShaderCached(TriangleShader, "VSMain", "triangle.hlsl", "vs_4_0");
+        var blitVertexBytecode = CompileShaderCached(TriangleShader, "VSBlit", "triangle.hlsl", "vs_4_0");
+        var colorPixelBytecode = CompileShaderCached(TriangleShader, "PSColor", "triangle.hlsl", "ps_4_0");
+        var texturedPixelBytecode = CompileShaderCached(TriangleShader, "PSTextured", "triangle.hlsl", "ps_4_0");
+        _vertexShader = _device!.CreateVertexShader(vertexBytecode);
+        _blitVertexShader = _device.CreateVertexShader(blitVertexBytecode);
+        _colorPixelShader = _device.CreatePixelShader(colorPixelBytecode);
+        var clearVertexBytecode = CompileShaderCached(TriangleShader, "VSClear", "triangle.hlsl", "vs_4_0");
+        _clearVertexShader = _device.CreateVertexShader(clearVertexBytecode);
+        var clearPixelBytecode = CompileShaderCached(TriangleShader, "PSClear", "triangle.hlsl", "ps_4_0");
+        _clearPixelShader = _device.CreatePixelShader(clearPixelBytecode);
         _clearDepthState = _device.CreateDepthStencilState(new DepthStencilDescription
         {
             DepthEnable = true, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.Always,
         });
-        _texturedPixelShader = _device.CreatePixelShader(texturedPixelBytecode.Span);
+        _texturedPixelShader = _device.CreatePixelShader(texturedPixelBytecode);
         InputElementDescription[] elements =
         [
             new("POSITION", 0, Format.R32G32B32_Float, 0, 0),
@@ -1644,7 +1661,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             new("TEXCOORD", 0, Format.R32G32_Float, 40, 0),
             new("TEXCOORD", 2, Format.R32G32_Float, 48, 0)
         ];
-        _inputLayout = _device.CreateInputLayout(elements, vertexBytecode.Span);
+        _inputLayout = _device.CreateInputLayout(elements, vertexBytecode);
         CreateLightingStates();
         InputElementDescription[] blitElements =
         [
@@ -1653,7 +1670,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             new("TEXCOORD", 0, Format.R32G32_Float, 28, 0),
             new("TEXCOORD", 1, Format.R32G32B32A32_Float, 36, 0)
         ];
-        _blitInputLayout = _device.CreateInputLayout(blitElements, blitVertexBytecode.Span);
+        _blitInputLayout = _device.CreateInputLayout(blitElements, blitVertexBytecode);
         CreateTextureSamplers();
         _alphaBlendState = _device.CreateBlendState(BlendDescription.NonPremultiplied);
         _transformBuffer = _device.CreateBuffer((uint)sizeof(TransformConstants), BindFlags.ConstantBuffer,
@@ -1824,7 +1841,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             if (layer.Texture is not null && layer.Blend != 0)
             {
                 blends[i] = layer.Blend;
-                if (layer.UseAlpha) alphas[i] = 1;
+                if (layer.AlphaOnly) alphas[i] = 2;
+                else if (layer.UseAlpha) alphas[i] = 1;
             }
         }
     }
@@ -2052,6 +2070,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         _context?.Flush();
         _swapChain?.Dispose(); _swapChain = null;
         _context?.Dispose(); _context = null;
+        ReleaseDebugLayer();
         _device?.Dispose(); _device = null;
     }
 

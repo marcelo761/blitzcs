@@ -48,7 +48,7 @@ public sealed class LegacyGraphicsCanvasTests
             Assert.Equal(1, LegacyGraphics.HWTexUnits());
             LegacyGraphics.HWMultiTex(1);
             Assert.Equal(8, LegacyGraphics.HWTexUnits());
-            Assert.Equal(100, LegacyGraphics.GfxDriverCaps3D());
+            Assert.Equal(110, LegacyGraphics.GfxDriverCaps3D());
             LegacyGraphics.Dither(1);
             Assert.True(LegacyGraphics.DitherForTesting);
             LegacyGraphics.WBuffer(1);
