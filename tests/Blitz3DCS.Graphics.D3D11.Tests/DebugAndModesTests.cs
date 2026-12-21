@@ -22,6 +22,65 @@ public sealed class DebugAndModesTests
         Assert.False(D3D11Renderer.IsOccludedResult(new Result(unchecked((int)0x887A0005))));
     }
 
+    [Fact]
+    public void Gamma_control_builder_interpolates_and_clamps_256_entry_ramps()
+    {
+        var red = new float[256];
+        var green = new float[256];
+        var blue = new float[256];
+        for (var i = 0; i < 256; i++)
+        {
+            red[i] = i;
+            green[i] = i * 0.5f;
+            blue[i] = 255f - i;
+        }
+        red[128] = 300f;
+        green[0] = -10f;
+
+        float[] positions = [0f, 0.5f, 1f];
+        var control = D3D11Renderer.BuildDxgiGammaControl(red, green, blue, 3, positions);
+        Assert.Equal(1027 * 12, System.Runtime.CompilerServices.Unsafe.SizeOf<DxgiGammaControl>());
+        Assert.Equal(1f, control.ScaleR);
+        Assert.Equal(0f, control.OffsetB);
+        var e0 = control.GetEntry(0);
+        var e1 = control.GetEntry(1);
+        var e2 = control.GetEntry(2);
+        Assert.Equal(0f, e0.R, 4);
+        Assert.Equal(0f, e0.G, 4);
+        Assert.Equal(1f, e0.B, 4);
+        // 0.5 * 255 = 127.5 -> midpoint of red[127]=127 and red[128]=300 => 213.5/255
+        Assert.Equal(213.5f / 255f, e1.R, 4);
+        Assert.Equal(1f, e2.R, 4);
+        Assert.Equal(0.5f, e2.G, 4);
+        Assert.Equal(0f, e2.B, 4);
+
+        Assert.True(D3D11Renderer.IsGammaUnavailableResult(new Result(unchecked((int)0x887A0022)))); // DXGI_ERROR_NOT_CURRENTLY_AVAILABLE
+        Assert.True(D3D11Renderer.IsGammaUnavailableResult(new Result(unchecked((int)0x887A0004)))); // DXGI_ERROR_UNSUPPORTED
+        Assert.True(D3D11Renderer.IsGammaUnavailableResult(new Result(unchecked((int)0x80070005)))); // E_ACCESSDENIED
+        Assert.True(D3D11Renderer.IsGammaUnavailableResult(new Result(unchecked((int)0x887A0001)))); // DXGI_ERROR_INVALID_CALL
+        Assert.False(D3D11Renderer.IsGammaUnavailableResult(Result.Ok));
+    }
+
+    [WindowsD3D11SmokeFact]
+    public void ApplyGammaRamp_is_noop_in_windowed_mode_and_exercises_dxgi_output_path_in_fullscreen()
+    {
+        var ramp = new float[256];
+        for (var i = 0; i < 256; i++) ramp[i] = i;
+
+        using var renderer = new D3D11Renderer(128, 96, "Blitz3DCS gamma path smoke");
+        Assert.Equal(D3D11GammaApplyStatus.WindowedNoOp, renderer.ApplyGammaRamp(ramp, ramp, ramp, isFullscreen: false));
+        Assert.Equal(D3D11GammaApplyStatus.WindowedNoOp, renderer.LastGammaStatus);
+
+        var fsStatus = renderer.ApplyGammaRamp(ramp, ramp, ramp, isFullscreen: true);
+        Assert.Contains(fsStatus, new[]
+        {
+            D3D11GammaApplyStatus.Applied,
+            D3D11GammaApplyStatus.NotAvailable,
+            D3D11GammaApplyStatus.NoOutput,
+        });
+        renderer.ResetGammaRampIfApplied();
+    }
+
     [WindowsD3D11SmokeFact]
     public void Dispose_releases_every_owned_com_object_including_blit_pipeline_and_debug_layer_is_clean()
     {
