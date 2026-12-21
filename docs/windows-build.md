@@ -60,9 +60,27 @@ The first launch writes the cache and subsequent launches reuse it.
 * `-o <directory>` changes the package directory. A `.exe` output spelling selects a package subdirectory named after that executable. Existing directories are replaced only if they carry BlitzCS's package ownership marker; failed compilation/publishing preserves the old package. Keep application inputs and assets outside the output directory.
 * `--target linux-x64` explicitly publishes a Linux x64 self-contained package. `--target win-x64` and `--target windows-x64` select Windows. The application's target also selects BCSBRE's ABI; catalog/environment binary defaults cannot silently change a Windows application into a Linux native artifact.
 * `--externals <catalog.json>` uses the existing typed managed/native/BCSBRE catalog. Managed assemblies and their same-directory managed dependencies are included. Declare every required direct native dependency in the catalog; the publisher does not infer arbitrary DLL imports. Direct native libraries must match the selected platform and x64 architecture. Declare legacy x86 PE32 input in `binaryLibraries`, never as a direct native library.
-* `--assets <directory>` copies that directory's contents into the package, preserving relative paths. Declare the asset root explicitly so a build never recursively packages the source repository or unrelated files. The Windows folder layout reserves the top-level `runtime/` directory for published dependencies, regardless of case. The application starts with its working directory set to its own package directory, including when launched from elsewhere; subsequent application `ChangeDir` behavior remains available.
+* `--assets <directory>` copies that directory's contents into the package, preserving relative paths. Declare the asset root explicitly so a build never recursively packages the source repository or unrelated files. The Windows folder layout reserves the top-level `runtime/` directory for published dependencies, regardless of case. The application starts with its working directory set to its own package directory, including when launched from elsewhere; if `BLITZCS_WORKING_DIRECTORY` is set to an existing directory, it starts there instead. Subsequent application `ChangeDir` behavior remains available.
 * Console startup is the default. `--gui` requests a Windows GUI subsystem apphost; this selects the process subsystem and does not implement a renderer, window system or graphical APIs.
 * Explicit `-o <file.dll>` preserves the existing low-level framework-dependent emission workflow for tooling and regression tests. It does not produce a deployable self-contained package. Asset and GUI options require package output.
+
+## Running source files
+
+`blitzcs run <source.bb>` picks the target from the userlib rule when `--target` is omitted: `Win32` when every discovered native userlib DLL is 32-bit PE32 x86, and `Win64` otherwise.
+
+* `Win64` runs in memory inside the CLI process.
+* `Win32` (on a 64-bit CLI host) builds an x86 folder package in `%TEMP%\blitzcs-run\<hash>\Win32\<name>` (reused and replaced on each run, where `<hash>` is the first 16 lowercase hex digits of the SHA-256 of the lowercased full source path and `<name>` is the source file name without its extension). It then starts `<name>.exe` with the console inherited (`UseShellExecute = false`), the working directory and `BLITZCS_WORKING_DIRECTORY` set to the source folder, and any arguments after `--` passed through.
+
+## VS Code extension package
+
+`tools/VSCodeExtension/package.ps1` builds `artifacts/vscode/blitzcs-<version>-win32-x64.vsix` (version from `tools/VSCodeExtension/package.json`). It bundles the self-contained `win-x64` CLI, the D3D11 `Win32` and `Win64` runtime catalogs and native libraries, the matching .NET runtime and host packs for `win-x64` and `win-x86`, and the `crossgen2` toolchain pack for `win-x64` (including `clrjit_win_x86_x64.dll` for Win32 cross-compilation), so users do not need a .NET SDK installed.
+
+Prerequisites:
+
+* Run `python tools/install_sdl3.py` so `artifacts/native/sdl3/win-x86/SDL3.dll` and `artifacts/native/sdl3/win-x64/SDL3.dll` exist (override the root with `-NativeDir`).
+* Optional `-VulkanNative <dir>`: when provided, `<dir>` must contain `blitzvk.dll`, `SDL3_ttf.dll` and `sdl3\win-x64\SDL3.dll`. The script adds the `runtime-vulkan` catalog for `Win64` only.
+
+See [tools/VSCodeExtension/README.md](../tools/VSCodeExtension/README.md) for the editor commands.
 
 ## Windows Smart App Control
 

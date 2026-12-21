@@ -7,23 +7,28 @@ Syntax highlighting, snippets, autocomplete, hover docs, semantic diagnostics, a
 - Language support for `.bb` and `.decls`, including embedded `<?cs ... ?>` and `<?cs module ... ?>` C# blocks.
 - Context-aware autocomplete and hover information for BlitzCS runtime commands, BASIC symbols, `Type` fields, `BB.*`, and `CS::*`.
 - Live semantic diagnostics powered by `blitzcs check-semantics` on open and save.
-- Standalone Windows x64 package: the release `.vsix` bundles `BlitzCS.CLI.exe`, the .NET 10 Windows runtime, host packs, `crossgen2` (ReadyToRun), Direct3D 11 and Vulkan 1.3 runtime catalogs, SDL3, and FMOD Core. **No .NET SDK installation is required** to run or build Windows x64 executables.
+- Standalone Windows package: the release `.vsix` bundles the Windows x64 `BlitzCS.CLI.exe`, the .NET 10 Win32 and Win64 runtimes and host packs, `crossgen2` (ReadyToRun, with x86 cross-compilation), Direct3D 11 and Vulkan 1.3 runtime catalogs, SDL3, and FMOD Core. **No .NET SDK installation is required** to run or build Win32 or Win64 executables.
 
 ## Commands
 
 | Command | Shortcut | Description |
 | --- | --- | --- |
-| `BlitzCS: Run Current File` | `Ctrl+Alt+R` | Compiles and runs the active `.bb` file in memory |
-| `BlitzCS: Build Executable (.exe)` | `Ctrl+Alt+B` | Builds a self-contained single-file Windows x64 console `.exe` |
-| `BlitzCS: Build GUI Executable (--gui)` | — | Builds a self-contained single-file Windows x64 GUI `.exe` |
-| `BlitzCS: Check Semantics` | — | Runs semantic validation against the selected runtime catalog |
+| `BlitzCS: Run Current File` | `Ctrl+Alt+R` | Runs the active `.bb` file using `blitzcs.target` |
+| `BlitzCS: Run (Auto)` | Editor Run Menu | Runs the active `.bb` file with automatic Win32/Win64 selection (Win32 when userlibs are x86, else Win64) |
+| `BlitzCS: Run Win32` | Editor Run Menu | Builds and runs the active `.bb` file as a Windows x86 package |
+| `BlitzCS: Run Win64` | Editor Run Menu | Compiles and runs the active `.bb` file in memory on Windows x64 |
+| `BlitzCS: Build Executable (.exe)` | `Ctrl+Alt+B` | Prompts for target (`Auto`/`Win32`/`Win64`), layout (`Single File`/`Folder`), and subsystem (`Console`/`GUI`), remembering the last choice |
+| `BlitzCS: Check Semantics` | — | Runs semantic validation using `blitzcs.target` and the selected runtime manifest |
 | `BlitzCS: New Hybrid Project (BASIC + C#)` | — | Scaffolds a starter `Main.bb` combining BASIC and inline C# |
 
 ## Settings
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `blitzcs.renderer` | `"d3d11"` | Graphics backend for bundled runtime catalogs: `"d3d11"` (Direct3D 11) or `"vulkan"` (Vulkan 1.3). |
+| `blitzcs.target` | `"auto"` | Target architecture for Run and Check Semantics, and default for Build: `"auto"`, `"win32"`, or `"win64"`. |
+| `blitzcs.packageLayout` | `"singleFile"` | Default package layout for Build: `"singleFile"` (single `.exe`) or `"folder"` (executable with `runtime/`). |
+| `blitzcs.subsystem` | `"console"` | Default application subsystem for Build: `"console"` or `"gui"`. |
+| `blitzcs.renderer` | `"d3d11"` | Graphics backend for bundled runtime catalogs: `"d3d11"` (Direct3D 11) or `"vulkan"` (Vulkan 1.3; Win64 only). |
 | `blitzcs.cliPath` | `""` | Optional path to a custom `BlitzCS.CLI.exe` or `BlitzCS.CLI.dll`. Leave empty to use the bundled compiler. |
 
 ## Third-party notices

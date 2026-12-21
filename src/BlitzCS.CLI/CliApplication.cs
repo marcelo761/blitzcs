@@ -8,7 +8,7 @@ public static class CliApplication
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
         if (args.Length >= 1 && args[0] == "run")
-            return RunCommand(args[1..], error);
+            return RunCommand(args[1..], output, error);
 
         string? target = null;
         var targetAt = Array.IndexOf(args, "--target");
@@ -168,7 +168,7 @@ public static class CliApplication
         }
     }
 
-    private static int RunCommand(string[] args, TextWriter error)
+    private static int RunCommand(string[] args, TextWriter output, TextWriter error)
     {
         var separator = Array.IndexOf(args, "--");
         var cliArgs = separator >= 0 ? args[..separator] : args;
@@ -248,6 +248,9 @@ public static class CliApplication
             if (externalPaths.Count == 0 && RuntimeCatalogSelector.FindBundled(AppContext.BaseDirectory, target) is { } bundled)
                 externalPaths.Add(bundled);
 
+            if (target is not null && TargetCapabilities.ParseTarget(target) == CompilationTarget.Win32 && Environment.Is64BitProcess)
+                return PackagedProgramRunner.Run(fullPath, externalPaths, CompilationTarget.Win32, combinedArgs, output, error);
+
             using var catalog = externalPaths.Count > 0 || autoDecls.Count > 0
                 ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: false, autoUserLibDecls: autoDecls, programDirectory: programDirectory)
                 : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
@@ -256,7 +259,7 @@ public static class CliApplication
                 var explicitTarget = TargetCapabilities.ParseTarget(target);
                 foreach (var native in catalog.NativeLibraries.Except(catalog.BinaryLibraries ?? []))
                     TargetCapabilities.ValidateNativeLibrary(native, explicitTarget);
-                if (!explicitTarget.Is64Bit() && Environment.Is64BitProcess && catalog.NativeLibraries.Count > 0)
+                if (explicitTarget == CompilationTarget.Linux32 && Environment.Is64BitProcess && catalog.NativeLibraries.Count > 0)
                     throw new InvalidOperationException("Cannot execute a 32-bit native userlib in-memory inside the 64-bit CLI host; run 'blitzcs build <source.bb>' to build a 32-bit package.");
             }
             return InMemoryProgramRunner.RunSource(fullPath, catalog, combinedArgs, error);
@@ -273,10 +276,10 @@ public static class CliApplication
 
     private static void PrintUsage(TextWriter error)
     {
-        error.WriteLine("Usage: blitzcs build <source.bb> [-o <package-directory|output.dll>] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>] [--target linux-x64|windows-x64] [--assets <directory>] [--gui] [--folder]");
-        error.WriteLine("       blitzcs run <program.dll|source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [-- <args>...]");
+        error.WriteLine("Usage: blitzcs build <source.bb> [-o <package-directory|output.dll>] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>] [--target Win32|Win64|linux-x64|windows-x64] [--assets <directory>] [--gui] [--folder]");
+        error.WriteLine("       blitzcs run <program.dll|source.bb> [--target Win32|Win64|linux-x64|windows-x64] [--externals <catalog-or-decls>]... [-- <args>...]");
         error.WriteLine("       blitzcs check-syntax <source.bb>");
-        error.WriteLine("       blitzcs audit-dependencies <source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
-        error.WriteLine("       blitzcs check-semantics <source.bb> [--target linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
+        error.WriteLine("       blitzcs audit-dependencies <source.bb> [--target Win32|Win64|linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
+        error.WriteLine("       blitzcs check-semantics <source.bb> [--target Win32|Win64|linux-x64|windows-x64] [--externals <catalog-or-decls>]... [--trace-resolution <report.json>]");
     }
 }

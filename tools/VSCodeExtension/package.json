@@ -67,14 +67,24 @@
         "icon": "$(play)"
       },
       {
+        "command": "blitzcs.runAuto",
+        "title": "BlitzCS: Run (Auto)",
+        "icon": "$(play)"
+      },
+      {
+        "command": "blitzcs.runWin32",
+        "title": "BlitzCS: Run Win32",
+        "icon": "$(play)"
+      },
+      {
+        "command": "blitzcs.runWin64",
+        "title": "BlitzCS: Run Win64",
+        "icon": "$(play)"
+      },
+      {
         "command": "blitzcs.build",
         "title": "BlitzCS: Build Executable (.exe)",
         "icon": "$(package)"
-      },
-      {
-        "command": "blitzcs.buildGui",
-        "title": "BlitzCS: Build GUI Executable (--gui)",
-        "icon": "$(window)"
       },
       {
         "command": "blitzcs.checkSemantics",
@@ -102,14 +112,26 @@
     "menus": {
       "editor/title": [
         {
-          "command": "blitzcs.run",
+          "command": "blitzcs.build",
+          "when": "resourceLangId == blitzcs",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/title/run": [
+        {
+          "command": "blitzcs.runAuto",
           "when": "resourceLangId == blitzcs",
           "group": "navigation@1"
         },
         {
-          "command": "blitzcs.build",
+          "command": "blitzcs.runWin32",
           "when": "resourceLangId == blitzcs",
           "group": "navigation@2"
+        },
+        {
+          "command": "blitzcs.runWin64",
+          "when": "resourceLangId == blitzcs",
+          "group": "navigation@3"
         }
       ]
     },
@@ -130,6 +152,34 @@
     "configuration": {
       "title": "BlitzCS",
       "properties": {
+        "blitzcs.target": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "win32",
+            "win64"
+          ],
+          "default": "auto",
+          "description": "Target architecture for Run and Check Semantics, and default choice for Build (auto selects Win32 when userlibs are x86, else Win64)."
+        },
+        "blitzcs.packageLayout": {
+          "type": "string",
+          "enum": [
+            "singleFile",
+            "folder"
+          ],
+          "default": "singleFile",
+          "description": "Default package layout for Build: single self-contained executable or folder with runtime/ directory."
+        },
+        "blitzcs.subsystem": {
+          "type": "string",
+          "enum": [
+            "console",
+            "gui"
+          ],
+          "default": "console",
+          "description": "Default application subsystem for Build: console window or GUI (windowed)."
+        },
         "blitzcs.renderer": {
           "type": "string",
           "enum": [
@@ -137,7 +187,7 @@
             "vulkan"
           ],
           "default": "d3d11",
-          "description": "Graphics renderer used for bundled runtime catalogs (Direct3D 11 by default, or Vulkan 1.3)."
+          "description": "Graphics renderer used for bundled runtime catalogs (Direct3D 11 by default, or Vulkan 1.3; Win64 only)."
         },
         "blitzcs.cliPath": {
           "type": "string",
