@@ -5,11 +5,34 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Callable
+
+
+_CP1252_UNDEFINED = (0x81, 0x8D, 0x8F, 0x90, 0x9D)
+_CP1252_DECODE_MAP = {b: chr(b) for b in _CP1252_UNDEFINED}
+RUNTIME_ERROR_MARKER = "Error!: "
+
+
+def _decode_cp1252(value: bytes | str) -> str:
+    if isinstance(value, str):
+        return value
+    try:
+        return value.decode("cp1252")
+    except UnicodeDecodeError:
+        out = []
+        for byte in value:
+            mapped = _CP1252_DECODE_MAP.get(byte)
+            out.append(mapped if mapped is not None else bytes([byte]).decode("cp1252"))
+        return "".join(out)
+
+
+def _has_runtime_error_marker(stderr: str) -> bool:
+    return any(line.startswith(RUNTIME_ERROR_MARKER) for line in normalize_newlines(stderr).split("\n"))
 
 
 def normalize_newlines(value: str) -> str:
@@ -25,7 +48,14 @@ def load_manifest(path: Path) -> list[dict[str, Any]]:
     fixtures = document["fixtures"]
     if not isinstance(fixtures, list):
         raise ValueError("manifest 'fixtures' must be a list")
+    manifest_blitzcs_only = document.get("blitzcs_only", False)
+    if not isinstance(manifest_blitzcs_only, bool):
+        raise ValueError("manifest 'blitzcs_only' must be a boolean")
+    manifest_reason = document.get("blitzcs_only_reason")
+    if manifest_reason is not None and not isinstance(manifest_reason, str):
+        raise ValueError("manifest 'blitzcs_only_reason' must be a string")
     names: set[str] = set()
+    result: list[dict[str, Any]] = []
     for item in fixtures:
         if not isinstance(item, dict) or not all(k in item for k in ("name", "source", "expected_phase")):
             raise ValueError("each fixture needs name, source, and expected_phase")
@@ -42,7 +72,19 @@ def load_manifest(path: Path) -> list[dict[str, Any]]:
             raise ValueError(f"invalid expected_phase for {name}")
         if "expected_stdout" in item and not isinstance(item["expected_stdout"], str):
             raise ValueError(f"expected_stdout for {name} must be a string")
-    return fixtures
+        entry = dict(item)
+        if "blitzcs_only" in entry:
+            if not isinstance(entry["blitzcs_only"], bool):
+                raise ValueError(f"blitzcs_only for {name} must be a boolean")
+        elif manifest_blitzcs_only:
+            entry["blitzcs_only"] = True
+        if "blitzcs_only_reason" in entry:
+            if not isinstance(entry["blitzcs_only_reason"], str):
+                raise ValueError(f"blitzcs_only_reason for {name} must be a string")
+        elif manifest_reason is not None and entry.get("blitzcs_only"):
+            entry["blitzcs_only_reason"] = manifest_reason
+        result.append(entry)
+    return result
 
 
 def _valid_capture(value: Any) -> bool:
@@ -69,8 +111,17 @@ def compare_capture(actual: dict[str, Any], original: Any) -> tuple[str, str | N
     return "match", None
 
 
-def _capture_process(command: list[str], timeout: float, runner: Callable[..., Any]) -> Any:
-    return runner(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+def _capture_process(command: list[str], timeout: float, runner: Callable[..., Any], *,
+                     env: dict[str, str] | None = None, binary: bool = False) -> Any:
+    if binary:
+        kwargs: dict[str, Any] = {"capture_output": True, "timeout": timeout}
+        if env is not None:
+            kwargs["env"] = env
+        return runner(command, **kwargs)
+    kwargs = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace", "timeout": timeout}
+    if env is not None:
+        kwargs["env"] = env
+    return runner(command, **kwargs)
 
 
 def run_harness(dotnet: str, blitz_cli: str, manifest: Path, report_path: Path,
@@ -80,6 +131,7 @@ def run_harness(dotnet: str, blitz_cli: str, manifest: Path, report_path: Path,
     entries = load_manifest(Path(manifest))
     rows: list[dict[str, Any]] = []
     manifest_dir = Path(manifest).resolve().parent
+    run_env = dict(os.environ, BLITZCS_ERROR_DIALOG="0")
     for entry in entries:
         source = (manifest_dir / entry["source"]).resolve()
         if not source.is_file():
@@ -98,16 +150,21 @@ def run_harness(dotnet: str, blitz_cli: str, manifest: Path, report_path: Path,
                               "stderr": normalize_newlines(built.stderr), "exit_code": built.returncode}
                 else:
                     stage = "run"
-                    execution = _capture_process([dotnet, str(output)], timeout, runner)
-                    actual = {"phase": "run" if execution.returncode == 0 else "runtime_error",
-                              "stdout": normalize_newlines(execution.stdout),
-                              "stderr": normalize_newlines(execution.stderr), "exit_code": execution.returncode}
+                    execution = _capture_process([dotnet, str(output)], timeout, runner, env=run_env, binary=True)
+                    exec_stdout = normalize_newlines(_decode_cp1252(execution.stdout))
+                    exec_stderr = normalize_newlines(_decode_cp1252(execution.stderr))
+                    is_runtime_error = execution.returncode != 0 or _has_runtime_error_marker(exec_stderr)
+                    actual = {"phase": "runtime_error" if is_runtime_error else "run",
+                              "stdout": exec_stdout,
+                              "stderr": exec_stderr,
+                              "exit_code": execution.returncode}
             except subprocess.TimeoutExpired as exc:
                 stdout = exc.stdout or ""
                 stderr = exc.stderr or ""
-                actual = {"phase": "compile_error" if stage == "compile" else "runtime_error", "stdout": normalize_newlines(
-                    stdout.decode("utf-8", "replace") if isinstance(stdout, bytes) else stdout),
-                    "stderr": normalize_newlines(stderr.decode("utf-8", "replace") if isinstance(stderr, bytes) else stderr),
+                decoder = _decode_cp1252 if stage == "run" else (lambda v: v.decode("utf-8", "replace") if isinstance(v, bytes) else v)
+                actual = {"phase": "compile_error" if stage == "compile" else "runtime_error",
+                    "stdout": normalize_newlines(decoder(stdout)),
+                    "stderr": normalize_newlines(decoder(stderr)),
                     "exit_code": -1, "timed_out": True}
             row["actual"] = actual
             expected_ok = not actual.get("timed_out") and actual["phase"] == entry["expected_phase"]
@@ -121,7 +178,10 @@ def run_harness(dotnet: str, blitz_cli: str, manifest: Path, report_path: Path,
             else:
                 row["local_reason"] = "actual phase or expected stdout differs from manifest"
 
-            if not original_runner:
+            if entry.get("blitzcs_only"):
+                row["comparison_status"] = "skipped_blitzcs_only"
+                row["comparison_reason"] = entry.get("blitzcs_only_reason") or "BlitzCS-only fixture has no original Blitz3D equivalent"
+            elif not original_runner:
                 row["comparison_status"] = "pending"
                 row["comparison_reason"] = "original runner was not provided"
             else:
@@ -131,8 +191,12 @@ def run_harness(dotnet: str, blitz_cli: str, manifest: Path, report_path: Path,
                                         else [original_runner, str(source)])
                     original_process = _capture_process(original_command, timeout, runner)
                     if original_process.returncode != 0:
+                        detail = normalize_newlines(original_process.stderr).strip()
                         row["comparison_status"] = "adapter_error"
-                        row["comparison_reason"] = f"adapter exited with status {original_process.returncode}"
+                        row["comparison_reason"] = (
+                            f"adapter exited with status {original_process.returncode}: {detail}"
+                            if detail else f"adapter exited with status {original_process.returncode}"
+                        )
                     else:
                         status, reason = compare_capture(
                             {"phase": actual["phase"], "stdout": actual["stdout"], "exit_code": actual["exit_code"]},
@@ -161,6 +225,7 @@ def run_harness(dotnet: str, blitz_cli: str, manifest: Path, report_path: Path,
         "comparison_mismatch": sum(r["comparison_status"] == "mismatch" for r in rows),
         "comparison_adapter_error": sum(r["comparison_status"] == "adapter_error" for r in rows),
         "comparison_pending": sum(r["comparison_status"] == "pending" for r in rows),
+        "comparison_skipped": sum(r["comparison_status"] == "skipped_blitzcs_only" for r in rows),
     }
     report = {"totals": totals, "fixtures": rows}
     report_path = Path(report_path)

@@ -9,16 +9,26 @@ python3 tools/differential.py
 The defaults use `dotnet`, `src/BlitzCS.CLI/bin/Release/net10.0/BlitzCS.CLI.dll`,
 `tests/Compatibility/fixtures.json`, and write `artifacts/differential.json`.
 Override them with `--dotnet`, `--blitz-cli`, `--manifest`, and `--report`.
-Each BASIC source is compiled to a temporary DLL and run with `dotnet`; each
-process has a 20 second timeout by default (`--timeout` changes it). The local
-phase is `compile_error` when compilation fails, `run` when execution exits
-successfully, and `runtime_error` when execution fails. Captured stdout and
-stderr are retained. A process timeout always fails the local fixture, even
-when its phase matches the manifest, and cannot produce a matching
-differential comparison. Expected phase and optional expected stdout are
-checked against the manifest, with CRLF and CR normalized to LF.
-Fixture names must be unique, and every relative source path must resolve to an
-existing file beside the manifest.
+Each BASIC source is compiled to a temporary DLL and run with `dotnet` (with
+`BLITZCS_ERROR_DIALOG=0` so runtime errors write `Error!: <message>` to stderr
+and exit `0` instead of opening a blocking Win32 `MessageBox`). Each process
+has a 20 second timeout by default (`--timeout` changes it). Executed program
+stdout and stderr are decoded as lossless Windows-1252 (matching the original
+adapter's CP1252 capture). The local phase is `compile_error` when compilation
+fails, `runtime_error` when execution exits nonzero or writes an `Error!: `
+line to stderr, and `run` otherwise. Captured stdout and stderr are retained.
+A process timeout always fails the local fixture, even when its phase matches
+the manifest, and cannot produce a matching differential comparison. Expected
+phase and optional expected stdout are checked against the manifest, with CRLF
+and CR normalized to LF. Fixture names must be unique, and every relative
+source path must resolve to an existing file beside the manifest.
+
+Manifests and individual fixtures may set optional `"blitzcs_only": true` (and
+`"blitzcs_only_reason": "..."`) for programs that use BlitzCS-only extensions
+with no original Blitz3D equivalent. Those fixtures still run locally and must
+satisfy `expected_phase` / `expected_stdout`, but the original adapter is not
+invoked and they are counted under `totals.comparison_skipped` with status
+`skipped_blitzcs_only` rather than failing `--require-original`.
 
 The manifest has this shape, with each `source` resolved relative to the
 manifest file:

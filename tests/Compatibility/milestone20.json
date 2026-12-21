@@ -1,5 +1,7 @@
 {
   "description": "Managed SDL dummy lifecycle and hybrid-state smoke only; bootstrap extensions have no original-runtime equivalent and are not historical parity fixtures. Requires SDL_VIDEO_DRIVER=dummy.",
+  "blitzcs_only": true,
+  "blitzcs_only_reason": "Uses BlitzCS-only SDL/window lifecycle bootstrap extensions with no Blitz3D V1.118 equivalent.",
   "fixtures": [
     {
       "name": "m20-window-input-lifecycle",
