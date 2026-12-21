@@ -167,7 +167,8 @@ public sealed class LegacyObjectTests : IDisposable
         var (code, errors, assembly) = Build(NodeType + "\n" + body);
         Assert.True(code == 0, errors);
         var result = await Run(assembly);
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Error!: ", result.Stderr);
         Assert.Contains("objects.bb", result.Stderr);
     }
 

@@ -65,6 +65,7 @@ public static partial class LegacyGraphics
             }
             window.SetScaled(scaled ? width : 0, scaled ? height : 0);
             _renderer = new D3D11Renderer(width, height, InitialWindowTitle, window);
+            AppContext.SetData("Blitz3DCS.CloseGraphics", (Action)CloseGraphicsForError);
             _width = width;
             _height = height;
             _fullscreen = fullscreen;
@@ -84,6 +85,12 @@ public static partial class LegacyGraphics
             }
             throw;
         }
+    }
+
+    private static void CloseGraphicsForError()
+    {
+        try { EndGraphics(); } catch { }
+        try { LegacyInput.CloseWindow(); } catch { }
     }
 
     /// <summary>Closes the display and releases renderer resources; scene entities and CPU geometry remain alive.</summary>

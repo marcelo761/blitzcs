@@ -74,7 +74,9 @@ internal static class InMemoryProgramRunner
         IReadOnlyList<string>? explicitManagedPaths, IReadOnlyList<string>? explicitNativePaths, string[] programArgs, TextWriter error)
     {
         var previousDirectory = AppContext.GetData(ProgramDirectoryKey);
+        var previousExitCode = Environment.ExitCode;
         AppContext.SetData(ProgramDirectoryKey, programDirectory);
+        Environment.ExitCode = 0;
         var context = new ProgramAssemblyLoadContext(programDirectory, assemblyPathForResolver, explicitManagedPaths, explicitNativePaths);
         try
         {
@@ -91,7 +93,7 @@ internal static class InMemoryProgramRunner
             }
             Console.Out.Flush();
             Console.Error.Flush();
-            return result is int code ? code : 0;
+            return result is int code ? code : Environment.ExitCode;
         }
         catch (Exception exception)
         {
@@ -103,6 +105,7 @@ internal static class InMemoryProgramRunner
         }
         finally
         {
+            Environment.ExitCode = previousExitCode;
             AppContext.SetData(ProgramDirectoryKey, previousDirectory);
             context.Unload();
         }

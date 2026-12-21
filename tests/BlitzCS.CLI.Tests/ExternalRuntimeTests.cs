@@ -246,8 +246,9 @@ public sealed class ExternalRuntimeTests : IDisposable
         var catalog = Catalog(typeof(BlitzCS.LegacyRuntime.LegacyErrors).Assembly.Location,
             "BlitzCS.LegacyRuntime.LegacyErrors", ("RuntimeError", "RuntimeError", ["String"]));
         var result = await BuildAndRun("Print \"before\"\nRuntimeError \"native failure\"\nPrint \"unreachable\"", catalog);
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(0, result.ExitCode);
         Assert.Equal(Lines("before"), result.Stdout);
+        Assert.Contains("Error!: native failure", result.Stderr);
         Assert.Contains("native failure", result.Stderr);
         Assert.Contains("LegacyErrors.RuntimeError", result.Stderr);
         Assert.Contains("main.bb", result.Stderr);

@@ -170,8 +170,9 @@ public sealed class FixedVectorTests : IDisposable
             Print values%[idx%]
             """, "vector-bounds.bb");
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(0, result.ExitCode);
         Assert.Equal(Lines("before"), result.Stdout);
+        Assert.Contains("Error!: ", result.Stderr);
         Assert.Contains("vector-bounds.bb", result.Stderr);
         Assert.Contains("values", result.Stderr, StringComparison.OrdinalIgnoreCase);
     }

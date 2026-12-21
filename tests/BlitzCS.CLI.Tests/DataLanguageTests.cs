@@ -104,7 +104,8 @@ public sealed class DataLanguageTests
     public async Task ReadingPastTheProgramDataReportsOutOfData()
     {
         var result = await BuildAndRun("Data 1\nRead item%,other%");
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Error!: ", result.Stderr);
         Assert.Contains("Out of data", result.Stderr);
     }
 
