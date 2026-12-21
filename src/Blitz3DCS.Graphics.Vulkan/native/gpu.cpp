@@ -9,12 +9,22 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
+#ifdef _WIN32
+#define NOMINMAX
+#include <dxgi.h>
+#include <dwmapi.h>
+#include <wrl/client.h>
+#pragma comment(lib, "dxgi.lib")
+#pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "user32.lib")
+#endif
 
 namespace {
 using U = Uint32;
@@ -28,11 +38,12 @@ constexpr VkFormat rgba = VK_FORMAT_R8G8B8A8_UNORM, depthFormat = VK_FORMAT_D32_
 constexpr U vertexSize = 56, sceneSize = 53 * 16, materialSize = 26 * 16;
 constexpr Size stagingChunk = 4u << 20, flushBytes = 64u << 20;
 
-#define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceLayerProperties)
+#define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceLayerProperties) X(vkEnumerateInstanceExtensionProperties)
 #define VK_INSTANCE(X)                                                                                     \
     X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties)                    \
     X(vkGetPhysicalDeviceProperties2) X(vkGetPhysicalDeviceFeatures2)                                      \
     X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties)                     \
+    X(vkGetPhysicalDeviceMemoryProperties2)                                                                \
     X(vkGetPhysicalDeviceFormatProperties) X(vkEnumerateDeviceExtensionProperties)                         \
     X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)                   \
     X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR)                   \
@@ -61,7 +72,12 @@ constexpr Size stagingChunk = 4u << 20, flushBytes = 64u << 20;
 VK_GLOBAL(DECLARE) VK_INSTANCE(DECLARE) VK_DEVICE(DECLARE)
 #undef DECLARE
 
+bool deviceLostState = false;
+std::atomic<int> valErrors{0}, valWarnings{0};
+
 void vkCheck(VkResult r, const char *call) {
+    if (r == VK_ERROR_DEVICE_LOST)
+        deviceLostState = true;
     if (r < 0)
         throw std::runtime_error(std::string(call) + " failed with VkResult " + std::to_string(int(r)));
 }
@@ -158,6 +174,14 @@ struct Frame {
     VkDescriptorSet set{};
     std::vector<Garbage> garbage;
 };
+struct MeshPushConstants {
+    U record{}, samplers{}, stageCount{}, vertexFlags{}, textures[8]{};
+};
+struct MeshBatch {
+    MeshPushConstants constants;
+    U indexCount{}, instanceCount{}, firstIndex{};
+    int vertexOffset{};
+};
 struct Context {
     VkInstance instance{};
     VkDebugUtilsMessengerEXT messenger{};
@@ -169,6 +193,11 @@ struct Context {
     VkPhysicalDeviceMemoryProperties memory{};
     VkPhysicalDeviceLimits limits{};
     bool fillModeNonSolid{};
+    bool bresenhamLines{};
+    bool memoryBudget{};
+    bool minimized{};
+    int drawableWidth{}, drawableHeight{};
+    int validationMode{}; // 0=off, 1=validation, 2=validation+sync
     SDL_Window *win{};
     bool loaded{};
     std::vector<Block *> blocks;
@@ -188,6 +217,7 @@ struct Context {
     Uint64 serial{};
     Tex back, white, whiteCube, ms, z;
     Tex *target{}, *sceneTarget{};
+    MeshBatch batch;
     bool inPass{}, scene{}, passDepth{}, msNeedsRestore{}, vsync = true;
     // Pooled mesh copies are separated from the draws that read the shared buffers.
     bool buffersRead{}, buffersWritten{};
@@ -216,7 +246,7 @@ struct Context {
 // BLITZCS_VK_TRACE=1 prints per-frame averages to stderr every 300 presents.
 struct Trace {
     bool on = SDL_getenv("BLITZCS_VK_TRACE") != nullptr;
-    Uint64 frames{}, passes{}, uploads{}, draws{}, mips{}, restores{}, shown{}, barriers{}, acquireTicks{},
+    Uint64 frames{}, passes{}, uploads{}, draws{}, meshCommands{}, instancedMeshes{}, mips{}, restores{}, shown{}, barriers{}, acquireTicks{},
         frameTicks{}, fenceTicks{}, drawTicks{}, last{};
     void report() {
         if (!on || ++frames % 300)
@@ -224,11 +254,13 @@ struct Trace {
         double ms = 1000.0 / double(SDL_GetPerformanceFrequency()), n = 300;
         fprintf(stderr,
                 "Blitz3DCS vk: frame=%.2fms acquire=%.2fms fence=%.2fms vkdraw=%.2fms passes=%.1f barriers=%.1f "
-                "uploads=%.1f draws=%.1f mipgen=%.1f msRestore=%.1f shown=%.2f vsync=%d\n",
+                "uploads=%.1f draws=%.1f meshCommands=%.1f instancedMeshes=%.1f "
+                "mipgen=%.1f msRestore=%.1f shown=%.2f vsync=%d\n",
                 frameTicks * ms / n, acquireTicks * ms / n, fenceTicks * ms / n, drawTicks * ms / n, passes / n,
-                barriers / n, uploads / n, draws / n, mips / n, restores / n, shown / n, int(c.vsync));
-        passes = uploads = draws = mips = restores = shown = barriers = acquireTicks = frameTicks = fenceTicks =
-            drawTicks = 0;
+                barriers / n, uploads / n, draws / n, meshCommands / n, instancedMeshes / n, mips / n,
+                restores / n, shown / n, int(c.vsync));
+        passes = uploads = draws = meshCommands = instancedMeshes = mips = restores = shown = barriers =
+            acquireTicks = frameTicks = fenceTicks = drawTicks = 0;
     }
 } trace;
 Uint64 now() { return SDL_GetPerformanceCounter(); }
@@ -468,8 +500,24 @@ Frame &cur() {
     return c.frames[c.frame];
 }
 VkCommandBuffer cmd() { return cur().cmd; }
+void flushMeshBatch() {
+    auto &b = c.batch;
+    if (!b.instanceCount)
+        return;
+    auto cb = c.frames[c.frame].cmd;
+    vkCmdPushConstants(cb, c.layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                       sizeof b.constants, &b.constants);
+    vkCmdDrawIndexed(cb, b.indexCount, b.instanceCount, b.firstIndex, b.vertexOffset, 0);
+    if (trace.on) {
+        trace.meshCommands++;
+        if (b.instanceCount > 1)
+            trace.instancedMeshes += b.instanceCount;
+    }
+    b.instanceCount = 0;
+}
 void endPass() {
     if (c.inPass) {
+        flushMeshBatch();
         vkCmdEndRendering(c.frames[c.frame].cmd);
         c.inPass = false;
     }
@@ -763,8 +811,11 @@ VkPipeline pipeline(bool mesh, int blend, bool multisampled, int depthMode = 2, 
                                 : blend == 3 ? VK_BLEND_FACTOR_ONE
                                              : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     color.colorBlendOp = color.alphaBlendOp = VK_BLEND_OP_ADD;
-    color.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    color.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    // Match D3D11 blend descriptors: NonPremultiplied (alpha=1), Multiply (2), Additive (3).
+    color.srcAlphaBlendFactor = blend == 2 ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_SRC_ALPHA;
+    color.dstAlphaBlendFactor = blend == 2   ? VK_BLEND_FACTOR_ZERO
+                                : blend == 3 ? VK_BLEND_FACTOR_ONE
+                                             : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     color.colorWriteMask = writeColor ? VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                                             VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT
                                       : 0;
@@ -797,6 +848,7 @@ VkPipeline pipeline(bool mesh, int blend, bool multisampled, int depthMode = 2, 
 }
 void bindPipeline(VkPipeline p) {
     if (c.bound.pipe != p) {
+        flushMeshBatch();
         vkCmdBindPipeline(c.frames[c.frame].cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
         c.bound.pipe = p;
     }
@@ -804,6 +856,7 @@ void bindPipeline(VkPipeline p) {
 
 // Passes. Viewports are flipped (negative height) so clip space keeps Direct3D's orientation.
 void setViewport(float x, float y, float w, float h) {
+    flushMeshBatch();
     VkViewport v{x, y + h, w, -h, 0, 1};
     vkCmdSetViewport(c.frames[c.frame].cmd, 0, 1, &v);
 }
@@ -1031,10 +1084,6 @@ void putPooled(Pool &p, Span s, const void *data, U count) {
     Size n = Size(count) * p.stride;
     auto staged = stage(n);
     memcpy(staged.data, data, n);
-    if (c.buffersRead) {
-        memoryBarrier(); // earlier draws finish reading the shared buffer before it is overwritten
-        c.buffersRead = false;
-    }
     VkBufferCopy r{staged.offset, Size(s.offset) * p.stride, n};
     vkCmdCopyBuffer(cmd(), staged.buffer, p.chunks[s.chunk].buffer.buffer, 1, &r);
     c.buffersWritten = true;
@@ -1042,11 +1091,13 @@ void putPooled(Pool &p, Span s, const void *data, U count) {
 void bindVertices(VkBuffer v, Size vOffset, VkBuffer i, Size iOffset) {
     auto cb = c.frames[c.frame].cmd;
     if (c.bound.v != v || c.bound.vOffset != vOffset) {
+        flushMeshBatch();
         vkCmdBindVertexBuffers(cb, 0, 1, &v, &vOffset);
         c.bound.v = v;
         c.bound.vOffset = vOffset;
     }
     if (c.bound.i != i || c.bound.iOffset != iOffset) {
+        flushMeshBatch();
         vkCmdBindIndexBuffer(cb, i, iOffset, VK_INDEX_TYPE_UINT32);
         c.bound.i = i;
         c.bound.iOffset = iOffset;
@@ -1080,8 +1131,10 @@ void createSwapchain() {
         extent = {std::clamp(U(w), caps.minImageExtent.width, caps.maxImageExtent.width),
                   std::clamp(U(h), caps.minImageExtent.height, caps.maxImageExtent.height)};
     }
-    if (!extent.width || !extent.height)
+    if (!extent.width || !extent.height) {
+        c.minimized = true;
         return; // minimized: try again on a later flip
+    }
     if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
         throw std::runtime_error("the Vulkan swapchain does not accept transfers");
     U count = 0;
@@ -1143,6 +1196,7 @@ void createSwapchain() {
         c.rendered.push_back(s);
     }
     c.swapDirty = false;
+    c.minimized = false;
     if (trace.on)
         fprintf(stderr, "Blitz3DCS vk: swapchain %ux%u vsync=%d mode=%d images=%u\n", extent.width, extent.height,
                 int(c.vsync), int(mode), count);
@@ -1178,10 +1232,18 @@ void blitToSwapchain(U index) {
 }
 
 // Device setup.
-VKAPI_ATTR VkBool32 VKAPI_CALL validationMessage(VkDebugUtilsMessageSeverityFlagBitsEXT,
+VKAPI_ATTR VkBool32 VKAPI_CALL validationMessage(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
                                                  VkDebugUtilsMessageTypeFlagsEXT,
                                                  const VkDebugUtilsMessengerCallbackDataEXT *data, void *) {
-    fprintf(stderr, "Blitz3DCS vk validation: %s\n", data->pMessageIdName ? data->pMessage : data->pMessage);
+    if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
+        valErrors.fetch_add(1, std::memory_order_relaxed);
+    else if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT)
+        valWarnings.fetch_add(1, std::memory_order_relaxed);
+    const char *label = (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)     ? "ERROR"
+                        : (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) ? "WARN"
+                                                                                       : "INFO";
+    const char *id = data->pMessageIdName ? data->pMessageIdName : "unknown";
+    fprintf(stderr, "Blitz3DCS vk validation [%s] %s: %s\n", label, id, data->pMessage ? data->pMessage : "");
     return VK_FALSE;
 }
 void openInstance() {
@@ -1199,23 +1261,61 @@ void openInstance() {
     if (!sdlExtensions)
         throw std::runtime_error(SDL_GetError());
     std::vector<const char *> extensions(sdlExtensions, sdlExtensions + count), layers;
-    // BLITZCS_VK_DEBUG=1 enables the Khronos validation layer when it is installed.
-    if (SDL_getenv("BLITZCS_VK_DEBUG")) {
+    bool syncValidation = false;
+    VkValidationFeatureEnableEXT enabledFeatures[] = {VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT};
+    VkValidationFeaturesEXT validationFeatures{VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT};
+    validationFeatures.enabledValidationFeatureCount = 1;
+    validationFeatures.pEnabledValidationFeatures = enabledFeatures;
+    // BLITZCS_VK_DEBUG=1 enables Khronos validation (+ sync validation when supported).
+    const char *dbgEnv = SDL_getenv("BLITZCS_VK_DEBUG");
+    const char *strictEnv = SDL_getenv("BLITZCS_VK_VALIDATION_STRICT");
+    bool strictValidation = strictEnv && !strcmp(strictEnv, "1");
+    if (strictValidation || (dbgEnv && dbgEnv[0] && strcmp(dbgEnv, "0") != 0)) {
         VK(vkEnumerateInstanceLayerProperties(&count, nullptr));
         std::vector<VkLayerProperties> available(count);
         VK(vkEnumerateInstanceLayerProperties(&count, available.data()));
+        bool hasValidationLayer = false;
         for (auto &l : available)
-            if (!strcmp(l.layerName, "VK_LAYER_KHRONOS_validation")) {
-                layers.push_back("VK_LAYER_KHRONOS_validation");
-                extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+            if (!strcmp(l.layerName, "VK_LAYER_KHRONOS_validation"))
+                hasValidationLayer = true;
+        if (hasValidationLayer) {
+            layers.push_back("VK_LAYER_KHRONOS_validation");
+            extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+            auto hasExt = [&](const char *layerName, const char *extName) {
+                U ec = 0;
+                if (vkEnumerateInstanceExtensionProperties(layerName, &ec, nullptr) != VK_SUCCESS || !ec)
+                    return false;
+                std::vector<VkExtensionProperties> ep(ec);
+                if (vkEnumerateInstanceExtensionProperties(layerName, &ec, ep.data()) != VK_SUCCESS)
+                    return false;
+                for (auto &e : ep)
+                    if (!strcmp(e.extensionName, extName))
+                        return true;
+                return false;
+            };
+            if (hasExt(nullptr, VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME) ||
+                hasExt("VK_LAYER_KHRONOS_validation", VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME)) {
+                extensions.push_back(VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME);
+                syncValidation = true;
             }
-        if (layers.empty())
+            c.validationMode = syncValidation ? 2 : 1;
+        } else {
             fprintf(stderr, "Blitz3DCS vk: validation layer not installed\n");
+        }
     }
+    if (strictValidation && !syncValidation)
+        throw std::runtime_error("Vulkan synchronization validation is required but unavailable");
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = app.pEngineName = "Blitz3DCS";
     app.apiVersion = VK_API_VERSION_1_3;
+    VkDebugUtilsMessengerCreateInfoEXT mi{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
+    mi.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+    mi.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                     VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+    mi.pfnUserCallback = validationMessage;
+    mi.pNext = syncValidation ? &validationFeatures : nullptr;
     VkInstanceCreateInfo ci{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+    ci.pNext = layers.empty() ? nullptr : &mi;
     ci.pApplicationInfo = &app;
     ci.enabledLayerCount = U(layers.size());
     ci.ppEnabledLayerNames = layers.data();
@@ -1226,12 +1326,7 @@ void openInstance() {
     VK_INSTANCE(LOAD_INSTANCE)
 #undef LOAD_INSTANCE
     if (!layers.empty() && vkCreateDebugUtilsMessengerEXT) {
-        VkDebugUtilsMessengerCreateInfoEXT mi{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
-        mi.messageSeverity =
-            VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
-        mi.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
-                         VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
-        mi.pfnUserCallback = validationMessage;
+        mi.pNext = nullptr;
         VK(vkCreateDebugUtilsMessengerEXT(c.instance, &mi, nullptr, &c.messenger));
     }
     if (!SDL_Vulkan_CreateSurface(c.win, c.instance, nullptr, &c.surface))
@@ -1328,13 +1423,25 @@ void openDevice() {
     qi.queueFamilyIndex = c.family;
     qi.queueCount = 1;
     qi.pQueuePriorities = &priority;
-    const char *extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    std::vector<const char *> extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    U devExtCount = 0;
+    if (vkEnumerateDeviceExtensionProperties(c.gpu, nullptr, &devExtCount, nullptr) == VK_SUCCESS && devExtCount) {
+        std::vector<VkExtensionProperties> devExts(devExtCount);
+        if (vkEnumerateDeviceExtensionProperties(c.gpu, nullptr, &devExtCount, devExts.data()) == VK_SUCCESS) {
+            for (auto &e : devExts) {
+                if (!strcmp(e.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME)) {
+                    extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+                    c.memoryBudget = true;
+                }
+            }
+        }
+    }
     VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     di.pNext = &f.core;
     di.queueCreateInfoCount = 1;
     di.pQueueCreateInfos = &qi;
-    di.enabledExtensionCount = 1;
-    di.ppEnabledExtensionNames = extensions;
+    di.enabledExtensionCount = U(extensions.size());
+    di.ppEnabledExtensionNames = extensions.data();
     VK(vkCreateDevice(c.gpu, &di, nullptr, &c.dev));
 #define LOAD_DEVICE(name)                                                                                  \
     if (!(name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(c.dev, #name))))                         \
@@ -1365,7 +1472,8 @@ void createLayouts() {
         si.addressModeV = (i & 2) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
         si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         // BLITZCS_VK_NOMIP=1 samples only the base level, to isolate mipmap problems.
-        si.maxLod = SDL_getenv("BLITZCS_VK_NOMIP") ? 0 : VK_LOD_CLAMP_NONE;
+        const char *noMips = SDL_getenv("BLITZCS_VK_NOMIP");
+        si.maxLod = noMips && !strcmp(noMips, "1") ? 0 : VK_LOD_CLAMP_NONE;
         VK(vkCreateSampler(c.dev, &si, nullptr, &c.samplers[i]));
     }
     VkDescriptorSetLayoutBinding records[] = {
@@ -1450,7 +1558,82 @@ void createLayouts() {
 } // namespace
 
 extern "C" {
+int vk_wait_vblank() {
+#ifdef _WIN32
+    auto hwnd = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(c.win),
+                                                        SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+    auto monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IDXGIFactory1> factory;
+    if (monitor && SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(factory.GetAddressOf())))) {
+        for (UINT i = 0;; i++) {
+            ComPtr<IDXGIAdapter1> adapter;
+            if (FAILED(factory->EnumAdapters1(i, adapter.GetAddressOf())))
+                break;
+            for (UINT j = 0;; j++) {
+                ComPtr<IDXGIOutput> output;
+                if (FAILED(adapter->EnumOutputs(j, output.GetAddressOf())))
+                    break;
+                DXGI_OUTPUT_DESC desc{};
+                if (SUCCEEDED(output->GetDesc(&desc)) && desc.Monitor == monitor &&
+                    SUCCEEDED(output->WaitForVBlank()))
+                    return 1;
+            }
+        }
+    }
+    // Sessions without an enumerated DXGI output can still synchronize with the compositor.
+    if (FAILED(DwmFlush())) {
+        SDL_SetError("Unable to wait for the Windows display or compositor");
+        return 0;
+    }
+#endif
+    return 1;
+}
+int vk_device_lost() { return deviceLostState ? 1 : 0; }
+int vk_validation_active() { return c.validationMode; }
+void vk_validation_counts(int *errors, int *warnings) {
+    if (errors)
+        *errors = valErrors.load(std::memory_order_relaxed);
+    if (warnings)
+        *warnings = valWarnings.load(std::memory_order_relaxed);
+}
+void vk_validation_reset() {
+    valErrors.store(0, std::memory_order_relaxed);
+    valWarnings.store(0, std::memory_order_relaxed);
+}
+int vk_vram(Uint64 *total, Uint64 *budget, Uint64 *usage) {
+    if (!c.gpu)
+        return 0;
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT mb{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+    VkPhysicalDeviceMemoryProperties2 mp2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
+    if (c.memoryBudget)
+        mp2.pNext = &mb;
+    vkGetPhysicalDeviceMemoryProperties2(c.gpu, &mp2);
+    Uint64 totalLocal = 0, budgetLocal = 0, usageLocal = 0;
+    for (U i = 0; i < mp2.memoryProperties.memoryHeapCount; i++) {
+        if (!(mp2.memoryProperties.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT))
+            continue;
+        totalLocal += mp2.memoryProperties.memoryHeaps[i].size;
+        if (c.memoryBudget) {
+            budgetLocal += mb.heapBudget[i];
+            usageLocal += mb.heapUsage[i];
+        }
+    }
+    if (!c.memoryBudget || budgetLocal == 0)
+        budgetLocal = totalLocal;
+    if (total)
+        *total = totalLocal;
+    if (budget)
+        *budget = budgetLocal;
+    if (usage)
+        *usage = usageLocal;
+    return 1;
+}
 const char *vk_error() { return SDL_GetError(); }
+void vk_swapchain_extent(U *width, U *height) {
+    *width = c.extent.width;
+    *height = c.extent.height;
+}
 void vk_close() {
     if (c.dev) {
         vkDeviceWaitIdle(c.dev);
@@ -1512,6 +1695,8 @@ void vk_close() {
     c = Context{};
 }
 int vk_open(SDL_Window *window, U w, U h) try {
+    deviceLostState = false;
+    vk_validation_reset();
     c.win = window;
     openInstance();
     openDevice();
@@ -1565,8 +1750,18 @@ int vk_present(int vsync) try {
         c.vsync = vsync;
         c.swapDirty = true;
     }
-    if (c.swapDirty)
+    int drawableWidth = 0, drawableHeight = 0;
+    if (!SDL_GetWindowSizeInPixels(c.win, &drawableWidth, &drawableHeight))
+        throw std::runtime_error(SDL_GetError());
+    const bool windowMinimized = (SDL_GetWindowFlags(c.win) & SDL_WINDOW_MINIMIZED) != 0 ||
+                                 drawableWidth <= 0 || drawableHeight <= 0;
+    if (windowMinimized || drawableWidth != c.drawableWidth || drawableHeight != c.drawableHeight)
+        c.swapDirty = true;
+    if (!windowMinimized && c.swapDirty) {
         createSwapchain();
+        c.drawableWidth = drawableWidth;
+        c.drawableHeight = drawableHeight;
+    }
     auto &f = c.frames[c.frame];
     U index = 0;
     bool acquired = false, waitAcquire = false;
@@ -1578,7 +1773,7 @@ int vk_present(int vsync) try {
             vkCheck(r, "vkAcquireNextImageKHR");
         return r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR;
     };
-    if (!c.swapchain)
+    if (!c.swapchain || c.minimized || windowMinimized)
         c.swapDirty = true;
     else if (c.vsync) {
         acquired = waitAcquire = acquireResult(
@@ -1593,10 +1788,14 @@ int vk_present(int vsync) try {
             c.held = acquireResult(
                 vkAcquireNextImageKHR(c.dev, c.swapchain, 0, VK_NULL_HANDLE, c.acquireFence, &c.heldIndex));
         }
-        if (c.held && vkGetFenceStatus(c.dev, c.acquireFence) == VK_SUCCESS) {
-            acquired = true;
-            index = c.heldIndex;
-            c.held = false;
+        if (c.held) {
+            auto status = vkGetFenceStatus(c.dev, c.acquireFence);
+            vkCheck(status, "vkGetFenceStatus");
+            if (status == VK_SUCCESS) {
+                acquired = true;
+                index = c.heldIndex;
+                c.held = false;
+            }
         }
     }
     Uint64 after = now();
@@ -1738,6 +1937,7 @@ int vk_read(Tex *t, U x, U y, U w, U h, void *data) try {
         auto &f = c.frames[c.frame];
         flush();
         VK(vkWaitForFences(c.dev, 1, &f.fence, VK_TRUE, UINT64_MAX));
+        f.pending = false;
         memcpy(data, buffer.data(), n);
     } catch (...) {
         vkDeviceWaitIdle(c.dev);
@@ -1805,19 +2005,33 @@ int vk_update(Mesh *m, const void *v, U nv, const void *i, U ni) try {
         deallocate(c.indices, m->i);
     }
     if (m->streaming) {
-        memcpy(m->shadow.data(), v, Size(nv) * vertexSize);
-        memcpy(m->shadow.data() + Size(m->vertices) * vertexSize, i, Size(ni) * 4);
+        if (nv && !v)
+            throw std::runtime_error("null vertex pointer in vk_update");
+        if (ni && !i)
+            throw std::runtime_error("null index pointer in vk_update");
+        if (nv)
+            memcpy(m->shadow.data(), v, Size(nv) * vertexSize);
+        if (ni)
+            memcpy(m->shadow.data() + Size(m->vertices) * vertexSize, i, Size(ni) * 4);
         m->usedVertices = std::max(m->usedVertices, nv);
         m->usedIndices = std::max(m->usedIndices, ni);
         m->streamSerial = 0;
         return 1;
     }
     endPass();
-    if (nv)
-        putPooled(c.vertices, m->v, v, nv);
-    if (ni)
-        putPooled(c.indices, m->i, i, ni);
-    uploaded(Size(nv) * vertexSize + Size(ni) * 4);
+    if (nv || ni) {
+        if (c.buffersRead || c.buffersWritten) {
+            // Earlier draws or copies must finish before the shared pools are written again.
+            memoryBarrier();
+            c.buffersRead = false;
+            c.buffersWritten = false;
+        }
+        if (nv)
+            putPooled(c.vertices, m->v, v, nv);
+        if (ni)
+            putPooled(c.indices, m->i, i, ni);
+        uploaded(Size(nv) * vertexSize + Size(ni) * 4);
+    }
     return 1;
 }
 FAIL(0)
@@ -1825,12 +2039,17 @@ int vk_draw(Mesh *m, U count, Tex **textures, int *filters, const float *vs, con
             int depthMode, int twoSided, int wire, int flipped) try {
     Uint64 drawStart = trace.on ? now() : 0;
     // Each stage names a 2D image and a cube map; the shader samples the one its texgen mode needs.
-    struct {
-        U record, samplers, pad[2];
-        U textures[8];
-    } pc{};
-    for (int s = 0; s < 8; s++) {
-        Tex *t = textures[s] ? textures[s] : &c.white;
+    MeshPushConstants pc{};
+    // The material starts with the fog vector followed by (fog end, mask, effects, LOD bias).
+    pc.vertexFlags = (U(fs[6]) & 0x10000) != 0 ? 1u : 0u;
+    for (U s = 0; s < 8; s++) {
+        Tex *t = textures[s];
+        const float *stage = fs + 8 + s * 12;
+        if (!t || stage[7] == 0)
+            continue;
+        pc.stageCount = s + 1;
+        if (stage[3] >= 2)
+            pc.vertexFlags |= 2u;
         U image = U(c.white.slot), cube = U(c.whiteCube.slot);
         if (t->cube()) {
             syncCube(*t);
@@ -1868,15 +2087,28 @@ int vk_draw(Mesh *m, U count, Tex **textures, int *filters, const float *vs, con
         vertexOffset = int(m->v.offset);
     }
     if (f.draws == f.capacity) {
+        flushMeshBatch();
         growRecords(f);
         bindRecords(f);
     }
     memcpy(f.scenes.data() + Size(f.draws) * sceneSize, vs, sceneSize);
-    memcpy(f.materials.data() + Size(f.draws) * materialSize, fs, materialSize);
+    memcpy(f.materials.data() + Size(f.draws) * materialSize, fs, (2 + 3 * pc.stageCount) * 16);
     pc.record = f.draws++;
-    vkCmdPushConstants(f.cmd, c.layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc,
-                       &pc);
-    vkCmdDrawIndexed(f.cmd, count, 1, firstIndex, vertexOffset, 0);
+    // Batch adjacent opaque draws with identical geometry and bindings. Each instance still reads its own
+    // transforms and material. The render pass, pipeline, viewport and buffer lifetime delimit the batch.
+    bool canBatch = !m->streaming && blend == 0 && depthMode == 0 && !wire;
+    auto &batch = c.batch;
+    if (canBatch && batch.instanceCount && batch.indexCount == count && batch.firstIndex == firstIndex &&
+        batch.vertexOffset == vertexOffset && batch.constants.samplers == pc.samplers &&
+        batch.constants.stageCount == pc.stageCount && batch.constants.vertexFlags == pc.vertexFlags &&
+        !memcmp(batch.constants.textures, pc.textures, sizeof pc.textures)) {
+        batch.instanceCount++;
+    } else {
+        flushMeshBatch();
+        batch = {pc, count, 1, firstIndex, vertexOffset};
+        if (!canBatch)
+            flushMeshBatch();
+    }
     trace.draws++;
     if (trace.on)
         trace.drawTicks += now() - drawStart;
