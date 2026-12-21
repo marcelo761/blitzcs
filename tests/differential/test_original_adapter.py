@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from tools.original_blitz3d_adapter import AdapterError, instrument, capture, stage_project
+from tools.original_blitz3d_adapter import AdapterError, instrument, capture, stage_project, main, is_native_windows
 
 
 class OriginalAdapterTests(unittest.TestCase):
@@ -209,6 +209,85 @@ class OriginalAdapterTests(unittest.TestCase):
                              evidence['instrumented_stdout_file'])
             self.assertEqual({'exists': True, 'size_bytes': 10, 'text': 'complete\r\n',
                               'hex': '636f6d706c6574650d0a'}, evidence['completion_marker_file'])
+
+    def test_native_windows_capture_uses_blitzpath_without_wine(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'input.bb'
+            source.write_text('Print 42\n')
+            seen = []
+
+            def fake_process(command, **kwargs):
+                seen.append((command, kwargs['env']))
+                if '-o' in command:
+                    program = Path(command[command.index('-o') + 1])
+                    program.touch()
+                    return Mock(returncode=0, stdout='', stderr='')
+                # WriteLine output and completion marker are next to program.exe
+                work = Path(command[0]).parent
+                (work / 'stdout.txt').write_bytes(b'42\r\n')
+                (work / 'complete.txt').write_bytes(b'complete\r\n')
+                return Mock(returncode=0, stdout='', stderr='')
+
+            result = capture(source, home=root, timeout=1, runner=fake_process, native=True)
+            self.assertEqual({'phase': 'run', 'stdout': '42\n', 'exit_code': 0}, result)
+            self.assertEqual(str(root / 'bin' / 'blitzcc.exe'), seen[0][0][0])
+            self.assertEqual(str(root.resolve()), seen[0][1]['blitzpath'])
+            self.assertNotIn('WINEPREFIX', seen[0][1])
+
+    def test_native_windows_runtime_dialog_and_ntstatus_are_classified(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'input.bb'
+            source.write_text('Print 1\n')
+
+            def dialog_runner(command, **kwargs):
+                if '-o' in command:
+                    Path(command[command.index('-o') + 1]).touch()
+                    return Mock(returncode=0, stdout='', stderr='')
+                return Mock(returncode=0, stdout='', stderr='blitz3d:msgbox:"Out of data"\n')
+
+            self.assertEqual(
+                {'phase': 'runtime_error', 'stdout': '', 'exit_code': 0},
+                capture(source, home=root, timeout=1, runner=dialog_runner, native=True),
+            )
+
+            def divzero_runner(command, **kwargs):
+                if '-o' in command:
+                    Path(command[command.index('-o') + 1]).touch()
+                    return Mock(returncode=0, stdout='', stderr='')
+                return Mock(returncode=0xC0000094, stdout='', stderr='')
+
+            self.assertEqual(
+                {'phase': 'runtime_error', 'stdout': '', 'exit_code': 0xC0000094},
+                capture(source, home=root, timeout=1, runner=divzero_runner, native=True),
+            )
+
+            def unknown_dialog_runner(command, **kwargs):
+                if '-o' in command:
+                    Path(command[command.index('-o') + 1]).touch()
+                    return Mock(returncode=0, stdout='', stderr='')
+                return Mock(returncode=0, stdout='', stderr='blitz3d:msgbox:"UNKNOWN:Unable to init"\n')
+
+            with self.assertRaises(AdapterError):
+                capture(source, home=root, timeout=1, runner=unknown_dialog_runner, native=True)
+
+    def test_native_mode_selection_and_main_env_requirements(self):
+        with patch('tools.original_blitz3d_adapter.sys.platform', 'win32'), \
+             patch.dict(os.environ, {'BLITZ3D_HOME': 'C:\\Blitz3D'}, clear=True):
+            self.assertTrue(is_native_windows())
+            with patch('tools.original_blitz3d_adapter.capture', return_value={'phase': 'run', 'stdout': '', 'exit_code': 0}) as cap, \
+                 patch('builtins.print'):
+                self.assertEqual(0, main(['foo.bb']))
+                self.assertTrue(cap.call_args.kwargs['native'])
+        with patch('tools.original_blitz3d_adapter.sys.platform', 'win32'), \
+             patch.dict(os.environ, {'BLITZ3D_HOME': 'C:\\Blitz3D', 'BLITZ3D_WINE': 'wine'}, clear=True):
+            self.assertFalse(is_native_windows())
+            self.assertEqual(2, main(['foo.bb']))
+        with patch('tools.original_blitz3d_adapter.sys.platform', 'linux'), \
+             patch.dict(os.environ, {'BLITZ3D_HOME': '/opt/b3d'}, clear=True):
+            self.assertFalse(is_native_windows())
+            self.assertEqual(2, main(['foo.bb']))
 
 
 if __name__ == '__main__':
