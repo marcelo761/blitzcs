@@ -82,3 +82,19 @@ Referência de execução nativa: Blitz3D V1.118 oficial (`BLITZ3D_HOME = D:\SSD
 ## Depende do usuário
 
 Nada bloqueando os critérios de maturidade do compilador no Windows: todas as verificações automatizadas foram executadas neste ambiente com `BLITZ3D_HOME` nativo. (A atualização da tabela agregada em `README.md` fica com o coordenador.)
+
+## Rodada 3 — Reexecução integrada contra o Blitz3D V1.118 nativo
+
+Executado fora de sandbox sobre o código integrado (`2febaed`) com `BLITZ3D_HOME = D:\SSD_SATA\_blitz3d-original\Blitz3D-V1.118` (`blitzpath = BLITZ3D_HOME`).
+
+- **Probe inicial** (`probe.bb` contendo apenas `End`): `blitzcc.exe +q -o probe.exe probe.bb` → `exit=0`, `85 ms`; `probe.exe` → `exit=0`, `721 ms`.
+- **Execução completa de todos os 27 manifests** (`tests/Compatibility/*.json`) via `tools/differential.py --original-runner tools/original_blitz3d_adapter.py --require-original --timeout 30`:
+  - **26 manifests comparados ao original** (após o fix `e5698ac`): **482 fixtures**, **465 exact match**, **17 divergências intencionais documentadas** (16 `runtime_error` exit `0` vs não zero + 1 guarda `dt-dim-neg-bound`), **0 mismatch não intencional**, **0 adapter_error**, **0 local_fail**.
+  - `milestone12.json` (`--externals samples/Native/blitz3dcs.json`, assets preparados com `tools/prepare_native_fixtures.py artifacts/m12-assets`): **5/5 exact match** contra o Blitz3D V1.118 nativo.
+  - `milestone17.json` (`--externals samples/Audio/scp.json`): na primeira passagem falhou com `Duplicate external BASIC name 'MilliSecs'` (entrada não ligada duplicada em `samples/Audio/scp.json`, linha 287, ao lado da implementação ligada na linha 193, introduzida no histórico em `39f4a7a`). Removida a entrada duplicada com teste de regressão `ExternalApiProfileTests.AudioScpCatalogLoadsWithoutDuplicateExternalNames` (`e5698ac`). Reexecução: **3/3 exact match**.
+  - `milestone20.json` (`--externals samples/LegacyInput/runtime.json`, sem equivalente no original): requer `SDL_VIDEO_DRIVER=dummy` e `artifacts/native/win-x64` no `PATH` (sem `SDL3.dll` no `PATH` falha com `DllNotFoundException`). Com `PATH` configurado: **1/1 local_pass** (`comparison_pending`).
+  - **Total geral (27 manifests)**: **483/483 local_pass**, **0 local_fail**, **0 mismatch não intencional**, **0 adapter_error**.
+- **Suítes de teste (Release, `-m:2`)**:
+  - `dotnet test tests/BlitzCS.Compiler.Tests -c Release -m:2 --nologo` → **453 passed, 0 failed, 0 skipped** (25 s).
+  - `dotnet test tests/BlitzCS.CLI.Tests -c Release -m:2 --nologo` → **650 passed, 0 failed, 27 skipped** (1 m 10 s; skips pré-existentes de symlink/publish/SDK/BCSBRE).
+
