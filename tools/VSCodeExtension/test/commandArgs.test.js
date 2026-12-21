@@ -118,21 +118,48 @@ test("build singleFile console adds nothing", (t) => {
   });
 });
 
-test("vulkan + win32 is an error", (t) => {
+test("vulkan + win32 is an error for run, build, and check-semantics", (t) => {
   const baseDir = createTempBase(t);
   const file = "D:\\Games\\Main.bb";
 
-  const result = buildArgs(
-    "run",
-    file,
-    { target: "win32", layout: "singleFile", subsystem: "console", renderer: "vulkan" },
-    baseDir
-  );
+  for (const kind of ["run", "build", "check-semantics"]) {
+    const result = buildArgs(
+      kind,
+      file,
+      { target: "win32", layout: "singleFile", subsystem: "console", renderer: "vulkan" },
+      baseDir
+    );
 
-  assert.equal(typeof result.error, "string");
-  assert.match(result.error, /Vulkan/);
-  assert.match(result.error, /Win32/);
-  assert.equal(result.args, undefined);
+    assert.equal(typeof result.error, "string", `expected error for ${kind}`);
+    assert.match(result.error, /Vulkan/);
+    assert.match(result.error, /Win32/);
+    assert.equal(result.args, undefined);
+  }
+});
+
+test("unknown target, layout, subsystem, or renderer returns an error", (t) => {
+  const baseDir = createTempBase(t);
+  const file = "D:\\Games\\Main.bb";
+
+  const cases = [
+    [{ target: "win86" }, /target/i],
+    [{ layout: "zip" }, /layout/i],
+    [{ subsystem: "windowed" }, /subsystem/i],
+    [{ renderer: "opengl" }, /renderer/i]
+  ];
+
+  for (const [override, pattern] of cases) {
+    const result = buildArgs(
+      "build",
+      file,
+      { target: "auto", layout: "singleFile", subsystem: "console", renderer: "d3d11", ...override },
+      baseDir
+    );
+
+    assert.equal(typeof result.error, "string");
+    assert.match(result.error, pattern);
+    assert.equal(result.args, undefined);
+  }
 });
 
 test("vulkan manifest falls back to d3d11 when missing", (t) => {

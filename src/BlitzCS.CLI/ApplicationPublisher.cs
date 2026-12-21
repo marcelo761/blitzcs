@@ -73,7 +73,12 @@ internal static class ApplicationPublisher
                 internal static class BlitzStartup
                 {
                     [System.Runtime.CompilerServices.ModuleInitializer]
-                    internal static void Initialize() => System.IO.Directory.SetCurrentDirectory(System.Environment.GetEnvironmentVariable("BLITZCS_WORKING_DIRECTORY") is { Length: > 0 } d && System.IO.Directory.Exists(d) ? d : {{applicationDirectory}});
+                    internal static void Initialize()
+                    {
+                        var d = System.Environment.GetEnvironmentVariable("BLITZCS_WORKING_DIRECTORY");
+                        System.Environment.SetEnvironmentVariable("BLITZCS_WORKING_DIRECTORY", null);
+                        System.IO.Directory.SetCurrentDirectory(d is { Length: > 0 } && System.IO.Path.IsPathRooted(d) && System.IO.Directory.Exists(d) ? d : {{applicationDirectory}});
+                    }
                 }
                 """;
             DotNetEmitter.Emit(generated + Environment.NewLine + startup, assemblyPath, "BlitzProgram", catalog.Functions.ReferencePaths,

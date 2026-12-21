@@ -7,7 +7,7 @@ Syntax highlighting, snippets, autocomplete, hover docs, semantic diagnostics, a
 - Language support for `.bb` and `.decls`, including embedded `<?cs ... ?>` and `<?cs module ... ?>` C# blocks.
 - Context-aware autocomplete and hover information for BlitzCS runtime commands, BASIC symbols, `Type` fields, `BB.*`, and `CS::*`.
 - Live semantic diagnostics powered by `blitzcs check-semantics` on open and save.
-- Standalone Windows x64 package: the release `.vsix` bundles `BlitzCS.CLI.exe`, the .NET 10 Windows runtime, host packs, `crossgen2` (ReadyToRun), Direct3D 11 and Vulkan 1.3 runtime catalogs, SDL3, and FMOD Core. **No .NET SDK installation is required** to run or build Windows x64 executables.
+- Standalone Windows package: the release `.vsix` bundles the Windows x64 `BlitzCS.CLI.exe`, the .NET 10 Win32 and Win64 runtimes and host packs, `crossgen2` (ReadyToRun, with x86 cross-compilation), Direct3D 11 and Vulkan 1.3 runtime catalogs, SDL3, and FMOD Core. **No .NET SDK installation is required** to run or build Win32 or Win64 executables.
 
 ## Commands
 

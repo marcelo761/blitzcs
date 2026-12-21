@@ -12,12 +12,36 @@ function findBundledManifest(renderer, baseDir) {
   return null;
 }
 
+const ALLOWED_TARGETS = new Set(["auto", "win32", "win64"]);
+const ALLOWED_LAYOUTS = new Set(["singlefile", "folder"]);
+const ALLOWED_SUBSYSTEMS = new Set(["console", "gui"]);
+const ALLOWED_RENDERERS = new Set(["d3d11", "vulkan"]);
+
+function normalizeOption(value, fallback, allowed, name) {
+  const raw = value === undefined || value === null ? fallback : value;
+  const normalized = String(raw).toLowerCase();
+  if (!allowed.has(normalized)) {
+    const validList = Array.from(allowed).join(", ");
+    return { error: `BlitzCS: Unknown ${name} '${raw}'. Valid values: ${validList}.` };
+  }
+  return { value: normalized };
+}
+
 function buildArgs(kind, file, opts, baseDir) {
   const options = opts || {};
-  const target = String(options.target || "auto").toLowerCase();
-  const layout = String(options.layout || "singleFile").toLowerCase();
-  const subsystem = String(options.subsystem || "console").toLowerCase();
-  const renderer = String(options.renderer || "d3d11").toLowerCase();
+  const targetRes = normalizeOption(options.target, "auto", ALLOWED_TARGETS, "target");
+  if (targetRes.error) return { error: targetRes.error };
+  const layoutRes = normalizeOption(options.layout, "singleFile", ALLOWED_LAYOUTS, "layout");
+  if (layoutRes.error) return { error: layoutRes.error };
+  const subsystemRes = normalizeOption(options.subsystem, "console", ALLOWED_SUBSYSTEMS, "subsystem");
+  if (subsystemRes.error) return { error: subsystemRes.error };
+  const rendererRes = normalizeOption(options.renderer, "d3d11", ALLOWED_RENDERERS, "renderer");
+  if (rendererRes.error) return { error: rendererRes.error };
+
+  const target = targetRes.value;
+  const layout = layoutRes.value;
+  const subsystem = subsystemRes.value;
+  const renderer = rendererRes.value;
 
   if (renderer === "vulkan" && target === "win32") {
     return {

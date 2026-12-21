@@ -43,7 +43,7 @@ function Write-Utf8NoBom([string]$Path, [string]$Content) {
 function Invoke-Checked([string]$FilePath, [string[]]$Arguments, [string]$WorkingDirectory, [string]$Label) {
     Push-Location $WorkingDirectory
     try {
-        & $FilePath @Arguments
+        & $FilePath @Arguments | Out-Host
         if ($LASTEXITCODE -ne 0) {
             throw "$Label failed with exit code $LASTEXITCODE."
         }
@@ -169,16 +169,13 @@ function Copy-Crossgen2Pack([string]$SourcePackDir, [string]$DestPackDir) {
         "crossgen2.exe",
         "jitinterface_x64.dll",
         "Microsoft.DiaSymReader.Native.amd64.dll",
-        "clrjit_win_x64_x64.dll"
+        "clrjit_win_x64_x64.dll",
+        "clrjit_win_x86_x64.dll"
     )
     foreach ($file in $required) {
         $src = Join-Path $srcTools $file
         Require-File $src "crossgen2 tool ($file)"
         Copy-Item -LiteralPath $src -Destination (Join-Path $destTools $file) -Force
-    }
-    $x86Jit = Join-Path $srcTools "clrjit_win_x86_x64.dll"
-    if (Test-Path -LiteralPath $x86Jit -PathType Leaf) {
-        Copy-Item -LiteralPath $x86Jit -Destination (Join-Path $destTools "clrjit_win_x86_x64.dll") -Force
     }
 }
 
@@ -350,29 +347,69 @@ function New-ContentTypesXml([string]$StageDir) {
     return $sb.ToString()
 }
 
-function New-VsixArchive([string]$StageDir, [string]$VsixPath) {
-    if (Test-Path -LiteralPath $VsixPath) {
-        Remove-Item -LiteralPath $VsixPath -Force
+function Assert-RelativeRequiresInStage([string]$ExtStageDir) {
+    $entryPath = Join-Path $ExtStageDir "extension.js"
+    Require-File $entryPath "staged extension.js"
+    $content = Get-Content -LiteralPath $entryPath -Raw
+    $pattern = 'require\s*\(\s*[''"](\./[^''"]+)[''"]\s*\)'
+    $matches = [regex]::Matches($content, $pattern)
+    foreach ($m in $matches) {
+        $req = $m.Groups[1].Value
+        $baseCandidate = Resolve-RepoPath $ExtStageDir $req
+        $candidates = @(
+            $baseCandidate,
+            "$baseCandidate.js",
+            "$baseCandidate.json",
+            (Join-Path $baseCandidate "index.js")
+        )
+        $found = $false
+        foreach ($cand in $candidates) {
+            if (Test-Path -LiteralPath $cand -PathType Leaf) {
+                $found = $true
+                break
+            }
+        }
+        if (-not $found) {
+            throw "Missing staged module for require('$req') in extension.js."
+        }
     }
+}
+
+function New-VsixArchive([string]$StageDir, [string]$VsixPath) {
     $stageFull = [System.IO.Path]::GetFullPath($StageDir).TrimEnd('\', '/')
     $files = Get-ChildItem -LiteralPath $stageFull -Recurse -File | Sort-Object {
         $_.FullName.Substring($stageFull.Length).TrimStart('\', '/').Replace('\', '/')
     }
 
-    $archive = [System.IO.Compression.ZipFile]::Open($VsixPath, [System.IO.Compression.ZipArchiveMode]::Create)
+    $tmpVsixPath = "$VsixPath.tmp-$([guid]::NewGuid().ToString('N'))"
     try {
-        foreach ($file in $files) {
-            $entryName = $file.FullName.Substring($stageFull.Length).TrimStart('\', '/').Replace('\', '/')
-            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-                $archive,
-                $file.FullName,
-                $entryName,
-                [System.IO.Compression.CompressionLevel]::Optimal
-            )
+        $archive = [System.IO.Compression.ZipFile]::Open($tmpVsixPath, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($file in $files) {
+                $entryName = $file.FullName.Substring($stageFull.Length).TrimStart('\', '/').Replace('\', '/')
+                [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                    $archive,
+                    $file.FullName,
+                    $entryName,
+                    [System.IO.Compression.CompressionLevel]::Optimal
+                )
+            }
+        }
+        finally {
+            $archive.Dispose()
+        }
+
+        if (Test-Path -LiteralPath $VsixPath -PathType Leaf) {
+            [System.IO.File]::Replace($tmpVsixPath, $VsixPath, [NullString]::Value)
+        }
+        else {
+            [System.IO.File]::Move($tmpVsixPath, $VsixPath)
         }
     }
     finally {
-        $archive.Dispose()
+        if (Test-Path -LiteralPath $tmpVsixPath -PathType Leaf) {
+            Remove-Item -LiteralPath $tmpVsixPath -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -391,7 +428,8 @@ if (-not $version) {
 }
 
 # Validate required inputs up front.
-foreach ($extFile in @("extension.js", "package.json", "language-configuration.json", "README.md")) {
+$extFiles = @("extension.js", "commandArgs.js", "package.json", "language-configuration.json", "README.md")
+foreach ($extFile in $extFiles) {
     Require-File (Join-Path $extSrcDir $extFile) "extension file ($extFile)"
 }
 foreach ($extDir in @("snippets", "syntaxes")) {
@@ -514,9 +552,10 @@ try {
     Copy-Crossgen2Pack $crossgenPack (Join-Path $toolchainStage "crossgen2.win-x64")
 
     # 5. Copy extension files and notices.
-    foreach ($extFile in @("extension.js", "package.json", "language-configuration.json", "README.md")) {
+    foreach ($extFile in $extFiles) {
         Copy-Item -LiteralPath (Join-Path $extSrcDir $extFile) -Destination (Join-Path $extStageDir $extFile) -Force
     }
+    Assert-RelativeRequiresInStage $extStageDir
     foreach ($extDir in @("snippets", "syntaxes")) {
         Copy-DirectoryRecursive (Join-Path $extSrcDir $extDir) (Join-Path $extStageDir $extDir)
     }

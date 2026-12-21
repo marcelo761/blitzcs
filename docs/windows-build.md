@@ -73,7 +73,7 @@ The first launch writes the cache and subsequent launches reuse it.
 
 ## VS Code extension package
 
-`tools/VSCodeExtension/package.ps1` builds `artifacts/vscode/blitzcs-<version>-win32-x64.vsix` (version from `tools/VSCodeExtension/package.json`). It bundles the self-contained `win-x64` CLI, the D3D11 `Win32` and `Win64` runtime catalogs and native libraries, and the matching .NET runtime, host and `crossgen2` toolchain packs for `win-x64` and `win-x86`, so users do not need a .NET SDK installed.
+`tools/VSCodeExtension/package.ps1` builds `artifacts/vscode/blitzcs-<version>-win32-x64.vsix` (version from `tools/VSCodeExtension/package.json`). It bundles the self-contained `win-x64` CLI, the D3D11 `Win32` and `Win64` runtime catalogs and native libraries, the matching .NET runtime and host packs for `win-x64` and `win-x86`, and the `crossgen2` toolchain pack for `win-x64` (including `clrjit_win_x86_x64.dll` for Win32 cross-compilation), so users do not need a .NET SDK installed.
 
 Prerequisites:
 

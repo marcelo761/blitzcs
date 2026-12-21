@@ -1067,20 +1067,37 @@ function createHoverProvider() {
   );
 }
 
+const loggedDiagnosticErrors = new Map();
+
 function refreshDiagnostics(document) {
   if (!diagnosticCollection || !document || document.languageId !== "blitzcs") return;
   if (!document.fileName.toLowerCase().endsWith(".bb")) return;
 
+  const docKey = document.uri.toString();
   diagnosticCollection.delete(document.uri);
 
   if (document.isDirty || !fs.existsSync(document.fileName)) return;
+  const target = getConfig("target", "auto");
+  const renderer = getConfig("renderer", "d3d11");
+  const built = buildArgs(
+    "check-semantics",
+    document.fileName,
+    { target, layout: "singleFile", subsystem: "console", renderer },
+    __dirname
+  );
+  if (built.error) {
+    if (loggedDiagnosticErrors.get(docKey) !== built.error) {
+      loggedDiagnosticErrors.set(docKey, built.error);
+      console.error(built.error);
+    }
+    return;
+  }
+  loggedDiagnosticErrors.delete(docKey);
+
   const cwd = path.dirname(document.fileName);
   const version = document.version;
   const cli = getCli();
-  const catalog = findBundledCatalog();
-  const args = ["check-semantics", document.fileName];
-  if (catalog) args.push("--externals", catalog);
-  execFile(cli.command, [...cli.args, ...args], { cwd, timeout: 10000 }, (_err, stdout, stderr) => {
+  execFile(cli.command, [...cli.args, ...built.args], { cwd, timeout: 10000 }, (_err, stdout, stderr) => {
     const combined = `${stdout || ""}\n${stderr || ""}`;
     if (document.isDirty || document.version !== version) return;
     const parsed = [];
@@ -1145,20 +1162,27 @@ function resolveLastChoice(globalState, stateKey, settingKey, allowedValues, fal
   const stored = globalState && typeof globalState.get === "function"
     ? globalState.get(stateKey)
     : undefined;
-  if (typeof stored === "string" && allowedValues.includes(stored)) return stored;
+  if (typeof stored === "string" && allowedValues.includes(stored)) {
+    return { value: stored, source: "lastUsed" };
+  }
   const configured = getConfig(settingKey, fallback);
-  if (typeof configured === "string" && allowedValues.includes(configured)) return configured;
-  return fallback;
+  if (typeof configured === "string" && allowedValues.includes(configured)) {
+    return { value: configured, source: "setting" };
+  }
+  return { value: fallback, source: "default" };
 }
 
-function buildQuickPickItems(options, lastValue) {
+function buildQuickPickItems(options, choice) {
+  const selectedValue = typeof choice === "object" && choice !== null ? choice.value : choice;
+  const source = typeof choice === "object" && choice !== null ? choice.source : "default";
+  const suffix = source === "lastUsed" ? " (last used)" : source === "setting" ? " (setting)" : "";
   const ordered = [
-    ...options.filter((opt) => opt.value === lastValue),
-    ...options.filter((opt) => opt.value !== lastValue)
+    ...options.filter((opt) => opt.value === selectedValue),
+    ...options.filter((opt) => opt.value !== selectedValue)
   ];
   return ordered.map((opt) => ({
     label: opt.label,
-    description: opt.value === lastValue ? `${opt.description} (last used)` : opt.description,
+    description: opt.value === selectedValue ? `${opt.description}${suffix}` : opt.description,
     value: opt.value
   }));
 }
@@ -1202,7 +1226,10 @@ function activate(context) {
         diagnosticCollection.delete(e.document.uri);
       }
     }),
-    vscode.workspace.onDidCloseTextDocument((doc) => diagnosticCollection.delete(doc.uri)),
+    vscode.workspace.onDidCloseTextDocument((doc) => {
+      diagnosticCollection.delete(doc.uri);
+      loggedDiagnosticErrors.delete(doc.uri.toString());
+    }),
 
     vscode.commands.registerCommand("blitzcs.run", async () => {
       await runWithTarget(getConfig("target", "auto"));
@@ -1360,6 +1387,7 @@ function activate(context) {
 }
 
 function deactivate() {
+  loggedDiagnosticErrors.clear();
   if (diagnosticCollection) {
     diagnosticCollection.dispose();
     diagnosticCollection = undefined;
