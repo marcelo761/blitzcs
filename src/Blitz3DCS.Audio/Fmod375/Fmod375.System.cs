@@ -211,7 +211,7 @@ public static unsafe partial class Fmod375
             FMOD_System_GetMasterChannelGroup(system, out var master);
             fixed (byte* sfx = "sfx\0"u8) FMOD_System_CreateChannelGroup(system, sfx, out _sfxGroup);
             fixed (byte* music = "music\0"u8) FMOD_System_CreateChannelGroup(system, music, out _musicGroup);
-            FMOD_System_Set3DSettings(system, _dopplerFactor, _distanceFactor, _rolloffFactor);
+            FMOD_System_Set3DSettings(system, _dopplerFactor == 0 ? 1f : _dopplerFactor, _distanceFactor, _rolloffFactor);
             _initialized = true;
             _session++;
             _outputRate = mixrate;
@@ -248,6 +248,7 @@ public static unsafe partial class Fmod375
         var pump = _pump;
         _pump = null;
         pump?.Dispose();
+        ReleaseCdDrives();
         FMUSIC_StopAllSongs();
         foreach (var value in Objects.Values.ToArray())
             switch (value)
@@ -258,6 +259,11 @@ public static unsafe partial class Fmod375
             }
         foreach (var sample in Objects.Values.OfType<Sample>().ToArray()) ReleaseSample(sample);
         Objects.Clear();
+        Effects.Clear();
+        ChannelReverb.Clear();
+        lock (DspGate) _activeUnits = [];
+        _recording = null;
+        _listenerChanged = true;
         ReleaseMixDsps();
         if (_sfxGroup != 0) FMOD_ChannelGroup_Release(_sfxGroup);
         if (_musicGroup != 0) FMOD_ChannelGroup_Release(_musicGroup);
