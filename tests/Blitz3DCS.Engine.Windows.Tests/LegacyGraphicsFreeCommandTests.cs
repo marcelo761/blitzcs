@@ -110,14 +110,14 @@ public sealed class LegacyGraphicsFreeCommandTests
         {
             var pixels = new byte[16];
             const string path = "/tmp/free-command-tests/never-read.png";
-            TextureDecodeCache.Add(path, 1, 16, false, 2, 2, pixels);
+            TextureDecodeCache.Add(path, 1, 16, 0, 2, 2, pixels);
             var rep = new LegacyGraphics.TextureRep(910_131, 2, 2, 1, []);
             LegacyGraphics.RegisterTextureForTesting(rep);
 
             LegacyGraphics.FreeTexture(rep.Handle);
             LegacyGraphics.FreeTexture(rep.Handle);
 
-            Assert.True(TextureDecodeCache.TryGet(path, 1, 16, false, out var width, out var height, out var cached));
+            Assert.True(TextureDecodeCache.TryGet(path, 1, 16, 0, out var width, out var height, out var cached));
             Assert.Equal((2, 2), (width, height));
             Assert.Same(pixels, cached);
         });

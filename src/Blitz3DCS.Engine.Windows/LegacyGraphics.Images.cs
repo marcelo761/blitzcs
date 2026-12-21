@@ -293,7 +293,8 @@ public static partial class LegacyGraphics
         if (DdsDecoder.HasSignature(signature[..signatureLength]))
         {
             var dds = DdsDecoder.Decode(stream, signature[..signatureLength]);
-            return new DecodedImage(dds.Width, dds.Height, dds.Rgba8);
+            // Blitz3D loads DDS through its own DXTC path, which never rebuilds alpha from colour.
+            return new DecodedImage(dds.Width, dds.Height, dds.Rgba8, HasAlpha: true);
         }
 
         using var bufferedStream = stream.CanSeek ? null : BufferNonSeekableImage(signature[..signatureLength], stream);
@@ -311,7 +312,21 @@ public static partial class LegacyGraphics
         ValidateImageDimensions(decoded.Width, decoded.Height);
         if (decoded.Data.Length != checked(decoded.Width * decoded.Height * 4))
             throw new InvalidDataException("The image decoder returned an unexpected pixel buffer length.");
-        return new DecodedImage(decoded.Width, decoded.Height, decoded.Data);
+        return new DecodedImage(decoded.Width, decoded.Height, decoded.Data, SourceHasAlpha(decoded));
+    }
+
+    /// <summary>
+    /// FreeImage's "transparent" test in Blitz3D (ddutil.cpp): a 32-bit source or one with a transparency key. The file
+    /// type is detected from the content, so a PNG saved with a .jpg name is still a PNG here.
+    /// </summary>
+    private static bool SourceHasAlpha(ImageResult decoded)
+    {
+        if (decoded.SourceComp is ColorComponents.GreyAlpha or ColorComponents.RedGreenBlueAlpha) return true;
+        // A palette or tRNS colour key can make an RGB source transparent without an alpha channel of its own.
+        var data = decoded.Data;
+        for (var offset = 3; offset < data.Length; offset += 4)
+            if (data[offset] != 255) return true;
+        return false;
     }
 
     private static MemoryStream BufferNonSeekableImage(ReadOnlySpan<byte> prefix, Stream tail)
@@ -825,7 +840,8 @@ public static partial class LegacyGraphics
             (int)MathF.Round(MathF.Sin(radians) * dx + MathF.Cos(radians) * dy + (newHeight - 1) / 2f));
     }
 
-    internal readonly record struct DecodedImage(int Width, int Height, byte[] Rgba8);
+    /// <param name="HasAlpha">The source carries its own alpha, so the texture alpha flag must not rebuild it from colour.</param>
+    internal readonly record struct DecodedImage(int Width, int Height, byte[] Rgba8, bool HasAlpha = true);
     internal readonly record struct ImagePixels(int Width, int Height, byte[] Rgba8);
 
     private sealed class ImageState(int texture, int width, int height, int frames, int handleX, int handleY,

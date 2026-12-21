@@ -27,6 +27,33 @@ public static partial class LegacyGraphics
             rgba[index + 3] = (rgba[index] | rgba[index + 1] | rgba[index + 2]) == 0 ? (byte)0 : (byte)255;
     }
 
+    /// <summary>
+    /// Blitz3D's buildAlpha (ddutil.cpp): alpha becomes the average of the colour channels, and with
+    /// <paramref name="whiten"/> the colour turns white.
+    /// </summary>
+    internal static void BuildTextureAlpha(Span<byte> rgba, bool whiten)
+    {
+        for (var index = 0; index < rgba.Length; index += 4)
+        {
+            rgba[index + 3] = (byte)((rgba[index] + rgba[index + 1] + rgba[index + 2]) / 3);
+            if (whiten) rgba[index] = rgba[index + 1] = rgba[index + 2] = 255;
+        }
+    }
+
+    /// <summary>
+    /// ddUtil::loadSurface: the mask flag (4) keys black out; otherwise the alpha flag (2) builds alpha from colour for
+    /// a source without alpha of its own, whitening it unless the colour flag (1) is set too.
+    /// </summary>
+    internal static void ApplyTextureAlphaFlags(DecodedImage image, int flags)
+    {
+        if ((flags & 4) != 0) BuildTextureMask(image.Rgba8);
+        else if ((flags & 2) != 0 && !image.HasAlpha) BuildTextureAlpha(image.Rgba8, whiten: (flags & 1) == 0);
+    }
+
+    /// <summary>The decode cache key for how <see cref="ApplyTextureAlphaFlags"/> changes the pixels.</summary>
+    private static int TextureAlphaMode(int flags) =>
+        (flags & 4) != 0 ? 1 : (flags & 2) == 0 ? 0 : (flags & 1) != 0 ? 2 : 3;
+
     public static void ScaleTexture(int texture, float uScale, float vScale)
     {
         CheckThreadIfStarted();
@@ -59,13 +86,13 @@ public static partial class LegacyGraphics
     }
 
     /// <summary>
-    /// Decodes a texture file to RGBA8 with the colour key (flag 4) applied. The returned buffer may be shared with
+    /// Decodes a texture file to RGBA8 with the colour key (flag 4) or alpha from colour (flag 2) applied. The returned buffer may be shared with
     /// other loads of the same unchanged file and must be treated as read-only.
     /// </summary>
     internal static DecodedImage PrepareTexturePixels(string file, int flags)
     {
         var path = Blitz3DCS.Runtime.LegacyFiles.AssetPath(file);
-        var masked = (flags & 4) != 0;
+        var alphaMode = TextureAlphaMode(flags);
         string? fullPath = null;
         long ticks = 0, length = 0;
         try
@@ -79,15 +106,15 @@ public static partial class LegacyGraphics
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
-        if (fullPath is not null && TextureDecodeCache.TryGet(fullPath, ticks, length, masked, out var w, out var h, out var cached))
+        if (fullPath is not null && TextureDecodeCache.TryGet(fullPath, ticks, length, alphaMode, out var w, out var h, out var cached))
             return new DecodedImage(w, h, cached);
 
         DecodedImage image;
         using (var stream = File.OpenRead(path))
             image = DecodeImage(stream);
-        if (masked) BuildTextureMask(image.Rgba8);
+        ApplyTextureAlphaFlags(image, flags);
         if (fullPath is not null)
-            TextureDecodeCache.Add(fullPath, ticks, length, masked, image.Width, image.Height, image.Rgba8);
+            TextureDecodeCache.Add(fullPath, ticks, length, alphaMode, image.Width, image.Height, image.Rgba8);
         return image;
     }
 
@@ -198,10 +225,9 @@ public static partial class LegacyGraphics
         catch (ArgumentException) { return 0; }
         catch (InvalidOperationException) { return 0; }
 
+        ApplyTextureAlphaFlags(image, flags);
         var frames = SliceTextureFrames(image.Rgba8, image.Width, image.Height, width, height, first, count);
         if (frames is null) return 0;
-        if ((flags & 4) != 0)
-            foreach (var frame in frames) BuildTextureMask(frame);
 
         var texture = CreateTexture(width, height, flags, frames.Length);
         GetTexture(texture).SourceName = file;

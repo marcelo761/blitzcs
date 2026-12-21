@@ -35,6 +35,8 @@ public sealed class TextureDecodeParityTests
     [InlineData("tiny.png", 4)]
     [InlineData("tiny.jpg", 4)]
     [InlineData("tiny.png", 1 | 2 | 8 | 16 | 32 | 256)]
+    [InlineData("tiny.jpg", 1 | 2)]
+    [InlineData("tiny.jpg", 2)]
     public void PrepareTexturePixels_matches_decode_plus_color_key_and_is_shared_for_repeat_loads(string fixture, int flags)
     {
         var path = Path.Combine(Path.GetTempPath(), $"blitzcs-texparity-{Guid.NewGuid():N}-{fixture}");
@@ -44,7 +46,7 @@ public sealed class TextureDecodeParityTests
 
             LegacyGraphics.DecodedImage expected;
             using (var stream = File.OpenRead(path)) expected = LegacyGraphics.DecodeImage(stream);
-            if ((flags & 4) != 0) LegacyGraphics.BuildTextureMask(expected.Rgba8);
+            LegacyGraphics.ApplyTextureAlphaFlags(expected, flags);
 
             var first = LegacyGraphics.PrepareTexturePixels(path, flags);
             var second = LegacyGraphics.PrepareTexturePixels(path, flags);
@@ -66,20 +68,20 @@ public sealed class TextureDecodeParityTests
         {
             var pixels = new byte[2048 * 2048 * 4];
             pixels[0] = (byte)(i + 1);
-            TextureDecodeCache.Add(key, i, pixels.Length, false, 2048, 2048, pixels);
+            TextureDecodeCache.Add(key, i, pixels.Length, 0, 2048, 2048, pixels);
         }
         const int length = 2048 * 2048 * 4;
-        Assert.True(TextureDecodeCache.TryGet(key, 2, length, false, out _, out _, out var borrowed));
+        Assert.True(TextureDecodeCache.TryGet(key, 2, length, 0, out _, out _, out var borrowed));
 
         Assert.True(TextureDecodeCache.ReleaseLargeCache());
         Assert.Equal(3, borrowed[0]);
-        Assert.False(TextureDecodeCache.TryGet(key, 2, length, false, out _, out _, out _));
+        Assert.False(TextureDecodeCache.TryGet(key, 2, length, 0, out _, out _, out _));
         Assert.False(TextureDecodeCache.ReleaseLargeCache());
 
         var small = new byte[16];
-        TextureDecodeCache.Add(key, 3, small.Length, false, 2, 2, small);
+        TextureDecodeCache.Add(key, 3, small.Length, 0, 2, 2, small);
         Assert.False(TextureDecodeCache.ReleaseLargeCache());
-        Assert.True(TextureDecodeCache.TryGet(key, 3, small.Length, false, out _, out _, out var fresh));
+        Assert.True(TextureDecodeCache.TryGet(key, 3, small.Length, 0, out _, out _, out var fresh));
         Assert.Same(small, fresh);
     }
 
