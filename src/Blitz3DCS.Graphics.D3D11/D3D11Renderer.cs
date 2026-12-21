@@ -1345,12 +1345,25 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
     public void Present(bool vsync = true)
     {
         CheckAccess();
+        EndIfWindowClosed();
         var profileStart = D3D11FrameCounters.Enabled ? D3D11FrameCounters.Now() : 0;
         ResolveBackBuffer();
         CopyPresentedFrameToFrontBuffer();
         CountSkips();
         _swapChain!.Present(vsync ? 1u : 0u, PresentFlags.None).CheckError();
         if (D3D11FrameCounters.Enabled) D3D11FrameCounters.AddSince(D3D11FrameCounters.PresentTicks, profileStart);
+    }
+
+    /// <summary>
+    /// Blitz3D answers WM_CLOSE (the X button, Alt+F4, closing from the taskbar) by posting WM_END, and the program
+    /// ends at the runtime's next message pump (gxruntime.cpp). Presenting pumps the window and ends the program
+    /// once a close was requested, as the Vulkan provider does.
+    /// </summary>
+    private void EndIfWindowClosed()
+    {
+        if (_window is null) return;
+        _window.PumpEvents();
+        _window.ThrowIfClosed();
     }
 
     /// <summary>Blocks until the next vertical blank of the output that contains the window (Blitz3D VWait).</summary>

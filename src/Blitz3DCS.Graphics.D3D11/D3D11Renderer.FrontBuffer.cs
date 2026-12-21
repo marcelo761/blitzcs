@@ -43,6 +43,7 @@ public sealed partial class D3D11Renderer
     {
         CheckAccess();
         if (_frontBuffer is null) return;
+        EndIfWindowClosed();
         ClearPipelineState();
         using (var backBuffer = _swapChain!.GetBuffer<ID3D11Texture2D>(0))
         {

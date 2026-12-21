@@ -6,6 +6,8 @@ using Xunit.Sdk;
 
 namespace Blitz3DCS.Graphics.D3D11.Tests;
 
+// SDL allows one window event host per process, so every class that opens a window shares this collection.
+[Collection(SdlWindowCollection.Name)]
 public sealed class RendererWindowsSmokeTests
 {
     [WindowsD3D11SmokeFact]
