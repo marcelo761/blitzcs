@@ -4,6 +4,18 @@
   "description": "BlitzCS syntax highlighting, C# interop and Run, Build and Check commands for Visual Studio Code.",
   "publisher": "marcelo761",
   "version": "0.1.0",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/marcelo761/blitzcs"
+  },
+  "keywords": [
+    "blitzbasic",
+    "blitz3d",
+    "blitzcs",
+    "csharp",
+    "game"
+  ],
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -115,6 +127,25 @@
         }
       }
     ],
+    "configuration": {
+      "title": "BlitzCS",
+      "properties": {
+        "blitzcs.renderer": {
+          "type": "string",
+          "enum": [
+            "d3d11",
+            "vulkan"
+          ],
+          "default": "d3d11",
+          "description": "Graphics renderer used for bundled runtime catalogs (Direct3D 11 by default, or Vulkan 1.3)."
+        },
+        "blitzcs.cliPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to BlitzCS.CLI.exe or BlitzCS.CLI.dll. Leave empty to use the bundled compiler."
+        }
+      }
+    },
     "configurationDefaults": {
       "[blitzcs]": {
         "editor.inlineSuggest.enabled": false,

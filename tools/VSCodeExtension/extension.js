@@ -41,13 +41,41 @@ function getTerminal(cwd) {
   return terminal;
 }
 
-function getCli() {
-  const dll = path.join(__dirname, "cli", "BlitzCS.CLI.dll");
+function getConfig(key, fallback) {
+  try {
+    const cfg = vscode.workspace && typeof vscode.workspace.getConfiguration === "function"
+      ? vscode.workspace.getConfiguration("blitzcs")
+      : null;
+    if (cfg && typeof cfg.get === "function") {
+      return cfg.get(key, fallback);
+    }
+  } catch (_) {}
+  return fallback;
+}
+
+function getCli(baseDir = __dirname) {
+  const configured = getConfig("cliPath", "");
+  if (typeof configured === "string" && configured.trim() && fs.existsSync(configured.trim())) {
+    const cliPath = configured.trim();
+    return cliPath.toLowerCase().endsWith(".dll")
+      ? { command: "dotnet", args: [cliPath] }
+      : { command: cliPath, args: [] };
+  }
+  const exe = path.join(baseDir, "cli", "BlitzCS.CLI.exe");
+  if (process.platform === "win32" && fs.existsSync(exe)) {
+    return { command: exe, args: [] };
+  }
+  const dll = path.join(baseDir, "cli", "BlitzCS.CLI.dll");
   return fs.existsSync(dll) ? { command: "dotnet", args: [dll] } : { command: "blitzcs", args: [] };
 }
 
-function findBundledCatalog() {
-  const bundled = path.join(__dirname, "cli", "runtime", "Win64.json");
+function findBundledCatalog(rendererOverride, baseDir = __dirname) {
+  const renderer = String(rendererOverride || getConfig("renderer", "d3d11") || "d3d11").toLowerCase();
+  if (renderer === "vulkan") {
+    const vk = path.join(baseDir, "cli", "runtime-vulkan", "Win64.json");
+    if (fs.existsSync(vk)) return vk;
+  }
+  const bundled = path.join(baseDir, "cli", "runtime", "Win64.json");
   if (fs.existsSync(bundled)) return bundled;
   try {
     const storeRoot = path.join(os.homedir(), ".dotnet", "tools", ".store", "blitzcs.tool");
@@ -1048,7 +1076,10 @@ function refreshDiagnostics(document) {
   const cwd = path.dirname(document.fileName);
   const version = document.version;
   const cli = getCli();
-  execFile(cli.command, [...cli.args, "check-semantics", document.fileName], { cwd, timeout: 10000 }, (_err, stdout, stderr) => {
+  const catalog = findBundledCatalog();
+  const args = ["check-semantics", document.fileName];
+  if (catalog) args.push("--externals", catalog);
+  execFile(cli.command, [...cli.args, ...args], { cwd, timeout: 10000 }, (_err, stdout, stderr) => {
     const combined = `${stdout || ""}\n${stderr || ""}`;
     if (document.isDirty || document.version !== version) return;
     const parsed = [];
@@ -1125,19 +1156,28 @@ function activate(context) {
     vscode.commands.registerCommand("blitzcs.build", async () => {
       const file = await getActiveBbFile();
       if (!file) return;
-      runCommandInTerminal(file, ["build", file]);
+      const catalog = findBundledCatalog();
+      const args = ["build", file];
+      if (catalog) args.push("--externals", catalog);
+      runCommandInTerminal(file, args);
     }),
 
     vscode.commands.registerCommand("blitzcs.buildGui", async () => {
       const file = await getActiveBbFile();
       if (!file) return;
-      runCommandInTerminal(file, ["build", file, "--gui"]);
+      const catalog = findBundledCatalog();
+      const args = ["build", file, "--gui"];
+      if (catalog) args.push("--externals", catalog);
+      runCommandInTerminal(file, args);
     }),
 
     vscode.commands.registerCommand("blitzcs.checkSemantics", async () => {
       const file = await getActiveBbFile();
       if (!file) return;
-      runCommandInTerminal(file, ["check-semantics", file]);
+      const catalog = findBundledCatalog();
+      const args = ["check-semantics", file];
+      if (catalog) args.push("--externals", catalog);
+      runCommandInTerminal(file, args);
     }),
 
     vscode.commands.registerCommand("blitzcs.newHybridProject", async () => {
@@ -1207,6 +1247,8 @@ module.exports = {
   activate,
   deactivate,
   _internals: {
+    getCli,
+    findBundledCatalog,
     loadCatalogFunctions,
     findCsharpBlocks,
     parseSymbolsFromText,

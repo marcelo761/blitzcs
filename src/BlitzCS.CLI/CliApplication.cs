@@ -245,6 +245,9 @@ public static class CliApplication
             var autoDecls = UserLibResolver.DiscoverDeclsFiles(fullPath, excludedDecls);
             target = UserLibResolver.InspectUserLibTarget(autoDecls, programDirectory, target, error);
 
+            if (externalPaths.Count == 0 && RuntimeCatalogSelector.FindBundled(AppContext.BaseDirectory, target) is { } bundled)
+                externalPaths.Add(bundled);
+
             using var catalog = externalPaths.Count > 0 || autoDecls.Count > 0
                 ? ExternalCatalog.LoadMany(externalPaths, target, isPackageBuild: false, autoUserLibDecls: autoDecls, programDirectory: programDirectory)
                 : new ExternalCatalogResult(ExternalFunctionRegistry.Empty, []);
