@@ -8,7 +8,7 @@ namespace BlitzCS.CLI.Tests;
 
 public sealed class ApplicationPackageTests
 {
-    private const string PublishOptIn = "BLITZCS_TEST_PUBLISH";
+    private const string PublishOptIn = PublishFactAttribute.OptInVariable;
 
     [PublishFact]
     public async Task BuildWithoutOutputPublishesSelfContainedWindowsX64Application()
@@ -369,61 +369,6 @@ public sealed class ApplicationPackageTests
 
     private static string NormalizeLineEndings(string value) => value.Replace("\r\n", "\n", StringComparison.Ordinal);
 
-    private sealed class PackageFixture : IDisposable
-    {
-        public string WorkingDirectory { get; } = Path.Combine(Path.GetTempPath(), "blitzcs-package-" + Guid.NewGuid().ToString("N"));
-        public string SourcePath => Path.Combine(WorkingDirectory, "hello.bb");
-
-        public PackageFixture()
-        {
-            Directory.CreateDirectory(WorkingDirectory);
-            File.WriteAllText(SourcePath, "Print 42\n");
-        }
-
-        public Task<ProcessResult> RunCli(params string[] arguments) => RunCli(new Dictionary<string, string>(), arguments);
-
-        public async Task<ProcessResult> RunCli(IReadOnlyDictionary<string, string> environment, params string[] arguments)
-        {
-            var cliAssembly = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!, "BlitzCS.CLI.dll");
-            var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-            {
-                WorkingDirectory = WorkingDirectory,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            start.ArgumentList.Add(cliAssembly);
-            foreach (var argument in arguments) start.ArgumentList.Add(argument);
-            foreach (var (name, value) in environment) start.Environment[name] = value;
-
-            using var process = Process.Start(start)!;
-            var stdout = process.StandardOutput.ReadToEndAsync();
-            var stderr = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(3));
-            return new ProcessResult(process.ExitCode, await stdout, await stderr);
-        }
-
-        public async Task<ProcessResult> RunWindowsExecutable(string executable, string standardInput)
-        {
-            var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? executable : "wine")
-            {
-                WorkingDirectory = WorkingDirectory,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            if (!OperatingSystem.IsWindows()) start.ArgumentList.Add(executable);
-            using var process = Process.Start(start)!;
-            var stdout = process.StandardOutput.ReadToEndAsync();
-            var stderr = process.StandardError.ReadToEndAsync();
-            if (standardInput.Length > 0) await process.StandardInput.WriteLineAsync(standardInput);
-            process.StandardInput.Close();
-            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(2));
-            return new ProcessResult(process.ExitCode, await stdout, await stderr);
-        }
-
-        public void Dispose() => Directory.Delete(WorkingDirectory, recursive: true);
-    }
-
     [Fact]
     public void PublisherPropertyGroupIncludesPerformanceAndRuntimeFlags()
     {
@@ -436,17 +381,6 @@ public sealed class ApplicationPackageTests
         Assert.Equal("true", group.Element("SelfContained")?.Value);
         Assert.Equal("false", group.Element("PublishTrimmed")?.Value);
         Assert.Equal("false", group.Element("PublishSingleFile")?.Value);
-    }
-
-    private sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
-
-    private sealed class PublishFactAttribute : FactAttribute
-    {
-        public PublishFactAttribute()
-        {
-            if (Environment.GetEnvironmentVariable(PublishOptIn) != "1")
-                Skip = $"Set {PublishOptIn}=1 to run this publish integration test.";
-        }
     }
 
     private sealed class WindowsExecutionFactAttribute : FactAttribute
