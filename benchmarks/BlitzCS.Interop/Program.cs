@@ -103,29 +103,36 @@ var asm = alc.LoadFromStream(ms);
 var benchType = asm.GetType("InteropBench", throwOnError: true)!;
 
 // Also benchmark emitted BASIC For-loop calling CS:: directly.
+// Use NoInlining and write to observable globals so the JIT cannot fold the loop to a closed-form constant.
 const string basicHotLoop = """
     Global total%
     Global ftotal#
     <?cs module
     public static class BasicLoopTarget
     {
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static int Add(int a, int b) => a + b;
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static float AddF(float a, float b) => a + b;
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public static int AddOpt(int a, int b = 3) => a + b;
+        public static int MixInlined(int a, int b) => unchecked((a * 3 + b) ^ (b >> 1));
     }
     ?>
     Function BenchInt%(n%)
         Local acc% = 0
         For i = 1 To n
-            acc = CS::BasicLoopTarget.Add(acc, i)
+            acc = CS::BasicLoopTarget.Add(acc, i And 7)
         Next
+        total = acc
         Return acc
     End Function
     Function BenchFloat%(n%)
         Local acc# = 0.0
         For i = 1 To n
-            acc = CS::BasicLoopTarget.AddF(acc, 0.5)
+            acc = CS::BasicLoopTarget.AddF(acc, 0.25)
         Next
+        ftotal = acc
         Return Int(acc)
     End Function
     Function BenchOpt%(n%)
@@ -133,6 +140,15 @@ const string basicHotLoop = """
         For i = 1 To n
             acc = CS::BasicLoopTarget.AddOpt(acc)
         Next
+        total = acc
+        Return acc
+    End Function
+    Function BenchIntInlined%(n%)
+        Local acc% = 0
+        For i = 1 To n
+            acc = CS::BasicLoopTarget.MixInlined(acc, i)
+        Next
+        total = acc
         Return acc
     End Function
     """;
@@ -161,6 +177,7 @@ var runArray3D = Bind(benchType, "RunArray3D");
 var basicLoopInt = BindInt(bbLoop, "benchint");
 var basicLoopFloat = BindInt(bbLoop, "benchfloat");
 var basicLoopOpt = BindInt(bbLoop, "benchopt");
+var basicLoopIntInlined = BindInt(bbLoop, "benchintinlined");
 
 // Ensure cube is dimensioned before RunArray3D executes.
 var initMain = asm.GetType("BlitzProgram", throwOnError: true)!.GetMethod("Main", BindingFlags.Public | BindingFlags.Static)!;
@@ -173,9 +190,10 @@ Measure("cs-static-optional-noinline", () => runCsStaticOptional(iterations));
 Measure("cs-instance-step", () => runCsInstance(iterations));
 Measure("bb-call-basic-int", () => runBbCallInt(iterations));
 Measure("bb-arrays-3d-read-write", () => runArray3D(iterations));
-Measure("basic-loop-cs-static-int", () => basicLoopInt(iterations));
-Measure("basic-loop-cs-static-float", () => basicLoopFloat(iterations));
-Measure("basic-loop-cs-static-optional", () => basicLoopOpt(iterations));
+Measure("basic-loop-cs-static-int-noinline", () => basicLoopInt(iterations));
+Measure("basic-loop-cs-static-float-noinline", () => basicLoopFloat(iterations));
+Measure("basic-loop-cs-static-optional-noinline", () => basicLoopOpt(iterations));
+Measure("basic-loop-cs-static-int-inlined", () => basicLoopIntInlined(iterations));
 
 Console.WriteLine(JsonSerializer.Serialize(new
 {
