@@ -71,7 +71,7 @@ internal static class EmbeddedCSharp
 
             var position = PositionAt(tree, block.Position, colon.Span);
             throw new BasicDiagnosticException(position.File ?? sourcePath, position.Line, position.Column,
-                $"Expected two colons after 'global'. Use 'global::BB.{tokens[i + 4].Text}'.");
+                $"Expected two colons after 'global'. Use 'global::BB.{tokens[i + 4].Text}'.", "BCS1020");
         }
     }
 
@@ -105,7 +105,7 @@ internal static class EmbeddedCSharp
                 case AliasQualifiedNameSyntax { Alias.Identifier.Text: "BB", Name: IdentifierNameSyntax function }:
                     qualifier = function.Identifier.ValueText;
                     if (!string.Equals(currentFunction, qualifier, StringComparison.OrdinalIgnoreCase))
-                        throw Error(function.Span, $"BB::{qualifier} can only access locals inside BASIC function '{qualifier}'.");
+                        throw Error(function.Span, $"BB::{qualifier} can only access locals inside BASIC function '{qualifier}'.", "BCS1021");
                     break;
                 default:
                     continue;
@@ -120,7 +120,7 @@ internal static class EmbeddedCSharp
             if (resolveStorage(identifier, isUnqualifiedCall) is not { } storage)
             {
                 if (qualifier is not null)
-                    throw Error(name.Span, $"No local variable or parameter '{identifier}' is in scope in BASIC function '{qualifier}'.");
+                    throw Error(name.Span, $"No local variable or parameter '{identifier}' is in scope in BASIC function '{qualifier}'.", "BCS1022");
                 continue;
             }
 
@@ -154,10 +154,10 @@ internal static class EmbeddedCSharp
 
         return changes.Count == 0 ? code : tree.GetText().WithChanges(changes).ToString();
 
-        BasicDiagnosticException Error(TextSpan span, string message)
+        BasicDiagnosticException Error(TextSpan span, string message, string code)
         {
             var position = PositionAt(tree, block.Position, span);
-            return new(position.File ?? sourcePath, position.Line, position.Column, message);
+            return new(position.File ?? sourcePath, position.Line, position.Column, message, code);
         }
     }
 
