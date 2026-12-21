@@ -15,6 +15,8 @@ internal static unsafe partial class FmodCore
     internal const int OK = 0;
     internal const int ErrChannelStolen = 3;
     internal const int ErrFileBad = 13;
+    internal const int ErrFileCouldNotSeek = 14;
+    internal const int ErrFileEof = 16;
     internal const int ErrFileEndOfData = 17;
     internal const int ErrFileNotFound = 18;
     internal const int ErrFormat = 19;
