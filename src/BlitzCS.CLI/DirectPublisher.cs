@@ -1,11 +1,9 @@
-using System.Runtime.InteropServices;
-using System.Text.Json;
-#if BLITZCS_HAS_HOSTMODEL
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using Microsoft.NET.HostModel.AppHost;
 using Microsoft.NET.HostModel.Bundle;
-#endif
 
 namespace BlitzCS.CLI;
 
@@ -23,16 +21,10 @@ internal static class DirectPublisher
     {
         var choice = Environment.GetEnvironmentVariable(PublisherVariable);
         if (string.Equals(choice, "sdk", StringComparison.OrdinalIgnoreCase) || !target.IsWindows()) return null;
-#if !BLITZCS_HAS_HOSTMODEL
-        if (string.Equals(choice, "direct", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"{PublisherVariable}=direct is not supported in this build because Microsoft.NET.HostModel was not available for {RuntimeInformation.ProcessArchitecture}.");
-        return null;
-#else
         var toolchain = RuntimeToolchain.Locate(target.RuntimeIdentifier());
         if (toolchain is null && string.Equals(choice, "direct", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"{PublisherVariable}=direct, but no .NET runtime pack and host pack for {target.RuntimeIdentifier()} were found.");
         return toolchain;
-#endif
     }
 
     /// <param name="stage">The compiler's output: the game assembly, its managed references, native libraries and content.</param>
@@ -42,9 +34,6 @@ internal static class DirectPublisher
         string? runtimeDirectory, bool singleFile, bool graphical, bool bundleAllContent, CompilationTarget target,
         string workspace, TextWriter error)
     {
-#if !BLITZCS_HAS_HOSTMODEL
-        throw new NotSupportedException($"DirectPublisher is not available in this {RuntimeInformation.ProcessArchitecture} CLI build.");
-#else
         var files = singleFile ? Path.Combine(workspace, "bundle") : Path.Combine(package, runtimeDirectory!);
         Directory.CreateDirectory(files);
         Directory.CreateDirectory(package);
@@ -109,10 +98,8 @@ internal static class DirectPublisher
         var architecture = target.Is64Bit() ? Architecture.X64 : Architecture.X86;
         new Bundler(name + ".exe", package, options, OSPlatform.Windows, architecture, new Version(10, 0))
             .GenerateBundle(bundled);
-#endif
     }
 
-#if BLITZCS_HAS_HOSTMODEL
     private static bool ApplicationWins(string file, RuntimePackFile frameworkFile)
     {
         var application = System.Reflection.AssemblyName.GetAssemblyName(file).Version ?? new Version();
@@ -134,7 +121,6 @@ internal static class DirectPublisher
         }
         catch (BadImageFormatException) { return false; }
     }
-#endif
 
     internal static bool IsManagedAssembly(string file)
     {
@@ -143,7 +129,6 @@ internal static class DirectPublisher
         catch (BadImageFormatException) { return false; }
     }
 
-#if BLITZCS_HAS_HOSTMODEL
     /// <summary>IL-only assemblies that are not ReadyToRun already and are not reference assemblies.</summary>
     private static bool NeedsReadyToRun(string assembly)
     {
@@ -268,7 +253,6 @@ internal static class DirectPublisher
         var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(file);
         return $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}.{info.FilePrivatePart}";
     }
-#endif
 
     /// <summary>The runtime options <see cref="ApplicationPublisher.CreatePropertyGroup"/> asks the SDK for.</summary>
     internal static void WriteRuntimeConfig(string path, string version)
