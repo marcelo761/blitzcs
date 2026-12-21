@@ -77,12 +77,14 @@ public sealed class BasicDiagnosticException : Exception
     public string SourcePath { get; }
     public int Line { get; }
     public int Column { get; }
+    public string? Code { get; }
 
-    public BasicDiagnosticException(string sourcePath, int line, int column, string message)
-        : base($"{sourcePath}({line},{column}): {message}")
+    public BasicDiagnosticException(string sourcePath, int line, int column, string message, string? code = null)
+        : base(code is null ? $"{sourcePath}({line},{column}): {message}" : $"{sourcePath}({line},{column}): {code}: {message}")
     {
         SourcePath = sourcePath;
         Line = line;
         Column = column;
+        Code = code;
     }
 }

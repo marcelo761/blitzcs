@@ -100,7 +100,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
     private readonly List<IrDataValue> data = [];
     private bool usesData;
     private bool bindingConstant;
-    private BasicDiagnosticException Error(SourcePosition at, string message) => new(at.File ?? sourcePath, at.Line, at.Column, message);
+    private BasicDiagnosticException Error(SourcePosition at, string message, string? code = null) => new(at.File ?? sourcePath, at.Line, at.Column, message, code);
 
     private void CheckTag(string name, ValueType type, SourcePosition at)
     {
@@ -446,7 +446,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                         if (locals.ContainsKey(key) || !globals.TryAdd(key, type))
                             throw Error(declaration.Position, $"Duplicate variable '{key}'.");
                         if (functions.ContainsKey(key))
-                            throw Error(declaration.Position, $"Global '{key}' conflicts with a function in the C# bridge.");
+                            throw Error(declaration.Position, $"Global '{key}' conflicts with a function in the C# bridge.", "BCS1030");
                         target = $"global::BB.@{key}";
                     }
                     else
@@ -700,7 +700,7 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
     {
         var value = BindExpression(expression);
         if (!allowVoid && value.Type == ValueType.Void)
-            throw Error(expression.Position, "Void external commands cannot be used as scalar values.");
+            throw Error(expression.Position, "Void external commands cannot be used as scalar values.", "BCS1032");
         return value;
     }
 
@@ -743,16 +743,16 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                 return Slot(variable.Name, variable.Position);
             case ArrayAccess access: return BindArray(access);
             case CSharpCast cast:
-                if (bindingConstant) throw Error(cast.Position, "Const initializer cannot use C# casts.");
+                if (bindingConstant) throw Error(cast.Position, "Const initializer cannot use C# casts.", "BCS1031");
                 return bridge.BindCast(cast, Bind(cast.Value));
             case CSharpMemberAccess member:
-                if (bindingConstant) throw Error(member.Position, "Const initializer cannot access C# members.");
+                if (bindingConstant) throw Error(member.Position, "Const initializer cannot access C# members.", "BCS1031");
                 return bridge.BindMemberRead(member, member.Receiver is { } receiver ? Bind(receiver) : null);
             case Call call:
                 var arguments = call.Arguments.Select(argument => Bind(argument)).ToArray();
                 if (call.IsCSharp)
                 {
-                    if (bindingConstant) throw Error(call.Position, "Const initializer cannot call C# methods.");
+                    if (bindingConstant) throw Error(call.Position, "Const initializer cannot call C# methods.", "BCS1031");
                     return call.IsConstructor || call.Receiver is not null
                         ? bridge.BindInstanceCall(call, arguments, call.Receiver is { } owner ? Bind(owner) : null)
                         : bridge.Bind(call, arguments);

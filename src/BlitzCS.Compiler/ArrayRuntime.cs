@@ -69,10 +69,16 @@ internal sealed class __BlitzArray<T>
     /// <summary>The number of dimensions of the last Dim, or 0 before the first.</summary>
     internal int Rank => lengths?.Length ?? 0;
     /// <summary>The element count of one axis (upper bound + 1), or 0 before the first Dim.</summary>
-    internal int Length(int axis) => lengths is null ? 0 : lengths[axis];
+    internal int Length(int axis)
+    {
+        if (lengths is null) return 0;
+        if ((uint)axis >= (uint)lengths.Length)
+            throw Error("C#", $"axis {axis} is outside 0..{lengths.Length - 1}.");
+        return lengths[axis];
+    }
     internal ref T this[int index] => ref Element(index, "C#");
     internal ref T this[int index0, int index1] => ref Element(index0, index1, "C#");
-    internal ref T this[params int[] indices]
+    internal ref T this[params System.ReadOnlySpan<int> indices]
     {
         get
         {
