@@ -13,7 +13,7 @@ Covers:
   - Blitz3DCS.Windowing.Tests
   - Blitz3DCS.Graphics.D3D11.Tests
   - Blitz3DCS.Engine.Windows.Tests (Direct3D 11)
-  - Optional: Blitz3DCS.Engine.Windows.Tests (Vulkan, when -IncludeVulkan is supplied)
+  - Blitz3DCS.Engine.Windows.Tests (Vulkan, enabled by default when GPU smokes are enabled; disable with -SkipVulkan)
   - VS Code extension tests (node --test tools/VSCodeExtension/test/commandArgs.test.js)
 
 Deprecated BCSBRE projects (BlitzCS.BinaryCompiler*, BlitzCS.Linking.E2E.Tests) are excluded.
@@ -22,8 +22,11 @@ Deprecated BCSBRE projects (BlitzCS.BinaryCompiler*, BlitzCS.Linking.E2E.Tests) 
 param(
     [string]$Configuration = "Release",
     [string]$ReportDir = "artifacts/validation/windows",
+    [string]$VulkanNative = "",
     [switch]$DisableGpu,
     [switch]$IncludeVulkan,
+    [switch]$SkipVulkan,
+    [switch]$SkipNativeSetup,
     [switch]$IncludePublishTests,
     [int]$MaxCpuCount = 2
 )
@@ -42,17 +45,71 @@ else {
 $trxDir = Join-Path $reportFull "trx"
 New-Item -ItemType Directory -Path $trxDir -Force | Out-Null
 
-# Check native prerequisites for windowing/audio/GPU suites.
+# Ensure native prerequisites for windowing/audio/GPU suites exist before running tests.
 $sdl3 = Join-Path $repoRoot "artifacts\native\sdl3\win-x64\SDL3.dll"
+$sdl3x86 = Join-Path $repoRoot "artifacts\native\sdl3\win-x86\SDL3.dll"
 $fmod = Join-Path $repoRoot "native\fmod\win-x64\fmodcore.dll"
-$hasSdl3 = Test-Path -LiteralPath $sdl3 -PathType Leaf
-$hasFmod = Test-Path -LiteralPath $fmod -PathType Leaf
-if (-not $DisableGpu) {
-    if (-not $hasSdl3) {
-        Write-Warning "SDL3.dll not found at $sdl3 (run: python tools/install_sdl3.py). Native windowing/GPU smokes may skip or fail."
+
+if (-not (Test-Path -LiteralPath $sdl3 -PathType Leaf) -or -not (Test-Path -LiteralPath $sdl3x86 -PathType Leaf)) {
+    if ($SkipNativeSetup) {
+        if (-not (Test-Path -LiteralPath $sdl3 -PathType Leaf)) {
+            throw "SDL3.dll not found at $sdl3. Run 'python tools/install_sdl3.py' or omit -SkipNativeSetup."
+        }
     }
-    if (-not $hasFmod) {
-        Write-Warning "fmodcore.dll not found at $fmod. Native audio tests may skip or fail."
+    else {
+        Write-Host "SDL3 native libraries missing under artifacts/native/sdl3; installing via 'python tools/install_sdl3.py'..."
+        $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+        if (-not $pythonCmd) {
+            throw "SDL3.dll not found at $sdl3 and 'python' is not available on PATH to run tools/install_sdl3.py."
+        }
+        Push-Location $repoRoot
+        try {
+            & $pythonCmd.Source "tools/install_sdl3.py" | Out-Host
+            if ($LASTEXITCODE -ne 0) {
+                throw "tools/install_sdl3.py failed with exit code $LASTEXITCODE."
+            }
+        }
+        finally {
+            Pop-Location
+        }
+        if (-not (Test-Path -LiteralPath $sdl3 -PathType Leaf)) {
+            throw "SDL3.dll is still missing at $sdl3 after running tools/install_sdl3.py."
+        }
+    }
+}
+
+if (-not (Test-Path -LiteralPath $fmod -PathType Leaf)) {
+    throw "FMOD Core library not found at $fmod. Place fmodcore.dll under native/fmod/win-x64/ (see scripts/stage-fmod.ps1 and src/Blitz3DCS.Audio/README.md)."
+}
+
+$runVulkan = ((-not $DisableGpu) -or $IncludeVulkan) -and (-not $SkipVulkan)
+$vulkanNativeFull = ""
+if ($runVulkan) {
+    $vulkanNativeFull = if ($VulkanNative) {
+        if ([System.IO.Path]::IsPathRooted($VulkanNative)) { [System.IO.Path]::GetFullPath($VulkanNative) }
+        else { [System.IO.Path]::GetFullPath((Join-Path $repoRoot $VulkanNative)) }
+    }
+    else {
+        Join-Path $repoRoot "artifacts\native\vulkan"
+    }
+    $vkDll = Join-Path $vulkanNativeFull "blitzvk.dll"
+    $ttfDll = Join-Path $vulkanNativeFull "SDL3_ttf.dll"
+    $vkSdlDll = Join-Path $vulkanNativeFull "sdl3\win-x64\SDL3.dll"
+    if (-not ((Test-Path -LiteralPath $vkDll -PathType Leaf) -and (Test-Path -LiteralPath $ttfDll -PathType Leaf) -and (Test-Path -LiteralPath $vkSdlDll -PathType Leaf))) {
+        if ($SkipNativeSetup) {
+            throw "Vulkan native files missing under $vulkanNativeFull (expected blitzvk.dll, SDL3_ttf.dll, sdl3\win-x64\SDL3.dll). Run scripts/build-vulkan-windows.ps1 or omit -SkipNativeSetup."
+        }
+        Write-Host "Vulkan native libraries missing under $vulkanNativeFull; building via scripts/build-vulkan-windows.ps1..."
+        $buildVkScript = Join-Path $PSScriptRoot "build-vulkan-windows.ps1"
+        if (-not (Test-Path -LiteralPath $buildVkScript -PathType Leaf)) {
+            throw "Missing $buildVkScript and Vulkan native libraries are not present in $vulkanNativeFull."
+        }
+        & $buildVkScript -OutDir $vulkanNativeFull -NativeDir (Join-Path $repoRoot "artifacts\native") | Out-Host
+    }
+    foreach ($requiredVk in @($vkDll, $ttfDll)) {
+        if (-not (Test-Path -LiteralPath $requiredVk -PathType Leaf)) {
+            throw "Required Vulkan native file missing: $requiredVk"
+        }
     }
 }
 
@@ -84,16 +141,18 @@ $suites = @(
     @{ Name = "Blitz3DCS.Engine.Windows.Tests (D3D11)"; Project = "tests/Blitz3DCS.Engine.Windows.Tests/Blitz3DCS.Engine.Windows.Tests.csproj"; ExtraArgs = @() }
 )
 
-if ($IncludeVulkan) {
-    $vkArtifacts = Join-Path $reportFull "vk-artifacts"
+$vkArtifacts = Join-Path $reportFull "vk-artifacts"
+if ($runVulkan) {
     $suites += @{
         Name = "Blitz3DCS.Engine.Windows.Tests (Vulkan)"
         Project = "tests/Blitz3DCS.Engine.Windows.Tests/Blitz3DCS.Engine.Windows.Tests.csproj"
         ExtraArgs = @("-p:BlitzVulkan=true", "--artifacts-path", $vkArtifacts)
+        IsVulkan = $true
     }
 }
 
 $results = New-Object System.Collections.Generic.List[object]
+$failedSuites = New-Object System.Collections.Generic.List[string]
 $totalPassed = 0
 $totalFailed = 0
 $totalSkipped = 0
@@ -110,7 +169,7 @@ function Parse-TrxCounts([string]$TrxPath) {
     $total = [int]$counters.total
     $executed = [int]$counters.executed
     $passed = [int]$counters.passed
-    $failed = [int]$counters.failed + [int]$counters.error + [int]$counters.timeout + [int]$counters.aborted
+    $failed = [int]$counters.failed + [int]$counters.error + [int]$counters.timeout + [int]$counters.aborted + [int]$counters.notRunnable + [int]$counters.disconnected
     $skipped = [Math]::Max(0, $total - $executed)
     return @{ Total = $total; Passed = $passed; Failed = $failed; Skipped = $skipped }
 }
@@ -131,17 +190,55 @@ try {
 
             Write-Host "=== Running $($suite.Name) ($Configuration) ==="
             $sw = [System.Diagnostics.Stopwatch]::StartNew()
-            $dotnetArgs = @(
-                "test", $suite.Project,
-                "-c", $Configuration,
-                "-m:$MaxCpuCount",
-                "--nologo",
-                "--results-directory", $trxDir,
-                "--logger", "trx;LogFileName=$trxName"
-            ) + $suite.ExtraArgs
+            $isVulkan = ($suite.ContainsKey("IsVulkan") -and $suite.IsVulkan)
+            if ($isVulkan) {
+                $buildArgs = @(
+                    "build", $suite.Project,
+                    "-c", $Configuration,
+                    "-m:$MaxCpuCount",
+                    "--nologo"
+                ) + $suite.ExtraArgs
+                & dotnet @buildArgs | Out-Host
+                $buildExit = $LASTEXITCODE
+                if ($buildExit -ne 0) {
+                    $exitCode = $buildExit
+                }
+                else {
+                    $vkBinDir = Join-Path $vkArtifacts ("bin\Blitz3DCS.Engine.Windows.Tests\" + $Configuration.ToLowerInvariant())
+                    if (-not (Test-Path -LiteralPath $vkBinDir -PathType Container)) {
+                        throw "Expected Vulkan test output directory not found: $vkBinDir"
+                    }
+                    Copy-Item -LiteralPath (Join-Path $vulkanNativeFull "blitzvk.dll") -Destination (Join-Path $vkBinDir "blitzvk.dll") -Force
+                    Copy-Item -LiteralPath (Join-Path $vulkanNativeFull "SDL3_ttf.dll") -Destination (Join-Path $vkBinDir "SDL3_ttf.dll") -Force
+                    if (Test-Path -LiteralPath (Join-Path $vulkanNativeFull "sdl3\win-x64\SDL3.dll") -PathType Leaf) {
+                        Copy-Item -LiteralPath (Join-Path $vulkanNativeFull "sdl3\win-x64\SDL3.dll") -Destination (Join-Path $vkBinDir "SDL3.dll") -Force
+                    }
+                    $dotnetArgs = @(
+                        "test", $suite.Project,
+                        "-c", $Configuration,
+                        "--no-build",
+                        "-m:$MaxCpuCount",
+                        "--nologo",
+                        "--results-directory", $trxDir,
+                        "--logger", "trx;LogFileName=$trxName"
+                    ) + $suite.ExtraArgs
+                    & dotnet @dotnetArgs | Out-Host
+                    $exitCode = $LASTEXITCODE
+                }
+            }
+            else {
+                $dotnetArgs = @(
+                    "test", $suite.Project,
+                    "-c", $Configuration,
+                    "-m:$MaxCpuCount",
+                    "--nologo",
+                    "--results-directory", $trxDir,
+                    "--logger", "trx;LogFileName=$trxName"
+                ) + $suite.ExtraArgs
 
-            & dotnet @dotnetArgs | Out-Host
-            $exitCode = $LASTEXITCODE
+                & dotnet @dotnetArgs | Out-Host
+                $exitCode = $LASTEXITCODE
+            }
             $sw.Stop()
 
             $counts = if (Test-Path -LiteralPath $trxPath -PathType Leaf) {
@@ -153,6 +250,7 @@ try {
 
             if ($exitCode -ne 0 -or $counts.Failed -gt 0) {
                 $anyFailure = $true
+                $failedSuites.Add($suite.Name)
             }
             $totalPassed += $counts.Passed
             $totalFailed += $counts.Failed
@@ -187,6 +285,7 @@ try {
 
             if ($nodeExit -ne 0 -or $nFail -gt 0) {
                 $anyFailure = $true
+                $failedSuites.Add("VSCodeExtension (commandArgs.test.js)")
             }
             $totalPassed += $nPass
             $totalFailed += $nFail
@@ -210,13 +309,13 @@ try {
             configuration = $Configuration
             gpuEnabled = (-not $DisableGpu)
             publishTestsEnabled = [bool]$IncludePublishTests
-            vulkanIncluded = [bool]$IncludeVulkan
+            vulkanIncluded = [bool]$runVulkan
             summary = [ordered]@{
                 passed = $totalPassed
                 failed = $totalFailed
                 skipped = $totalSkipped
                 suites = $results.Count
-                allPassed = (-not $anyFailure)
+                allPassed = (-not $anyFailure -and $totalFailed -eq 0)
             }
             suites = $results
         }
@@ -230,6 +329,7 @@ try {
         $mdLines.Add("- Commit: ``$commit``")
         $mdLines.Add("- Configuration: ``$Configuration``")
         $mdLines.Add("- GPU smokes enabled: ``$(-not $DisableGpu)``")
+        $mdLines.Add("- Vulkan included: ``$([bool]$runVulkan)``")
         $mdLines.Add("- Publish tests enabled: ``$([bool]$IncludePublishTests)``")
         $mdLines.Add("- Generated at (UTC): ``$($report.generatedAt)``")
         $mdLines.Add("")
@@ -256,6 +356,9 @@ finally {
     if ($null -eq $prevPublish) { Remove-Item Env:BLITZCS_TEST_PUBLISH -ErrorAction SilentlyContinue } else { $env:BLITZCS_TEST_PUBLISH = $prevPublish }
 }
 
-if ($anyFailure) {
-    exit 1
+if ($anyFailure -or $totalFailed -gt 0) {
+    # Use throw (not exit 1) so PowerShell exits nonzero across -File, -Command, and scriptblock invocations.
+    [Environment]::ExitCode = 1
+    $failedList = if ($failedSuites.Count -gt 0) { $failedSuites -join ", " } else { "unknown suite" }
+    throw "Windows validation failed: $totalFailed test(s) failed across $($failedSuites.Count) suite(s): $failedList."
 }

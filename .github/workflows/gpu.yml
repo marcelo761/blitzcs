@@ -2,8 +2,8 @@ name: Windows GPU validation
 on:
   workflow_dispatch:
     inputs:
-      include_vulkan:
-        description: 'Also run Blitz3DCS.Engine.Windows.Tests built for Vulkan (requires blitzvk.dll)'
+      skip_vulkan:
+        description: 'Skip Blitz3DCS.Engine.Windows.Tests (Vulkan)'
         required: false
         default: false
         type: boolean
@@ -45,8 +45,8 @@ jobs:
             Configuration = 'Release'
             ReportDir = 'artifacts/validation/windows'
           }
-          if ('${{ inputs.include_vulkan }}' -eq 'true') {
-            $valParams['IncludeVulkan'] = $true
+          if ('${{ inputs.skip_vulkan }}' -eq 'true') {
+            $valParams['SkipVulkan'] = $true
           }
           & scripts/validate-windows.ps1 @valParams
 
