@@ -54,7 +54,7 @@ public static partial class LegacyZip
         if (appendMode is < 0 or > 2) return 0;
         try
         {
-            var path = ResolveOutputPath(fileName);
+            var path = LegacyFiles.ResolveOutput(fileName);
             if (path is null) return 0;
             var prefix = Array.Empty<byte>();
             var entries = new List<WriterEntry>();
@@ -204,7 +204,7 @@ public static partial class LegacyZip
         var result = new List<WriterEntry>();
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
-        var methods = GetCompressionMethodForArchive(path, archive.Entries.Count);
+        var methods = ReadCompressionMethods(file, archive.Entries.Count);
         for (var i = 0; i < archive.Entries.Count; i++)
         {
             var source = archive.Entries[i];
@@ -222,7 +222,7 @@ public static partial class LegacyZip
     {
         using var output = new FileStream(writer.Path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
         output.Write(writer.Prefix);
-        var central = new MemoryStream();
+        using var central = new MemoryStream();
         foreach (var entry in writer.Entries)
         {
             var name = Encoding.UTF8.GetBytes(entry.Name);
@@ -301,40 +301,6 @@ public static partial class LegacyZip
         var year = Math.Clamp(date.Year, 1980, 2107);
         return ((ushort)((date.Hour << 11) | (date.Minute << 5) | (date.Second / 2)),
             (ushort)(((year - 1980) << 9) | (date.Month << 5) | date.Day));
-    }
-
-    private static int[] GetCompressionMethodForArchive(string path, int expectedCount)
-    {
-        var bytes = File.ReadAllBytes(path);
-        var start = Math.Max(0, bytes.Length - 22 - ushort.MaxValue);
-        var eocd = -1;
-        for (var i = bytes.Length - 22; i >= start; i--)
-            if (i >= 0 && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(i, 4)) == 0x06054b50) { eocd = i; break; }
-        if (eocd < 0) throw new InvalidDataException("ZIP end record is missing.");
-        var count = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(eocd + 10, 2));
-        var cursor = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(eocd + 16, 4)));
-        if (count != expectedCount) throw new InvalidDataException("ZIP entry count disagrees with its central directory.");
-        var methods = new int[count];
-        for (var i = 0; i < count; i++)
-        {
-            if (cursor + 46 > bytes.Length || BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(cursor, 4)) != 0x02014b50)
-                throw new InvalidDataException("ZIP central directory is malformed.");
-            methods[i] = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor + 10, 2));
-            cursor = checked(cursor + 46 + BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor + 28, 2))
-                + BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor + 30, 2))
-                + BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor + 32, 2)));
-        }
-        return methods;
-    }
-
-    private static string? ResolveOutputPath(string path)
-    {
-        if (string.IsNullOrEmpty(path)) return null;
-        var existing = LegacyFiles.Resolve(path, false);
-        if (existing is not null) return existing;
-        var full = Path.GetFullPath(path.Replace('\\', Path.DirectorySeparatorChar));
-        var parent = LegacyFiles.Resolve(Path.GetDirectoryName(full)!, false);
-        return parent is null ? null : Path.Combine(parent, Path.GetFileName(full));
     }
 
     private static int NextZipHandle()

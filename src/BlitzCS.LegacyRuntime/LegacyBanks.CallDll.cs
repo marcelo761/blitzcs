@@ -8,7 +8,8 @@ public static partial class LegacyBanks
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int DllBankFunction(nint input, int inputSize, nint output, int outputSize);
 
-    private static readonly Dictionary<string, nint> CallDllLibraries = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, nint> CallDllLibraries =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private static readonly Dictionary<(nint Library, string Function), DllBankFunction> CallDllFunctions = [];
     private static readonly object CallDllGate = new();
 
@@ -41,5 +42,5 @@ public static partial class LegacyBanks
     }
 
     private static int WithBank(int bank, Func<nint, int, int> operation) =>
-        bank == 0 ? operation(0, 0) : Store.WithPointer(bank, 0, Store.BankSize(bank), operation);
+        bank == 0 ? operation(0, 0) : Store.WithFullPointer(bank, operation);
 }

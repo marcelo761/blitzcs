@@ -118,7 +118,7 @@ internal sealed class NetSession : IDisposable
     private readonly ConcurrentDictionary<int, TaskCompletionSource<int>> _pendingCreates = new();
     private int _nextPlayerId = 0x100;
     private int _nextRequest;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public int MessageType { get; private set; }
     public string MessageData { get; private set; } = string.Empty;
@@ -217,13 +217,18 @@ internal sealed class NetSession : IDisposable
         }
         catch (SocketException) { return found; }
         var deadline = DateTime.UtcNow + wait;
-        while (DateTime.UtcNow < deadline)
+        while (true)
         {
-            var receive = udp.ReceiveAsync();
-            if (!receive.Wait(deadline - DateTime.UtcNow)) break;
-            var text = Encoding.UTF8.GetString(receive.Result.Buffer);
+            var remaining = deadline - DateTime.UtcNow;
+            if (remaining <= TimeSpan.Zero) break;
+            if (!udp.Client.Poll(remaining, SelectMode.SelectRead)) break;
+            IPEndPoint? remote = null;
+            byte[] buffer;
+            try { buffer = udp.Receive(ref remote); }
+            catch (SocketException) { break; }
+            var text = Encoding.UTF8.GetString(buffer);
             if (!text.StartsWith(DiscoveryReply, StringComparison.Ordinal)) continue;
-            var entry = (text[DiscoveryReply.Length..], receive.Result.RemoteEndPoint.Address);
+            var entry = (text[DiscoveryReply.Length..], remote.Address);
             if (!found.Contains(entry)) found.Add(entry);
         }
         return found;
@@ -260,6 +265,8 @@ internal sealed class NetSession : IDisposable
             return id;
         }
         catch (IOException) { return 0; }
+        catch (OperationCanceledException) { return 0; }
+        catch (AggregateException ex) when (ex.InnerExceptions.All(e => e is OperationCanceledException or IOException)) { return 0; }
         finally { _pendingCreates.TryRemove(request, out _); }
     }
 

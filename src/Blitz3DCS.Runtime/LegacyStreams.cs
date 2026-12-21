@@ -278,7 +278,11 @@ public static partial class LegacyStreams
             // FindFirstFile enumeration includes dot entries; retain them on all hosts.
             var names = new[] { ".", ".." }.Concat(Directory.EnumerateFileSystemEntries(resolved).Select(Path.GetFileName)).Select(name => name!);
             var enumerator = names.GetEnumerator();
-            lock (Gate) { var handle = NextHandle(); Directories.Add(handle, enumerator); return handle; }
+            lock (Gate)
+            {
+                try { var handle = NextHandle(); Directories.Add(handle, enumerator); return handle; }
+                catch { enumerator.Dispose(); throw; }
+            }
         }
         catch (Exception error) when (IsPathFailure(error)) { return 0; }
     }
