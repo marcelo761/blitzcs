@@ -16,7 +16,7 @@ public static partial class LegacyGraphics
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frames);
         CheckThreadIfStarted();
 
-        var texture = CreateTexture(width, height, flags: 2, frames);
+        var texture = CreateTexture(width, height, flags: 3, frames);
         try
         {
             var (handleX, handleY) = DefaultHandle(width, height);
@@ -94,7 +94,7 @@ public static partial class LegacyGraphics
         var source = GetImage(image);
         UpdateMovieImage(image);
         var sourceRep = GetTexture(source.Texture);
-        var texture = CreateTexture(source.Width, source.Height, flags: 2, source.Frames);
+        var texture = CreateTexture(source.Width, source.Height, flags: 3, source.Frames);
         try
         {
             var destinationRep = GetTexture(texture);
@@ -196,6 +196,7 @@ public static partial class LegacyGraphics
         state.MaskR = (byte)red;
         state.MaskG = (byte)green;
         state.MaskB = (byte)blue;
+        state.RecordMaskedVersions(GetTexture(state.Texture));
     }
 
     public static void HandleImage(int image, int x, int y)
@@ -263,7 +264,7 @@ public static partial class LegacyGraphics
         if (imageFilter.HasValue)
         {
             var (sin, cos) = float.SinCosPi(angle / 180f);
-            TFormImage(image, cos, -sin, sin, cos);
+            TFormImage(image, cos, sin, -sin, cos);
             return;
         }
         var state = GetImage(image);
@@ -430,13 +431,14 @@ public static partial class LegacyGraphics
     private static int CreateImageFromFrames(int width, int height, byte[][] frames)
     {
         CheckThreadIfStarted();
-        var texture = CreateTexture(width, height, flags: 2, frames.Length);
+        var texture = CreateTexture(width, height, flags: 3, frames.Length);
         try
         {
             for (var frame = 0; frame < frames.Length; frame++)
                 RequireRenderer().UpdateTexturePixels(GetTexture(texture).Frames[frame].Resource, 0, 0, width, height, frames[frame]);
             var (handleX, handleY) = DefaultHandle(width, height);
             var image = new ImageState(texture, width, height, frames.Length, handleX, handleY);
+            image.RecordMaskedVersions(GetTexture(texture));
             return RegisterImage(image);
         }
         catch
@@ -634,6 +636,7 @@ public static partial class LegacyGraphics
             state.Width, state.Height, state.HandleX, state.HandleY, target.Width, target.Height);
         if (clipped.Width == 0 || clipped.Height == 0) return;
         using var binding = AcquireTextureBinding(state.Texture, frame);
+        if (useAlpha) EnsureImageFrameMasked(state, frame, binding.Resource);
         RequireRenderer().DrawTextureRegion(binding.Resource,
             clipped.SourceX, clipped.SourceY, clipped.Width, clipped.Height,
             clipped.DestinationX, clipped.DestinationY, clipped.Width, clipped.Height,
@@ -662,6 +665,7 @@ public static partial class LegacyGraphics
         var destination = target.IsBackBuffer ? null : target.Frame!.Resource;
         var renderer = RequireRenderer();
         using var binding = AcquireTextureBinding(state.Texture, frame);
+        if (useAlpha) EnsureImageFrameMasked(state, frame, binding.Resource);
 
         // When tiling an image onto its own frame buffer, submit all tiles in one call so D3D11Renderer
         // snapshots the unmodified source once into its scratch texture before drawing any tile.
@@ -732,6 +736,7 @@ public static partial class LegacyGraphics
         using var canvas = BeginCanvas(target, ref x, ref y);
         var destination = target.IsBackBuffer ? null : target.Frame!.Resource;
         using var binding = AcquireTextureBinding(state.Texture, frame);
+        if (useAlpha) EnsureImageFrameMasked(state, frame, binding.Resource);
         RequireRenderer().DrawTextureRegion(binding.Resource, 0, 0, state.Width, state.Height,
             x - (useHandle ? state.HandleX : 0), y - (useHandle ? state.HandleY : 0), state.Width, state.Height,
             tint: null, alphaBlend: useAlpha, destination: destination);
@@ -776,7 +781,7 @@ public static partial class LegacyGraphics
         CheckThreadIfStarted();
         EnsureTextureUnlocked(GetTexture(state.Texture));
         if (frames.Length != state.Frames) throw new ArgumentException("Image frame count cannot change during a pixel transform.", nameof(frames));
-        var replacement = CreateTexture(width, height, flags: 2, frames.Length);
+        var replacement = CreateTexture(width, height, flags: 3, frames.Length);
         try
         {
             var rep = GetTexture(replacement);
@@ -798,6 +803,7 @@ public static partial class LegacyGraphics
         state.Height = height;
         state.HandleX = handleX;
         state.HandleY = handleY;
+        state.RecordMaskedVersions(GetTexture(replacement));
         if (Textures.ContainsKey(old)) FreeTexture(old);
     }
 
@@ -844,6 +850,16 @@ public static partial class LegacyGraphics
     internal readonly record struct DecodedImage(int Width, int Height, byte[] Rgba8, bool HasAlpha = true);
     internal readonly record struct ImagePixels(int Width, int Height, byte[] Rgba8);
 
+    private static void EnsureImageFrameMasked(ImageState state, int frame, D3D11Texture resource)
+    {
+        if (state.MaskedVersions[frame] == resource.ContentVersion) return;
+        var renderer = RequireRenderer();
+        var pixels = renderer.ReadTexturePixels(resource);
+        MaskPixels(pixels, state.MaskR, state.MaskG, state.MaskB);
+        renderer.UpdateTexturePixels(resource, 0, 0, state.Width, state.Height, pixels);
+        state.MaskedVersions[frame] = resource.ContentVersion;
+    }
+
     private sealed class ImageState(int texture, int width, int height, int frames, int handleX, int handleY,
         byte maskR = 0, byte maskG = 0, byte maskB = 0)
     {
@@ -856,5 +872,11 @@ public static partial class LegacyGraphics
         public byte MaskR { get; set; } = maskR;
         public byte MaskG { get; set; } = maskG;
         public byte MaskB { get; set; } = maskB;
+        public int[] MaskedVersions { get; } = Enumerable.Repeat(-1, frames).ToArray();
+        public void RecordMaskedVersions(TextureRep rep)
+        {
+            for (var i = 0; i < Frames && i < rep.Frames.Count; i++)
+                MaskedVersions[i] = rep.Frames[i].Resource.ContentVersion;
+        }
     }
 }

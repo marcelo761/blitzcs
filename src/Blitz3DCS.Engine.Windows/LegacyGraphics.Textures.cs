@@ -927,6 +927,7 @@ public static partial class LegacyGraphics
         internal int Frame => _frame.Index;
         internal int Blend => _rep.Blend;
         internal bool UseAlpha => (_rep.Flags & 2) != 0;
+        internal bool AlphaOnly => (_rep.Flags & 3) == 2;
         internal bool Masked => (_rep.Flags & 4) != 0;
         internal bool ClampU => (_rep.Flags & 16) != 0;
         internal bool ClampV => (_rep.Flags & 32) != 0;

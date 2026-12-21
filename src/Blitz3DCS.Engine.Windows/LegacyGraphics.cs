@@ -445,6 +445,18 @@ public static partial class LegacyGraphics
         if (!Matrix4x4.Invert(cameraWorld, out var view))
             throw new InvalidOperationException("The camera transform is not invertible.");
         var projection = CreateCameraProjection(camera, viewport.Width, viewport.Height);
+        // Direct3D 7 (Blitz3D V1.118) places pixel centers at integer (x, y); Direct3D 11 places them at
+        // (x + 0.5, y + 0.5). Adding (+1/W, -1/H) * clip.w aligns 3D rasterization and texel boundaries.
+        if (camera.ProjectionMode == 2)
+        {
+            projection.M41 += 1f / viewport.Width;
+            projection.M42 -= 1f / viewport.Height;
+        }
+        else
+        {
+            projection.M31 += 1f / viewport.Width;
+            projection.M32 -= 1f / viewport.Height;
+        }
         var skinStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         var mirrors = VisibleMirrors(scene);
         // A reflected pass sees what the camera's frustum does not, so mirrors skin every visible model.
@@ -544,13 +556,13 @@ public static partial class LegacyGraphics
         var vertexOffset = 0;
         var indexOffset = 0;
 
-        void AddFace(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, Vector4 color)
+        void AddFace(Vector3 topLeft, Vector3 topRight, Vector3 bottomRight, Vector3 bottomLeft, Vector3 normal, Vector4 color)
         {
             var start = (uint)vertexOffset;
-            vertices[vertexOffset++] = new D3D11Vertex(a, color, normal, new Vector2(0, 0));
-            vertices[vertexOffset++] = new D3D11Vertex(b, color, normal, new Vector2(0, 1));
-            vertices[vertexOffset++] = new D3D11Vertex(c, color, normal, new Vector2(1, 1));
-            vertices[vertexOffset++] = new D3D11Vertex(d, color, normal, new Vector2(1, 0));
+            vertices[vertexOffset++] = new D3D11Vertex(topLeft, color, normal, new Vector2(0, 0));
+            vertices[vertexOffset++] = new D3D11Vertex(topRight, color, normal, new Vector2(1, 0));
+            vertices[vertexOffset++] = new D3D11Vertex(bottomRight, color, normal, new Vector2(1, 1));
+            vertices[vertexOffset++] = new D3D11Vertex(bottomLeft, color, normal, new Vector2(0, 1));
             indices[indexOffset++] = start;
             indices[indexOffset++] = start + 1;
             indices[indexOffset++] = start + 2;
@@ -559,12 +571,13 @@ public static partial class LegacyGraphics
             indices[indexOffset++] = start + 3;
         }
 
-        AddFace(new(-1, -1, -1), new(-1, 1, -1), new(1, 1, -1), new(1, -1, -1), new(0, 0, -1), new(1, 0, 0, 1));
-        AddFace(new(1, -1, 1), new(1, 1, 1), new(-1, 1, 1), new(-1, -1, 1), new(0, 0, 1), new(0, 1, 0, 1));
-        AddFace(new(-1, -1, 1), new(-1, 1, 1), new(-1, 1, -1), new(-1, -1, -1), new(-1, 0, 0), new(0, 0, 1, 1));
-        AddFace(new(1, -1, -1), new(1, 1, -1), new(1, 1, 1), new(1, -1, 1), new(1, 0, 0), new(1, 1, 0, 1));
-        AddFace(new(-1, -1, 1), new(-1, -1, -1), new(1, -1, -1), new(1, -1, 1), new(0, -1, 0), new(1, 0, 1, 1));
-        AddFace(new(-1, 1, -1), new(-1, 1, 1), new(1, 1, 1), new(1, 1, -1), new(0, 1, 0), new(0, 1, 1, 1));
+        // Exact vertex ordering, normals, and UVs matching Blitz3D V1.118 CreateCube().
+        AddFace(new(-1, 1, -1), new(1, 1, -1), new(1, -1, -1), new(-1, -1, -1), new(0, 0, -1), new(1, 0, 0, 1));
+        AddFace(new(1, 1, -1), new(1, 1, 1), new(1, -1, 1), new(1, -1, -1), new(1, 0, 0), new(1, 1, 0, 1));
+        AddFace(new(1, 1, 1), new(-1, 1, 1), new(-1, -1, 1), new(1, -1, 1), new(0, 0, 1), new(0, 1, 0, 1));
+        AddFace(new(-1, 1, 1), new(-1, 1, -1), new(-1, -1, -1), new(-1, -1, 1), new(-1, 0, 0), new(0, 0, 1, 1));
+        AddFace(new(-1, 1, 1), new(1, 1, 1), new(1, 1, -1), new(-1, 1, -1), new(0, 1, 0), new(0, 1, 1, 1));
+        AddFace(new(-1, -1, -1), new(1, -1, -1), new(1, -1, 1), new(-1, -1, 1), new(0, -1, 0), new(1, 0, 1, 1));
         return (vertices, indices);
     }
 

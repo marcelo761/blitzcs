@@ -195,6 +195,7 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
         float4 PSColor(PixelInput input) : SV_TARGET { float4 result = ResolveColor(input); result.rgb = saturate(result.rgb + ResolveSpecular(input)); return ApplyFog(result, input.ViewDepth); }
         float4 BlendTexture(float4 current, float4 texel, int mode, float useAlpha)
         {
+            if (useAlpha > 1.5) texel.rgb = float3(1, 1, 1);
             if (mode == 1) current.rgb = lerp(current.rgb, texel.rgb, texel.a);
             else if (mode == 2) current.rgb *= texel.rgb;
             else if (mode == 3) current.rgb = saturate(current.rgb + texel.rgb);
@@ -1840,7 +1841,8 @@ public sealed unsafe partial class D3D11Renderer : IDisposable
             if (layer.Texture is not null && layer.Blend != 0)
             {
                 blends[i] = layer.Blend;
-                if (layer.UseAlpha) alphas[i] = 1;
+                if (layer.AlphaOnly) alphas[i] = 2;
+                else if (layer.UseAlpha) alphas[i] = 1;
             }
         }
     }
