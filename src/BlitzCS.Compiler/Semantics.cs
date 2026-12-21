@@ -794,10 +794,11 @@ internal sealed partial class SemanticAnalysis(string sourcePath, ExternalFuncti
                 if (left.Type.IsObject || right.Type.IsObject)
                 {
                     if (binary.Operator is not TokenKind.Equal and not TokenKind.NotEqual || !left.Type.IsObject || !right.Type.IsObject || left.Type != right.Type && left.Type != ValueType.Null && right.Type != ValueType.Null
-                        && !(left.Type.IsManaged && right.Type.IsManaged && (bridge.HasReferenceConversion(left.Type, right.Type) || bridge.HasReferenceConversion(right.Type, left.Type))))
+                        && !((left.Type.IsManaged || right.Type.IsManaged) && (bridge.HasReferenceConversion(left.Type, right.Type) || bridge.HasReferenceConversion(right.Type, left.Type))))
                         throw Error(binary.Position, "Object references support equality only with the same Type or Null.");
                     if (left.Type == ValueType.Null && right.Type == ValueType.Null) return new IrInteger(binary.Operator == TokenKind.Equal ? 1 : 0);
-                    var common = left.Type == ValueType.Null || left.Type.IsManaged && right.Type.IsManaged && bridge.HasReferenceConversion(left.Type, right.Type)
+                    var common = left.Type == ValueType.Null
+                        || (left.Type.IsManaged || right.Type.IsManaged) && bridge.HasReferenceConversion(left.Type, right.Type)
                         ? right.Type : left.Type;
                     return new IrBinary(Convert(left, common), binary.Operator, Convert(right, common));
                 }

@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace BlitzCS.Compiler;
 
 internal readonly record struct SourcePosition(int Line, int Column, string? File = null);
-internal enum TokenKind { Eof, Separator, Identifier, Integer, Hex, Binary, Float, String, Abs, Sgn, Plus, Minus, Star, Slash, Mod, Power, And, Or, Xor, Not, Shl, Shr, Sar, Less, Greater, LessEqual, GreaterEqual, NotEqual, Open, Close, Equal, Percent, Hash, Dollar, Comma, Dot, OpenSquare, CloseSquare, Backslash, Bridge, CSharp }
+internal enum TokenKind { Eof, Separator, Identifier, Integer, Hex, Binary, Float, String, Abs, Sgn, Plus, Minus, Star, Slash, Mod, Power, And, Or, Xor, Not, Shl, Shr, Sar, Less, Greater, LessEqual, GreaterEqual, NotEqual, Open, Close, Equal, Percent, Hash, Dollar, Comma, Dot, OpenSquare, CloseSquare, Backslash, Question, Bridge, CSharp }
 internal sealed record Token(TokenKind Kind, string Text, SourcePosition Position, string? Original = null);
 internal abstract record Expression(SourcePosition Position);
 internal sealed record Literal(object Value, SourcePosition At) : Expression(At);
@@ -142,7 +142,7 @@ internal sealed class Lexer(string source, string sourcePath)
                 result.Add(new(TokenKind.Hex, source[start..offset], at));
                 continue;
             }
-            if (char.IsAsciiLetter(c))
+            if (char.IsAsciiLetter(c) || c == '_')
             {
                 while (char.IsAsciiLetterOrDigit(Current) || Current == '_') Advance();
                 var original = source[start..offset];
@@ -199,7 +199,7 @@ internal sealed class Lexer(string source, string sourcePath)
                 ':' => TokenKind.Separator, '+' => TokenKind.Plus, '-' => TokenKind.Minus,
                 '^' => TokenKind.Power, '*' => TokenKind.Star, '/' => TokenKind.Slash, '(' => TokenKind.Open,
                 ')' => TokenKind.Close, '[' => TokenKind.OpenSquare, ']' => TokenKind.CloseSquare, '=' => TokenKind.Equal, '%' => TokenKind.Percent,
-                '#' => TokenKind.Hash, '$' => TokenKind.Dollar, ',' => TokenKind.Comma, '.' => TokenKind.Dot, '\\' => TokenKind.Backslash,
+                '#' => TokenKind.Hash, '$' => TokenKind.Dollar, ',' => TokenKind.Comma, '.' => TokenKind.Dot, '\\' => TokenKind.Backslash, '?' => TokenKind.Question,
                 _ => throw Error(at, $"Unsupported character '{c}'.")
             };
             Advance(); result.Add(new(kind, c.ToString(), at));
@@ -645,6 +645,8 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
     }
     private void RequireVariable(Token token)
     {
+        if (token.Text.StartsWith('_'))
+            throw Error(token, "Unsupported character '_'.");
         if (Reserved.Contains(token.Text))
             throw Error(token, $"Unsupported keyword '{token.Text}' cannot be used as a variable.");
     }
@@ -683,7 +685,7 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
             Expect(TokenKind.Close);
             return ParseCSharpTail(new CSharpCast(type, value, first.Position));
         }
-        if (Keyword == "new" && tokens[index + 1].Original is not null)
+        if (Keyword == "new" && (tokens[index + 1].Original is not null || tokens[index + 1].Kind == TokenKind.Open))
         {
             Take();
             var type = ParseCSharpType();
@@ -706,6 +708,9 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
 
     private string ParseCSharpType()
     {
+        if (Current.Kind == TokenKind.Open)
+            throw new BasicDiagnosticException(Current.Position.File ?? sourcePath, Current.Position.Line, Current.Position.Column,
+                "C# tuple types '(...)' are not supported in CS::; use System.Tuple<...> for reference tuples or handle ValueTuple in <?cs ?>.", "BCS1001");
         var type = ParseCSharpTypePart();
         while (Current.Kind == TokenKind.Dot)
         {
@@ -720,13 +725,28 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
             Expect(TokenKind.CloseSquare);
             type += "]";
         }
+        if (Current.Kind == TokenKind.Question)
+            throw new BasicDiagnosticException(Current.Position.File ?? sourcePath, Current.Position.Line, Current.Position.Column,
+                $"Nullable type '{type}?' is not supported in CS::; use '{type}' for references or handle Nullable<T> in <?cs ?>.", "BCS1001");
         return type;
     }
     private string ParseCSharpTypePart()
     {
+        if (Current.Kind == TokenKind.Open)
+            throw new BasicDiagnosticException(Current.Position.File ?? sourcePath, Current.Position.Line, Current.Position.Column,
+                "C# tuple types '(...)' are not supported in CS::; use System.Tuple<...> for reference tuples or handle ValueTuple in <?cs ?>.", "BCS1001");
         var name = ExpectCSharpIdentifier().Original!;
+        if (Current.Kind == TokenKind.Question)
+            throw new BasicDiagnosticException(Current.Position.File ?? sourcePath, Current.Position.Line, Current.Position.Column,
+                $"Nullable type '{name}?' is not supported in CS::; use '{name}' for references or handle Nullable<T> in <?cs ?>.", "BCS1001");
+        if (Current.Kind == TokenKind.NotEqual)
+            throw new BasicDiagnosticException(Current.Position.File ?? sourcePath, Current.Position.Line, Current.Position.Column,
+                $"Open generic type '{name}<>' is not supported in CS::; supply concrete type arguments.", "BCS1001");
         if (Current.Kind != TokenKind.Less) return name;
         Take();
+        if (Current.Kind is TokenKind.Greater or TokenKind.Comma)
+            throw new BasicDiagnosticException(Current.Position.File ?? sourcePath, Current.Position.Line, Current.Position.Column,
+                $"Open generic type '{name}<...>' is not supported in CS::; supply concrete type arguments.", "BCS1001");
         var arguments = new List<string> { ParseCSharpType() };
         while (Current.Kind == TokenKind.Comma)
         {
@@ -734,6 +754,9 @@ internal sealed class Parser(IReadOnlyList<Token> tokens, string sourcePath, Inc
             arguments.Add(ParseCSharpType());
         }
         Expect(TokenKind.Greater);
+        if (Current.Kind == TokenKind.Question)
+            throw new BasicDiagnosticException(Current.Position.File ?? sourcePath, Current.Position.Line, Current.Position.Column,
+                $"Nullable type '{name}<{string.Join(", ", arguments)}>?' is not supported in CS::; use '{name}<{string.Join(", ", arguments)}>' for references or handle Nullable<T> in <?cs ?>.", "BCS1001");
         return $"{name}<{string.Join(", ", arguments)}>";
     }
     private Expression ParseCSharpTail(Expression receiver, bool requireMember = false)

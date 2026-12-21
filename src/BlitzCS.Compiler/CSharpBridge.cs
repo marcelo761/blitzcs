@@ -23,12 +23,57 @@ internal sealed class CSharpBridge
         var source = new StringBuilder();
         foreach (var part in EmbeddedCSharp.FileParts(statements.OfType<CSharp>()))
             source.AppendLine(part.Code);
-        source.AppendLine("public static partial class BB {");
-        // Shapes of BB.Types and BB.Arrays, so modules that use them bind; members are not needed for call resolution.
-        source.AppendLine("public static partial class Types {");
+        // Real shapes of BB.Types and BB.Arrays, so modules that use them in signatures or bodies bind during call resolution.
+        var typeDeclarations = new List<TypeDeclaration>();
+        var seenTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var type in statements.OfType<TypeDeclaration>())
-            source.AppendLine($"public sealed class @{type.Name} {{ }}");
-        source.AppendLine("}");
+            if (seenTypes.Add(type.Name)) typeDeclarations.Add(type);
+        var dims = CollectDims(statements);
+        var hasVectors = HasFixedVectors(statements);
+        if (hasVectors)
+            source.AppendLine(VectorRuntime.Source);
+        if (typeDeclarations.Count > 0)
+            source.AppendLine(ObjectRuntime.Source);
+        if (dims.Count > 0)
+            source.AppendLine(ArrayRuntime.Source);
+        source.AppendLine("public static partial class BB {");
+        if (typeDeclarations.Count > 0)
+        {
+            source.AppendLine("public static partial class Types {");
+            foreach (var type in typeDeclarations)
+            {
+                source.AppendLine($"public sealed class @{type.Name} : __BlitzObject {{");
+                source.AppendLine($"internal static @{type.Name} New() => default;");
+                source.AppendLine($"internal static @{type.Name} First() => default;");
+                source.AppendLine($"internal static @{type.Name} Last() => default;");
+                source.AppendLine($"internal static @{type.Name} After(@{type.Name} value) => default;");
+                source.AppendLine($"internal static @{type.Name} Before(@{type.Name} value) => default;");
+                source.AppendLine($"internal static void Delete(@{type.Name} value) {{ }}");
+                source.AppendLine("internal static void DeleteEach() { }");
+                source.AppendLine($"internal static global::System.Collections.Generic.IEnumerable<@{type.Name}> Each() => global::System.Array.Empty<@{type.Name}>();");
+                source.AppendLine($"internal static int Handle(@{type.Name} value) => 0;");
+                source.AppendLine($"internal static @{type.Name} Object(int handle) => default;");
+                source.AppendLine("internal override void ClearFields() { }");
+                var seenFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var field in type.Fields)
+                {
+                    var fieldName = Primitive.Name(field.Name);
+                    if (!seenFields.Add(fieldName)) continue;
+                    var fieldType = Primitive.Type(field.Name);
+                    if (field.Bound is not null) fieldType = ValueType.Vector(fieldType, 1);
+                    source.AppendLine($"internal {Primitive.CSharp(fieldType)} @{fieldName};");
+                }
+                source.AppendLine("}");
+            }
+            source.AppendLine("}");
+        }
+        if (dims.Count > 0)
+        {
+            source.AppendLine("internal static class Arrays {");
+            foreach (var (name, type) in dims)
+                source.AppendLine($"internal static __BlitzArray<{Primitive.CSharp(type)}> @{name} => default;");
+            source.AppendLine("}");
+        }
         foreach (var global in statements.OfType<Declaration>().Where(d => d.IsGlobal && d.Bound is null))
             source.AppendLine($"internal static {Primitive.CSharp(Primitive.Type(global.Name))} @{Primitive.Name(global.Name)};");
         foreach (var function in statements.OfType<Function>())
@@ -46,7 +91,7 @@ internal sealed class CSharpBridge
         if (type is null or INamedTypeSymbol { IsStatic: true } || Map(type) is not { IsManaged: true } result ||
             model.GetDiagnostics(expression.Span).Any(d => d.Severity == DiagnosticSeverity.Error))
             throw new BasicDiagnosticException(at.File ?? sourcePath, at.Line, at.Column,
-                $"'{name}' must name an accessible C# class, interface, delegate or array type.", "BCS1001");
+                $"'{name}' must name an accessible C# class, interface, delegate or array type (value types such as bool, double, long, struct, Nullable<T>, ValueTuple and System.Object belong in <?cs ?>).", "BCS1001");
         managedTypes.Add(name, result);
         return result;
     }
@@ -130,6 +175,8 @@ internal sealed class CSharpBridge
     {
         BasicDiagnosticException Error(string message, string code) => new(call.Position.File ?? sourcePath, call.Position.Line, call.Position.Column, message, code);
         if (arguments.Any(a => a.Type.IsVector)) throw Error("Blitz arrays cannot cross the C# bridge; pass their elements.", "BCS1003");
+        if (SplitStaticChain(call.Name, call.Position) is { } chain)
+            return BindInstanceCall(call with { Name = chain.LeafName }, arguments, chain.Receiver);
         // Typed defaults deliberately prevent C# constant-expression narrowing and null overload ambiguity.
         var source = $"internal static class __BlitzProbe {{ static void Probe() {{ global::{call.Name}({string.Join(",", arguments.Select(a => DefaultArgument(a.Type)))}); }} }}";
         var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp14));
@@ -196,6 +243,8 @@ internal sealed class CSharpBridge
     internal IrCSharpMember BindMemberRead(CSharpMemberAccess access, IrExpression? receiver)
     {
         BasicDiagnosticException Error(string message, string code) => new(access.Position.File ?? sourcePath, access.Position.Line, access.Position.Column, message, code);
+        if (receiver is null && SplitStaticChain(access.Name, access.Position) is { } chain)
+            return BindMemberRead(new CSharpMemberAccess(chain.LeafName, access.Position), chain.Receiver);
         if (receiver is not null) RequireReceiver(receiver, access.Position);
         var (probe, within, symbolInfo, diagnostics) = ProbeMember(access.Name, receiver);
         var symbol = symbolInfo.Symbol ?? (symbolInfo.CandidateSymbols.Length == 1 ? symbolInfo.CandidateSymbols[0] : null);
@@ -234,6 +283,8 @@ internal sealed class CSharpBridge
     {
         BasicDiagnosticException Error(string message, string code) => new(assignment.Position.File ?? sourcePath, assignment.Position.Line, assignment.Position.Column, message, code);
         if (value.Type.IsVector) throw Error("Blitz arrays cannot cross the C# bridge; pass their elements.", "BCS1003");
+        if (receiver is null && SplitStaticChain(assignment.Target.Name, assignment.Position) is { } chain)
+            return BindMemberWrite(new CSharpMemberAssignment(new CSharpMemberAccess(chain.LeafName, assignment.Position), assignment.Value, assignment.Position), value, chain.Receiver);
         if (receiver is not null) RequireReceiver(receiver, assignment.Position);
         var (probe, within, symbolInfo, diagnostics) = ProbeMember(assignment.Target.Name, receiver);
         var symbol = symbolInfo.Symbol ?? (symbolInfo.CandidateSymbols.Length == 1 ? symbolInfo.CandidateSymbols[0] : null);
@@ -281,6 +332,68 @@ internal sealed class CSharpBridge
             throw Error($"C# assignment to '{assignment.Target.Name}' expects exact {targetType.Value} (or Integer-to-Float promotion); use Int, Float or Str explicitly.", "BCS1017");
         return new IrCSharpMemberAssign(assignment.Target.Name, converted, assignment.Position, receiver);
     }
+
+    private (IrExpression Receiver, string LeafName)? SplitStaticChain(string qualifiedName, SourcePosition at)
+    {
+        var parts = qualifiedName.Split('.');
+        if (parts.Length < 3) return null;
+        // Walk from shortest prefix (Type.Member) so namespaces and nested types are skipped accurately.
+        for (var i = 1; i < parts.Length - 1; i++)
+        {
+            var prefix = string.Join('.', parts[..(i + 1)]);
+            var (_, _, symbolInfo, _) = ProbeMember(prefix, null);
+            var symbol = symbolInfo.Symbol ?? (symbolInfo.CandidateSymbols.Length == 1 ? symbolInfo.CandidateSymbols[0] : null);
+            if (symbol is INamespaceOrTypeSymbol) continue;
+            if (symbol is IFieldSymbol or IPropertySymbol)
+            {
+                IrExpression receiver = BindMemberRead(new CSharpMemberAccess(prefix, at), null);
+                for (var j = i + 1; j < parts.Length - 1; j++)
+                    receiver = BindMemberRead(new CSharpMemberAccess(parts[j], at), receiver);
+                return (receiver, parts[^1]);
+            }
+            if (symbol is IMethodSymbol || symbolInfo.CandidateSymbols.OfType<IMethodSymbol>().Any())
+                throw new BasicDiagnosticException(at.File ?? sourcePath, at.Line, at.Column,
+                    $"C# member '{prefix}' is a method; add '()' to call it via CS::.", "BCS1011");
+            return null;
+        }
+        return null;
+    }
+
+    private static List<(string Name, ValueType Type)> CollectDims(IReadOnlyList<Statement> statements)
+    {
+        var result = new List<(string Name, ValueType Type)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Walk(IReadOnlyList<Statement> body)
+        {
+            foreach (var statement in body)
+            {
+                switch (statement)
+                {
+                    case Dim dim:
+                        var name = Primitive.Name(dim.Name);
+                        if (seen.Add(name)) result.Add((name, Primitive.Type(dim.Name)));
+                        break;
+                    case If conditional:
+                        Walk(conditional.Then);
+                        Walk(conditional.Else);
+                        break;
+                    case While loop: Walk(loop.Body); break;
+                    case Repeat loop: Walk(loop.Body); break;
+                    case For loop: Walk(loop.Body); break;
+                    case ForEach loop: Walk(loop.Body); break;
+                    case Select selection:
+                        foreach (var item in selection.Cases) Walk(item.Body);
+                        Walk(selection.Default);
+                        break;
+                }
+            }
+        }
+        Walk(statements);
+        return result;
+    }
+
+    private static bool HasFixedVectors(IReadOnlyList<Statement> statements) =>
+        statements.OfType<TypeDeclaration>().Any(t => t.Fields.Any(f => f.Bound is not null));
 
     private (CSharpCompilation Probe, INamedTypeSymbol Within, SymbolInfo SymbolInfo, System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics) ProbeMember(string name, IrExpression? receiver)
     {
