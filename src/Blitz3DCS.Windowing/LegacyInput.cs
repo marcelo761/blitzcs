@@ -10,10 +10,30 @@ public static partial class LegacyInput
     private static WindowHost Host => _host ?? throw new InvalidOperationException(
         "Input requires an active window. Open the Blitz3DCS window host first.");
 
+    internal const int ImplicitWindowWidth = 400;
+    internal const int ImplicitWindowHeight = 300;
+
     // Legacy programs poll or clear input queues before their first graphics mode.
     // Graphics adopts this same application window when the program opens a display.
     private static WindowHost InputQueueHost => _host ?? (OperatingSystem.IsWindows()
         ? EnsureApplicationWindow("Blitz3DCS") : Host);
+
+    // Blocking wait commands need a visible window so the user can press a key or click.
+    // Matches Blitz3D V1.118's implicit 400x300 window when no Graphics/Graphics3D was called.
+    private static WindowHost WaitHost
+    {
+        get
+        {
+            if (!OperatingSystem.IsWindows()) return Host;
+            var host = _host ?? EnsureApplicationWindow("Blitz3DCS");
+            if (_applicationWindow && !host.IsVisible)
+            {
+                host.SetSize(ImplicitWindowWidth, ImplicitWindowHeight);
+                host.Show();
+            }
+            return host;
+        }
+    }
 
     /// <summary>The currently open SDL window, for renderer components that must share its native window.</summary>
     public static WindowHost CurrentWindow
@@ -76,13 +96,13 @@ public static partial class LegacyInput
     public static int KeyDown(int key) => InputQueueHost.KeyDown(key);
     public static int KeyHit(int key) => InputQueueHost.KeyHit(key);
     public static int GetKey() => InputQueueHost.GetKey();
-    public static int WaitKey() => Host.WaitKey();
+    public static int WaitKey() => WaitHost.WaitKey();
     public static void FlushKeys() => InputQueueHost.FlushKeys();
     public static int MouseDown(int button) => InputQueueHost.MouseDown(button);
     public static int MouseHit(int button) => InputQueueHost.MouseHit(button);
     public static int GetMouse() => InputQueueHost.GetMouse();
-    public static int WaitMouse() => Host.WaitMouse();
-    public static int MouseWait() => Host.WaitMouse();
+    public static int WaitMouse() => WaitHost.WaitMouse();
+    public static int MouseWait() => WaitHost.WaitMouse();
     public static int MouseX() => InputQueueHost.MouseX();
     public static int MouseY() => InputQueueHost.MouseY();
     public static int MouseZ() => InputQueueHost.MouseZ();

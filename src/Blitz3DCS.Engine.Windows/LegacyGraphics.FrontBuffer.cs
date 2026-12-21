@@ -14,6 +14,7 @@ public static partial class LegacyGraphics
     public static int FrontBuffer()
     {
         CheckThreadIfStarted();
+        EnsureImplicitGraphicsIfWindows();
         // From the first request on, every Flip also keeps a copy of the presented frame.
         _ = RequireRenderer().FrontBuffer;
         return FrontBufferHandle;

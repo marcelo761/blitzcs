@@ -20,8 +20,12 @@ public static partial class LegacyGraphics
     private static int _width;
     private static int _height;
     private static (int R, int G, int B) _clsColor;
+    internal const int ImplicitGraphicsWidth = 400;
+    internal const int ImplicitGraphicsHeight = 300;
     private static bool _autoSuspend;
     private static bool _fullscreen;
+    private static bool _implicitGraphics;
+    private static bool _openingImplicitGraphics;
 
     /// <summary>Blitz3D debug builds open Graphics3D mode 0 in a window; BlitzCS programs are release builds by default.</summary>
     internal static bool DebugGraphicsMode { get; set; } = Environment.GetEnvironmentVariable("BLITZCS_DEBUG") == "1";
@@ -126,6 +130,7 @@ public static partial class LegacyGraphics
             _wireframe = false;
             _autoSuspend = false;
             _fullscreen = false;
+            _implicitGraphics = false;
             ResetDriverState();
             _width = 0;
             _height = 0;
@@ -141,6 +146,7 @@ public static partial class LegacyGraphics
 
     public static void Cls()
     {
+        EnsureImplicitGraphicsIfDefaultBuffer();
         ClearSelectedBuffer(_clsColor.R / 255f, _clsColor.G / 255f, _clsColor.B / 255f);
     }
 
@@ -148,6 +154,7 @@ public static partial class LegacyGraphics
     {
         // DirectDraw's Flip fails on a locked back buffer and the source runtime ignores the failure.
         if (BackBufferState.Instance.LockedPixels is not null) return;
+        EnsureImplicitGraphicsIfWindows();
         var profileStart = EngineProfile.Enabled ? EngineProfile.Now() : 0;
         RequireRenderer().Present(sync != 0);
         if (EngineProfile.Enabled) { EngineProfile.Add(EngineProfile.Present, profileStart); EngineProfile.EndFrame(); }
@@ -701,7 +708,39 @@ public static partial class LegacyGraphics
             throw new InvalidOperationException("Graphics commands must stay on the display's creating thread.");
     }
 
-    private static D3D11Renderer RequireRenderer() => _renderer ?? throw new InvalidOperationException("Call Graphics3D before using the display.");
+    private static D3D11Renderer RequireRenderer() =>
+        _renderer ?? throw new InvalidOperationException("Call Graphics3D before using the display.");
+
+    /// <summary>
+    /// Opens the implicit 400x300 windowed display matching Blitz3D V1.118's default graphics context,
+    /// selecting FrontBuffer so Cls and 2D drawing appear immediately without Flip.
+    /// </summary>
+    private static void EnsureImplicitGraphicsIfDefaultBuffer()
+    {
+        if (_renderer is null && _selectedBuffer is BackBufferHandle or FrontBufferHandle)
+            EnsureImplicitGraphicsIfWindows();
+    }
+
+    private static void EnsureImplicitGraphicsIfWindows()
+    {
+        if (_renderer is not null || !OperatingSystem.IsWindows()) return;
+        if (_openingImplicitGraphics)
+            throw new InvalidOperationException("Cannot reenter implicit graphics initialization.");
+        _openingImplicitGraphics = true;
+        try
+        {
+            Graphics3D(ImplicitGraphicsWidth, ImplicitGraphicsHeight, 0, 2);
+            _implicitGraphics = true;
+            _ = _renderer!.FrontBuffer;
+            _selectedBuffer = FrontBufferHandle;
+        }
+        finally
+        {
+            _openingImplicitGraphics = false;
+        }
+    }
+
+    internal static bool IsImplicitGraphicsForTesting => _implicitGraphics;
     private static MeshEntity GetMesh(int mesh) => MeshEntities.TryGetValue(mesh, out var state)
         ? state
         : throw new ArgumentException("The entity is not a graphics mesh created by this runtime.", nameof(mesh));
