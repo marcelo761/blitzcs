@@ -3,6 +3,7 @@ const path = require("path");
 const fs = require("fs");
 const os = require("os");
 const { execFile } = require("child_process");
+const { buildArgs } = require("./commandArgs");
 
 const BASIC_KEYWORDS = [
   "Print", "End", "Stop", "Function", "End Function", "Type", "End Type", "Field",
@@ -1120,6 +1121,65 @@ async function getActiveBbFile() {
   return file;
 }
 
+const LAST_BUILD_TARGET_KEY = "blitzcs.lastBuildTarget";
+const LAST_BUILD_LAYOUT_KEY = "blitzcs.lastBuildLayout";
+const LAST_BUILD_SUBSYSTEM_KEY = "blitzcs.lastBuildSubsystem";
+
+const BUILD_TARGET_OPTIONS = [
+  { value: "auto", label: "Auto", description: "Win32 if userlibs are x86, else Win64" },
+  { value: "win32", label: "Win32", description: "Windows x86 (32-bit)" },
+  { value: "win64", label: "Win64", description: "Windows x64 (64-bit)" }
+];
+
+const BUILD_LAYOUT_OPTIONS = [
+  { value: "singleFile", label: "Single File", description: "Self-contained single .exe" },
+  { value: "folder", label: "Folder", description: "Executable with runtime/ directory" }
+];
+
+const BUILD_SUBSYSTEM_OPTIONS = [
+  { value: "console", label: "Console", description: "Console window enabled" },
+  { value: "gui", label: "GUI", description: "Windowed application (--gui)" }
+];
+
+function resolveLastChoice(globalState, stateKey, settingKey, allowedValues, fallback) {
+  const stored = globalState && typeof globalState.get === "function"
+    ? globalState.get(stateKey)
+    : undefined;
+  if (typeof stored === "string" && allowedValues.includes(stored)) return stored;
+  const configured = getConfig(settingKey, fallback);
+  if (typeof configured === "string" && allowedValues.includes(configured)) return configured;
+  return fallback;
+}
+
+function buildQuickPickItems(options, lastValue) {
+  const ordered = [
+    ...options.filter((opt) => opt.value === lastValue),
+    ...options.filter((opt) => opt.value !== lastValue)
+  ];
+  return ordered.map((opt) => ({
+    label: opt.label,
+    description: opt.value === lastValue ? `${opt.description} (last used)` : opt.description,
+    value: opt.value
+  }));
+}
+
+async function runWithTarget(target) {
+  const file = await getActiveBbFile();
+  if (!file) return;
+  const renderer = getConfig("renderer", "d3d11");
+  const built = buildArgs(
+    "run",
+    file,
+    { target, layout: "singleFile", subsystem: "console", renderer },
+    __dirname
+  );
+  if (built.error) {
+    vscode.window.showErrorMessage(built.error);
+    return;
+  }
+  runCommandInTerminal(file, built.args);
+}
+
 function runCommandInTerminal(file, args) {
   const dir = path.dirname(file);
   const term = getTerminal(dir);
@@ -1145,39 +1205,106 @@ function activate(context) {
     vscode.workspace.onDidCloseTextDocument((doc) => diagnosticCollection.delete(doc.uri)),
 
     vscode.commands.registerCommand("blitzcs.run", async () => {
-      const file = await getActiveBbFile();
-      if (!file) return;
-      const catalog = findBundledCatalog();
-      const args = ["run", file];
-      if (catalog) args.push("--externals", catalog);
-      runCommandInTerminal(file, args);
+      await runWithTarget(getConfig("target", "auto"));
+    }),
+
+    vscode.commands.registerCommand("blitzcs.runAuto", async () => {
+      await runWithTarget("auto");
+    }),
+
+    vscode.commands.registerCommand("blitzcs.runWin32", async () => {
+      await runWithTarget("win32");
+    }),
+
+    vscode.commands.registerCommand("blitzcs.runWin64", async () => {
+      await runWithTarget("win64");
     }),
 
     vscode.commands.registerCommand("blitzcs.build", async () => {
       const file = await getActiveBbFile();
       if (!file) return;
-      const catalog = findBundledCatalog();
-      const args = ["build", file];
-      if (catalog) args.push("--externals", catalog);
-      runCommandInTerminal(file, args);
-    }),
 
-    vscode.commands.registerCommand("blitzcs.buildGui", async () => {
-      const file = await getActiveBbFile();
-      if (!file) return;
-      const catalog = findBundledCatalog();
-      const args = ["build", file, "--gui"];
-      if (catalog) args.push("--externals", catalog);
-      runCommandInTerminal(file, args);
+      const defaultTarget = resolveLastChoice(
+        context.globalState,
+        LAST_BUILD_TARGET_KEY,
+        "target",
+        BUILD_TARGET_OPTIONS.map((o) => o.value),
+        "auto"
+      );
+      const pickedTarget = await vscode.window.showQuickPick(
+        buildQuickPickItems(BUILD_TARGET_OPTIONS, defaultTarget),
+        { placeHolder: "Select target architecture" }
+      );
+      if (!pickedTarget) return;
+
+      const defaultLayout = resolveLastChoice(
+        context.globalState,
+        LAST_BUILD_LAYOUT_KEY,
+        "packageLayout",
+        BUILD_LAYOUT_OPTIONS.map((o) => o.value),
+        "singleFile"
+      );
+      const pickedLayout = await vscode.window.showQuickPick(
+        buildQuickPickItems(BUILD_LAYOUT_OPTIONS, defaultLayout),
+        { placeHolder: "Select package layout" }
+      );
+      if (!pickedLayout) return;
+
+      const defaultSubsystem = resolveLastChoice(
+        context.globalState,
+        LAST_BUILD_SUBSYSTEM_KEY,
+        "subsystem",
+        BUILD_SUBSYSTEM_OPTIONS.map((o) => o.value),
+        "console"
+      );
+      const pickedSubsystem = await vscode.window.showQuickPick(
+        buildQuickPickItems(BUILD_SUBSYSTEM_OPTIONS, defaultSubsystem),
+        { placeHolder: "Select application subsystem" }
+      );
+      if (!pickedSubsystem) return;
+
+      const renderer = getConfig("renderer", "d3d11");
+      const built = buildArgs(
+        "build",
+        file,
+        {
+          target: pickedTarget.value,
+          layout: pickedLayout.value,
+          subsystem: pickedSubsystem.value,
+          renderer
+        },
+        __dirname
+      );
+      if (built.error) {
+        vscode.window.showErrorMessage(built.error);
+        return;
+      }
+
+      if (context.globalState && typeof context.globalState.update === "function") {
+        await context.globalState.update(LAST_BUILD_TARGET_KEY, pickedTarget.value);
+        await context.globalState.update(LAST_BUILD_LAYOUT_KEY, pickedLayout.value);
+        await context.globalState.update(LAST_BUILD_SUBSYSTEM_KEY, pickedSubsystem.value);
+      }
+
+      runCommandInTerminal(file, built.args);
     }),
 
     vscode.commands.registerCommand("blitzcs.checkSemantics", async () => {
       const file = await getActiveBbFile();
       if (!file) return;
-      const catalog = findBundledCatalog();
-      const args = ["check-semantics", file];
-      if (catalog) args.push("--externals", catalog);
-      runCommandInTerminal(file, args);
+      const renderer = getConfig("renderer", "d3d11");
+      const target = getConfig("target", "auto");
+      const built = buildArgs(
+        "check-semantics",
+        file,
+        { target, layout: "singleFile", subsystem: "console", renderer },
+        __dirname
+      );
+      if (built.error) {
+        vscode.window.showErrorMessage(built.error);
+        return;
+      }
+      runCommandInTerminal(file, built.args);
     }),
 
     vscode.commands.registerCommand("blitzcs.newHybridProject", async () => {
