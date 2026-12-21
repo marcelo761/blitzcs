@@ -13,11 +13,14 @@ public static unsafe partial class Fmod375
     private static int _listenerCount = 1, _listenerCurrent;
     private static bool _listenerChanged = true;
 
+    private static Vector3 CoreVelocity(Vector3 velocity) => _dopplerFactor == 0 ? Vector3.Zero : velocity;
+
     private static void ApplyListener()
     {
         if (!_listenerChanged) return;
         FMOD_System_Set3DNumListeners(_system, Math.Clamp(_listenerCount, 1, 8));
-        FMOD_System_Set3DListenerAttributes(_system, Math.Clamp(_listenerCurrent, 0, 7), in _listenerPosition, in _listenerVelocity,
+        var velocity = CoreVelocity(_listenerVelocity);
+        FMOD_System_Set3DListenerAttributes(_system, Math.Clamp(_listenerCurrent, 0, 7), in _listenerPosition, in velocity,
             in _listenerForward, in _listenerUp);
         _listenerChanged = false;
     }
@@ -31,7 +34,11 @@ public static unsafe partial class Fmod375
             if (Resolve(channel) is not { } c) return Fail(ErrInvalidParam);
             c.Position = ReadVector(pos, c.Position);
             c.Velocity = ReadVector(vel, c.Velocity);
-            if (c.Core != 0) FMOD_Channel_Set3DAttributes(c.Core, in c.Position, in c.Velocity);
+            if (c.Core != 0)
+            {
+                var velocity = CoreVelocity(c.Velocity);
+                FMOD_Channel_Set3DAttributes(c.Core, in c.Position, in velocity);
+            }
             return 1;
         }
     }
@@ -116,8 +123,23 @@ public static unsafe partial class Fmod375
 
     private static void Apply3DSettings()
     {
-        if (_initialized) FMOD_System_Set3DSettings(_system, _dopplerFactor, _distanceFactor, _rolloffFactor);
+        // FMOD Core 2.04 skips updating cached per-channel Doppler pitch when dopplerScale == 0.
+        // Keep Core's dopplerScale positive and zero the velocities sent to Core instead, while
+        // keeping the caller's real velocities intact for GetAttributes and later factor changes.
+        if (_initialized) FMOD_System_Set3DSettings(_system, _dopplerFactor == 0 ? 1f : _dopplerFactor, _distanceFactor, _rolloffFactor);
         _error = ErrNone;
+    }
+
+    private static void SyncCoreVelocities()
+    {
+        if (!_initialized) return;
+        _listenerChanged = true;
+        foreach (var channel in _channels)
+        {
+            if (channel.Core == 0 || !Is3D(channel)) continue;
+            var velocity = CoreVelocity(channel.Velocity);
+            FMOD_Channel_Set3DAttributes(channel.Core, in channel.Position, in velocity);
+        }
     }
 
     public static void FSOUND_3D_SetDistanceFactor(float scale)
@@ -133,8 +155,11 @@ public static unsafe partial class Fmod375
     {
         lock (Gate)
         {
-            _dopplerFactor = Math.Max(scale, 0);
+            var next = Math.Max(scale, 0);
+            var crossedZero = (_dopplerFactor == 0) != (next == 0);
+            _dopplerFactor = next;
             Apply3DSettings();
+            if (crossedZero) SyncCoreVelocities();
         }
     }
 

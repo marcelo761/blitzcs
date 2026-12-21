@@ -38,6 +38,10 @@ public static unsafe partial class Fmod375
     private static long _session;
     internal static bool IsInitialized => _initialized;
     internal static long Session => _session;
+    internal static int ObjectCountForTesting { get { lock (Gate) return Objects.Count; } }
+    internal static int CdDriveCountForTesting { get { lock (Gate) return CdDrives.Count; } }
+    internal static int ActiveEffectCountForTesting { get { lock (Gate) return Effects.Count; } }
+    internal static int ActiveCallbackCountForTesting { get { lock (Gate) return Callbacks.Count; } }
     public static bool IsExport(string name) => Exports.ContainsKey(name);
     private static int _output = -1;
     private static int _driver;

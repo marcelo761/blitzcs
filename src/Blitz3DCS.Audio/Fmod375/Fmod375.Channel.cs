@@ -202,7 +202,8 @@ public static unsafe partial class Fmod375
         FMOD_Channel_SetVolumeRamp(core, 1);
         if ((defaults.Mode & Mode2D) == 0)
         {
-            FMOD_Channel_Set3DAttributes(core, in channel.Position, in channel.Velocity);
+            var velocity = CoreVelocity(channel.Velocity);
+            FMOD_Channel_Set3DAttributes(core, in channel.Position, in velocity);
             FMOD_Channel_Set3DMinMaxDistance(core, defaults.MinDistance, defaults.MaxDistance);
             channel.MinDistance = defaults.MinDistance;
             channel.MaxDistance = defaults.MaxDistance;

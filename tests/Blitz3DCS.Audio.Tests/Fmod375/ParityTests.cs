@@ -53,9 +53,17 @@ public sealed class ParityTests
         Assert.Empty(missing);
     }
 
-    internal static bool FmodCoreAvailable() =>
-        NativeLibrary.TryLoad(Path.Combine(AppContext.BaseDirectory, "fmodcore.dll"), out _) ||
-        NativeLibrary.TryLoad("fmodcore", typeof(Fmod375).Assembly, null, out _);
+    internal static bool FmodCoreAvailable()
+    {
+        if (NativeLibrary.TryLoad(Path.Combine(AppContext.BaseDirectory, "fmodcore.dll"), out var library) ||
+            NativeLibrary.TryLoad("fmodcore", typeof(Fmod375).Assembly, null, out library))
+        {
+            NativeLibrary.Free(library);
+            return true;
+        }
+        Assert.False(OperatingSystem.IsWindows(), "Windows audio tests require the bundled FMOD Core library.");
+        return false;
+    }
 }
 
 [CollectionDefinition(Name, DisableParallelization = true)]
